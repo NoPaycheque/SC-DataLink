@@ -11,7 +11,7 @@ from itertools import chain
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import APP_NAME, __version__
+from . import APP_NAME, __version__, browsers
 from .config import JsonFile, Settings, data_dir
 from .game_paths import find_installs, pick_install
 from .parsers import LineParser
@@ -560,6 +560,12 @@ class Companion:
             lines = v.split() if isinstance(v, str) else (v or [])
             urls = [u.strip() for u in lines if str(u).strip().startswith(("wss://", "ws://"))]
             changes["nostr_relays"] = urls or None
+        if "browser" in changes:
+            b = str(changes["browser"] or "")
+            if b and b.lower() not in {x["path"].lower() for x in browsers.installed()}:
+                changes.pop("browser")          # only a browser Windows lists as installed (or "" = default)
+            else:
+                changes["browser"] = b
         if "log_scope" in changes and str(changes["log_scope"]) not in LOG_SCOPES:
             changes.pop("log_scope")
         if "relay_url" in changes:
@@ -599,6 +605,15 @@ class Companion:
             self.installs = find_installs(self.settings.get("custom_paths"))
             threading.Thread(target=self.switch_version, args=(match["version"],), name="FollowInstall",
                              daemon=True).start()
+
+    def browsers_info(self) -> dict:
+        """GET /api/browsers: the installed browsers for Settings, and the one chosen."""
+        return {"browsers": browsers.installed(), "chosen": self.settings.get("browser") or ""}
+
+    def open_dashboard(self) -> dict:
+        """POST /api/open_dashboard: open another tab with the chosen browser (to try the setting)."""
+        browsers.open_url(self.server.url, self.settings.get("browser") or "")
+        return {"ok": True}
 
     def _log_scope(self) -> str:
         v = str(self.settings.get("log_scope") or "all")

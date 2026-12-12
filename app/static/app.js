@@ -798,6 +798,7 @@ function renderSettings() {
   $("#set-rtss-close").checked = st.rtss_close_on_exit !== false;
   $("#set-capture-mode").value = st.capture_mode || "game";
   $("#set-log-scope").value = st.log_scope || "all";
+  loadBrowsers(st.browser || "");
   const LG = S.logs || {};
   $("#log-scope-info").textContent = `using ${fmtN(LG.used)} of ${fmtN(LG.total)} old logs`
     + (LG.scope === "patch" && LG.patch ? ` (patch ${LG.patch})` : LG.scope === "build" && LG.build ? ` (build ${LG.build})` : "")
@@ -861,6 +862,22 @@ $("#set-ov-size").onchange = (e) => saveSettings({ overlay_size: Math.min(40, Ma
 $("#set-ov-mode").onchange = (e) => saveSettings({ overlay_mode: e.target.value });
 $("#set-ov-color").onchange = (e) => saveSettings({ overlay_color: e.target.value.toUpperCase() });
 $("#set-capture-mode").onchange =(e) => saveSettings({ capture_mode: e.target.value });
+// The browsers Windows lists as installed, fetched once; the dashboard opens in the chosen one (browsers.py).
+var browserList = null;   // var, not let: renderSettings may run before this line while the page loads
+async function loadBrowsers(chosen) {
+  if (browserList == null) {
+    browserList = [];
+    try { browserList = (await (await fetch("/api/browsers")).json()).browsers || []; } catch (_) { browserList = null; return; }
+  }
+  const sel = $("#set-browser");
+  if (sel.options.length !== browserList.length + 1) {
+    html("#set-browser", `<option value="">Windows' default browser</option>` + browserList.map((b) =>
+      `<option value="${esc(b.path)}" title="${esc(b.path)}">${esc(b.name)}</option>`).join(""));
+  }
+  if (document.activeElement !== sel) sel.value = chosen;
+}
+$("#set-browser").onchange = (e) => saveSettings({ browser: e.target.value });
+$("#set-browser-try").onclick = () => { post("/api/open_dashboard", {}); toast("Opening a dashboard tab…", "info"); };
 $("#set-log-scope").onchange = (e) => { saveSettings({ log_scope: e.target.value }); ecoData = null; };
 $("#set-monitor").onchange =(e) => saveSettings({ capture_monitor: Number(e.target.value) || 1 });
 $("#set-fl-fights").onchange = (e) => saveSettings({ flyer_min_fights: Number(e.target.value) || 2 });

@@ -156,6 +156,8 @@ def make_handler(app: "Companion"):
                 return self._json(app.bootstrap())
             if path == "/api/installs":
                 return self._json(app.installs_info())
+            if path == "/api/browsers":
+                return self._json(app.browsers_info())
             if path == "/api/economy":                     # ?range=session|today|7|30|all  or  ?from=&to=
                 q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
                 return self._json(app.economy(q.get("range", ""), q.get("from", ""), q.get("to", "")))
@@ -173,6 +175,8 @@ def make_handler(app: "Companion"):
                 return self._json({"ok": app.state.set_payout(str(body.get("key")), amt)})
             if path == "/api/settings":
                 return self._json(app.update_settings(body))
+            if path == "/api/open_dashboard":
+                return self._json(app.open_dashboard())
             if path == "/api/version":
                 return self._json(app.switch_version(str(body.get("version", ""))))
             if path == "/api/update_check":

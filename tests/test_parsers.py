@@ -1559,6 +1559,20 @@ class EconomyTests(unittest.TestCase):
         self.assertEqual(one_day["spent"], 4700)
 
 
+class BrowserTests(unittest.TestCase):
+    def test_exe_from_registry_command(self):
+        from app.browsers import _exe_from_command, installed
+        # real "shell\open\command" values (Windows' StartMenuInternet list)
+        self.assertEqual(_exe_from_command(r'"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe"'),
+                         r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe")
+        self.assertEqual(_exe_from_command(r'"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --single-argument %1'),
+                         r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe")
+        self.assertEqual(_exe_from_command(r"C:\Firefox\firefox.exe -osint -url %1"), r"C:\Firefox\firefox.exe")
+        self.assertIsNone(_exe_from_command(""))
+        for b in installed():                      # whatever this PC has: names and existing exe paths
+            self.assertTrue(b["name"] and b["path"].lower().endswith(".exe"))
+
+
 class LogScopeTests(unittest.TestCase):
     """Settings -> "Use old logs": all / newest N / this patch / this build. Nothing is deleted."""
 

@@ -49,6 +49,7 @@ Every file, what it owns, and its main entry points. Each file also has a module
 | `app/rtss.py` | `RtssOsd`: writes our line into RivaTuner's shared memory |
 | `app/rtss_setup.py` | `RtssManager`: installs, updates, starts and stops RivaTuner through winget (only after the user agrees) |
 | `app/screen.py` | Finds the game window (DPI-aware), captures it with `mss`, and reads it with Windows OCR (`winrt`; `OcrReader.lines_bgra` also gives each line's box). Contains `ScreenWatcher` (death screenshots) and `ServerNameReader` (connect dialog) |
+| `app/browsers.py` | Opens the dashboard: `installed()` (browsers Windows lists under `StartMenuInternet`), `open_url(url, browser)`. The app runs as admin, so a chosen browser starts with the desktop shell's non-admin token (`run_as_user`, `CreateProcessWithTokenW`; checked to run at Medium integrity), and the default browser through explorer.exe | control_window, main, core (`/api/browsers`, `/api/open_dashboard`) |
 | `app/wallet.py` | Reads money off the screen: `read_bar` (mobiGlas balance), `read_center` (Fleet Manager claim fee, mobiGlas Landing prices), text parsers (`parse_balance`, `parse_fee`, `parse_price`), pure-Python image prep (`crop`, `prep`). `WalletReader` (thread) and `WalletLedger` (`wallet.json`) | Started by core; `AppState._on_asop_open` wakes it; `economy.wallet_costs` uses the ledger |
 
 ## Sharing and updates

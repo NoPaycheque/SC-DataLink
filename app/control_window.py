@@ -5,15 +5,14 @@ import json
 import threading
 import tkinter as tk
 import urllib.request
-import webbrowser
+
 from datetime import datetime
 from tkinter import ttk
 
-from . import APP_NAME, __version__
+from . import APP_NAME, __version__, browsers
 from tkinter import colorchooser, messagebox
 
 from .config import resource_path
-from .fps import is_admin
 from .overlay import FpsOverlay, normalize_color
 
 MODE_LABELS = {"auto": "Auto: RivaTuner if running, else window",
@@ -21,16 +20,10 @@ MODE_LABELS = {"auto": "Auto: RivaTuner if running, else window",
                "window": "Window on top of the game"}
 
 
-def open_url(url: str):
-    """Open the dashboard in the user's normal (non-admin) browser even when SC DataLink runs as admin."""
-    if is_admin():
-        try:
-            import subprocess
-            subprocess.Popen(["explorer.exe", url])  # explorer hands it to the regular, non-elevated shell
-            return
-        except OSError:
-            pass
-    webbrowser.open(url)
+def open_url(url: str, browser: str = ""):
+    """Open the dashboard in the browser picked in Settings (or the default one), as the normal user - never as
+    administrator, even though SC DataLink runs as admin. See browsers.py."""
+    browsers.open_url(url, browser)
 
 # SC DataLink palette (branding/ and the dashboard's style.css)
 BG, PANEL, FG, MUTED = "#0A0F14", "#111C26", "#E8F3FA", "#8FAEC4"
@@ -232,7 +225,7 @@ class ControlWindow:
                 "SC DataLink", f"The dashboard is already open in {n} browser tab{'s' if n > 1 else ''}.\n\n"
                                 "Open another tab anyway?", parent=self.root):
             return
-        open_url(self.app.server.url)
+        open_url(self.app.server.url, self.app.settings.get("browser") or "")
 
     # ------------------------------------------------------------------ group
     def _render_group(self, p: dict):
@@ -315,7 +308,7 @@ class ControlWindow:
         self.root.clipboard_append(text)
 
     def open_group_tab(self):
-        open_url(self.app.server.url + "#group")
+        open_url(self.app.server.url + "#group", self.app.settings.get("browser") or "")
 
 
     def install_update(self):

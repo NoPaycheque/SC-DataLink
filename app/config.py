@@ -26,6 +26,7 @@ DEFAULT_SETTINGS = {
     "window_pos": None,         # [x, y] of the control window, restored on start (and after updates)
     "rtss_close_on_exit": True, # end RivaTuner when SC DataLink closes (untick if you use RTSS for other games)
     "server_name_ocr": True,    # read the server name off the 'Connecting to <name>.' dialog (main menu only)
+    "browser": "",              # exe path of the browser that opens the dashboard; "" = Windows' default (browsers.py)
     "log_scope": "all",         # which old logs (LogBackups) feed the stats: all / 50 / 20 / 10 / 5 newest / patch / build
     "wallet_ocr": True,         # read your aUEC balance off the mobiGlas, and claim fees / landing prices (wallet.py)
     "update_code": "",          # (earlier versions: private update code; only read once to seed group_code)

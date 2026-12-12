@@ -35,6 +35,7 @@
 | `flyer_min_fights`, `flyer_min_days` | 2, 3 | Frequent-flyer thresholds |
 | `screen_capture`, `capture_mode`, `capture_monitor` | true, game, 1 | Death and injury screenshots |
 | `server_name_ocr` | true | Read server names off the connect dialog |
+| `browser` | "" | Exe path of the browser that opens the dashboard (one of `browsers.installed()`); "" = Windows' default. Anything else is refused by `update_settings` |
 | `log_scope` | "all" | Which old logs (LogBackups) feed Frequent Flyers, Servers and the Economy ranges: `all`, the newest `50`/`20`/`10`/`5` (by file time), `patch` (same `Branch:` major.minor as the followed install, e.g. 4.10) or `build` (same build number as in the file name). `ServerHistory.used_files()`; nothing is deleted |
 | `wallet_ocr` | true | Read the balance off the mobiGlas, and claim fees and landing prices off the screen (`WalletReader`) |
 | `window_pos` | null | Control window `[x, y]`, saved on close |

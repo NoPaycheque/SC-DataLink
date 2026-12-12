@@ -65,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
                 win.root.after(500, open_unless_already_open)
             else:
                 logging.getLogger("scdatalink").info("no dashboard tab reconnected - opening one")
-                open_url(app.server.url)
+                open_url(app.server.url, app.settings.get("browser") or "")
         win.root.after(500, open_unless_already_open)
     try:
         win.run()

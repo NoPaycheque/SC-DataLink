@@ -4,6 +4,14 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.17.2] - 2026-12-12
+### Added
+- **Choose which browser opens the dashboard** (Settings -> "Open the dashboard in"):
+  - lists the browsers Windows knows are installed, e.g. Brave, Edge, Chrome or Firefox, or leave it on Windows' default;
+  - "Open a tab now" tries it straight away.
+- **Why:** not everyone wants the dashboard in their default browser.
+- **Safety:** SC DataLink runs as administrator (the FPS counter needs it), but the chosen browser is started as you, never as administrator. If that fails, the default browser opens as before.
+
 ## [0.17.1] - 2026-12-12
 ### Added
 - **Choose which old logs count** (Settings -> History -> "Use old logs"):
