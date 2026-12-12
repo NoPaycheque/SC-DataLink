@@ -1,4 +1,5 @@
 """Golden tests: every rule against real lines copied from 4.x Game.log backups."""
+import os
 import tempfile
 import threading
 import unittest
@@ -283,6 +284,7 @@ class ServerTests(StateTests):
         self.feed('<2026-12-12T17:28:35.289Z> [Notice] <Expect Incoming Connection> session=00000000000000000000000000000000 node_id=00000000-0000-0000-0000-000000000000 nickname="PartialLaugh" playerGEID=100000000002 [Team_Network][Network][Gateway]')
         self.assertEqual(self.state.snapshot()["me"], {"name": "PartialLaugh", "geid": "100000000002"})
 
+    @unittest.skipUnless(os.name == "nt", "Windows only")  # (the test uses Windows paths)
     def test_follows_the_install_being_played(self):
         # Start the PTU while the app follows LIVE: it switches to the PTU's Game.log by itself, once per launch.
         from types import SimpleNamespace
@@ -702,6 +704,7 @@ class FpsTests(unittest.TestCase):
         self.assertFalse(r["frame_gen"])
 
 
+@unittest.skipUnless(os.name == "nt", "Windows only")
 class RtssTests(unittest.TestCase):
     """Creates a fake RTSS shared memory block (same layout as RTSSSharedMemory.h) and checks our writes."""
 
@@ -753,6 +756,7 @@ class RtssTests(unittest.TestCase):
             rtss.MAPPING = old
 
 
+@unittest.skipUnless(os.name == "nt", "Windows only")
 class OverlayPlacementTests(unittest.TestCase):
     def test_corners_custom_and_size(self):
         import tkinter as tk
@@ -994,6 +998,7 @@ class UpdaterTests(unittest.TestCase):
         self.assertEqual(info["available"]["version"], "99.0.0")
         self.assertEqual(info["status"], "v99.0.0 available")
 
+    @unittest.skipUnless(os.name == "nt", "Windows only")
     def test_required_update_installs_itself(self):
         import base64, sys as _sys
         m = {**self.manifest, "min_version": "99.0.0"}
@@ -1037,6 +1042,7 @@ class UpdaterTests(unittest.TestCase):
         self.assertIsNone(info["available"])
         self.assertIn("signature INVALID", info["status"])
 
+    @unittest.skipUnless(os.name == "nt", "Windows only")  # the Linux AppImage doesn't install updates itself
     def test_install_swaps_exe_and_rejects_bad_download(self):
         import sys as _sys
         exe = Path(self.tmp.name) / "SCDataLink.exe"
@@ -1328,14 +1334,37 @@ class ShipTests(unittest.TestCase):
         tmp.cleanup()
 
 
+class LinuxPathTests(unittest.TestCase):
+    def test_wine_prefix_as_custom_path(self):
+        # Linux players paste their Wine prefix (LUG Helper / Lutris: ~/Games/star-citizen) or its drive_c.
+        from app.game_paths import find_installs
+        with tempfile.TemporaryDirectory() as d:
+            live = Path(d, "star-citizen", "drive_c", "Program Files", "Roberts Space Industries", "StarCitizen", "LIVE")
+            live.mkdir(parents=True)
+            (live / "Game.log").write_text("x", encoding="utf-8")
+            for given in (Path(d, "star-citizen"), Path(d, "star-citizen", "drive_c")):
+                found = [i for i in find_installs([str(given)]) if os.path.normcase(i["path"]) == os.path.normcase(str(live))]
+                # "LIVE", or "LIVE-CUSTOM1" when a LIVE install was already found on this PC - never ignored
+                self.assertEqual(len(found), 1, given)
+                self.assertTrue(found[0]["version"] in ("LIVE", "LIVE-CUSTOM1"), found[0]["version"])
+
+    def test_data_folder_per_os(self):
+        from app import osinfo
+        if osinfo.IS_WINDOWS:
+            self.assertEqual(osinfo.data_root(), Path(os.environ.get("LOCALAPPDATA") or str(Path.home())))
+        else:
+            self.assertTrue(str(osinfo.data_root()).endswith(".local/share") or os.environ.get("XDG_DATA_HOME"))
+
+
 class DataDirTests(unittest.TestCase):
     def test_moves_the_earlier_folder_and_never_starts_empty(self):
         import os
         from app import config
         with tempfile.TemporaryDirectory() as tmp:
-            old_env, old_cached = os.environ.get("LOCALAPPDATA"), config._DATA_DIR
+            var = "LOCALAPPDATA" if os.name == "nt" else "XDG_DATA_HOME"     # see osinfo.data_root
+            old_env, old_cached = os.environ.get(var), config._DATA_DIR
             try:
-                os.environ["LOCALAPPDATA"] = tmp
+                os.environ[var] = tmp
                 (Path(tmp) / "VerseLedger").mkdir()
                 (Path(tmp) / "VerseLedger" / "settings.json").write_text('{"group_code": "DL-X"}')
                 # a file still open inside (the old version still exiting): this run keeps the old folder
@@ -1356,9 +1385,9 @@ class DataDirTests(unittest.TestCase):
             finally:
                 config._DATA_DIR = old_cached
                 if old_env is None:
-                    os.environ.pop("LOCALAPPDATA", None)
+                    os.environ.pop(var, None)
                 else:
-                    os.environ["LOCALAPPDATA"] = old_env
+                    os.environ[var] = old_env
 
 
 class GroupTests(unittest.TestCase):
@@ -1570,7 +1599,9 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(_exe_from_command(r"C:\Firefox\firefox.exe -osint -url %1"), r"C:\Firefox\firefox.exe")
         self.assertIsNone(_exe_from_command(""))
         for b in installed():                      # whatever this PC has: names and existing exe paths
-            self.assertTrue(b["name"] and b["path"].lower().endswith(".exe"))
+            self.assertTrue(b["name"] and os.path.isfile(b["path"]))
+            if os.name == "nt":
+                self.assertTrue(b["path"].lower().endswith(".exe"))
 
 
 class LogScopeTests(unittest.TestCase):

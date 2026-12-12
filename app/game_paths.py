@@ -98,8 +98,16 @@ def find_installs(custom_paths: list[str] | None = None) -> list[dict]:
                 for cand in (p / v, p / "StarCitizen" / v,     # ...the StarCitizen folder or the RSI folder
                              p / "Program Files" / RSI_FOLDER / "StarCitizen" / v,                # a Wine drive_c
                              p / "drive_c" / "Program Files" / RSI_FOLDER / "StarCitizen" / v):   # a Wine prefix
-                    if cand.is_dir() and v not in found:
+                    if not cand.is_dir():
+                        continue
+                    if v not in found:
                         found[v] = _install_entry(v, cand)
+                    elif os.path.normcase(str(found[v]["path"])) != os.path.normcase(str(cand)):
+                        # the same version found elsewhere already (e.g. auto-detected): list this one too,
+                        # instead of silently ignoring the folder the user added
+                        key = f"{v}-CUSTOM{i + 1}"
+                        found.setdefault(key, _install_entry(key, cand))
+                    break
             if (p / "Game.log").exists() or (p / "Bin64").is_dir():
                 found[f"CUSTOM{i + 1}"] = _install_entry(f"CUSTOM{i + 1}", p)
 
