@@ -782,7 +782,7 @@ class AppState:
         self.loadout.feed(ev, self.me["name"])
 
     def _ships(self, merged: dict) -> dict:
-        """Ships tab: your ships (all logs), the ship you're in, what other players fly, your loadout."""
+        """The ship you're in (status bar), and known item prices (gear value of a death)."""
         srv = self.servers
         with srv.lock:
             key = (len(srv.files), srv.scan_status)
@@ -790,36 +790,10 @@ class AppState:
                 self._prices_base = merge_prices([f.get("prices", {}) for f in srv.files.values()])
                 self._ship_base_key = key
             prices = {**self._prices_base, **merge_prices([srv.live_prices.result()])}
-            mine = srv.ship_rows()
             current = srv.live_ships.current()
-        # What players fly: every player-owned ship seen destroyed/disabled, resolved to its owner's name.
-        # "Enemy" = players who destroyed one of your ships or that you marked hostile.
-        enemy, everyone = {}, {}
-        for name, p in merged.items():
-            flies = p.get("flies") or {}
-            if not flies:
-                continue
-            st = (self.contacts.data.get(name) or {}).get("status")
-            is_enemy = st == HOSTILE or (st != FRIENDLY and (p["killed_me"] or p["disabled_me"]))
-            for ship, n in flies.items():
-                for bucket, use in ((everyone, True), (enemy, is_enemy)):
-                    if not use:
-                        continue
-                    r = bucket.setdefault(ship, {"ship": ship, "times": 0, "players": Counter()})
-                    r["times"] += n
-                    r["players"][name] += n
-
-        def rows(b):
-            out = [{"ship": r["ship"], "times": r["times"], "pilots": len(r["players"]),
-                    "players": [n for n, _ in r["players"].most_common(6)]} for r in b.values()]
-            return sorted(out, key=lambda r: (r["pilots"], r["times"]), reverse=True)
-
-        my_kills = Counter()
-        for r in mine:
-            my_kills.update(r["victims"])
-        return {"mine": mine, "current": current, "enemy": rows(enemy)[:60], "everyone": rows(everyone)[:80],
-                "you_destroyed": [{"ship": s, "times": n} for s, n in my_kills.most_common(40)],
-                "loadout": self.loadout.view(prices), "prices_known": len(prices), "_prices": prices}
+        # (The Ships tab with per-ship hours, the loadout and "what players fly" was removed in 0.17.0: what other
+        # players fly is on their ESP card, and your ships' losses and claim costs are on the Economy tab.)
+        return {"current": current, "_prices": prices}
 
     def _on_qt_party(self, ev, replay):
         return [self._sight(ev["name"], ev["ts"], "quantum", f"party quantum calibration {ev['stage']}", FRIENDLY,
@@ -1054,8 +1028,10 @@ class AppState:
             flyers = self._flyers()
             merged = self._merged_players
             for p in esp:
-                f = (merged.get(p["name"]) or {}).get("flies")
+                m = merged.get(p["name"]) or {}
+                f = m.get("flies")
                 p["flies"] = dict(Counter(f).most_common(4)) if f else {}
+                p["killed_me"], p["disabled_me"] = m.get("killed_me", 0), m.get("disabled_me", 0)
             ships = self._ships(merged)
             prices = ships.pop("_prices")
             deaths = []

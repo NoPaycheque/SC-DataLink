@@ -34,7 +34,7 @@ REGIONS = [("apse", "Australia"), ("apne", "Asia NE"), ("aps", "Asia South"), ("
 # Disconnects that are normal (you quit / changed server), not server problems.
 # DisconnectLight (5.0+): the local main-menu connection closing as you join a server.
 NORMAL_DISCONNECT = re.compile(r"Player requested disconnect|ExitToMenu|Nub destroyed|DisconnectLight", re.I)
-CACHE_VERSION = 9  # bump whenever parsing changes so old logs are re-indexed (9: visits end at the menu / on quit)
+CACHE_VERSION = 10  # bump whenever parsing changes so old logs are re-indexed (10: your ship losses in the economy index)
 SESSION_GAP = 4 * 3600   # s - a break this long between server visits starts a new gaming session
 
 

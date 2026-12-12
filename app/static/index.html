@@ -32,7 +32,6 @@
   <button data-tab="combat">Combat</button>
   <button data-tab="esp">ESP <span class="badge" id="esp-badge"></span></button>
   <button data-tab="flyers">Frequent Flyers</button>
-  <button data-tab="ships">Ships</button>
   <button data-tab="servers">Servers <span class="badge" id="srv-badge"></span></button>
   <button data-tab="economy">Economy</button>
   <button data-tab="blueprints">Blueprints</button>
@@ -141,41 +140,6 @@
           <label class="toggle"><input type="checkbox" id="fl-fights-only"> fights only</label>
         </div></div>
       <table class="tbl" id="flyers"></table>
-    </div>
-  </section>
-
-  <!-- SHIPS -->
-  <section id="tab-ships" class="tab">
-    <div class="tiles" id="ship-tiles"></div>
-    <div class="grid2">
-      <div class="card">
-        <div class="card-head"><h2>Your ships</h2><span class="muted small">all your logs</span></div>
-        <div class="note small">Ships you piloted. <b>Hours</b> = from retrieving the ship (or your first quantum jump in it)
-          until you last left the pilot seat - the game logs leaving the seat, not sitting down, so it's approximate.
-          <b>Kills</b> = ships you destroyed while flying it.</div>
-        <table class="tbl" id="my-ships"></table>
-      </div>
-      <div class="card">
-        <div class="card-head"><h2>Your loadout now</h2><span class="muted small" id="loadout-since"></span></div>
-        <div class="note small">From the gear the game lists when you spawn, plus what you equip / store afterwards.
-          Prices are what <b>you</b> last paid in a shop (any of your logs) - items you never bought show "-".</div>
-        <div id="loadout"></div>
-      </div>
-    </div>
-    <div class="grid2">
-      <div class="card">
-        <div class="card-head"><h2>Ships your enemies fly</h2></div>
-        <div class="note small">Players who destroyed one of your ships, or that you marked hostile, and the ships they've been
-          seen losing near you. The game never logs the ship someone shot you <i>from</i> - only ships that get destroyed or
-          disabled, so this fills in over time.</div>
-        <table class="tbl" id="enemy-ships"></table>
-      </div>
-      <div class="card">
-        <div class="card-head"><h2>What players fly around you</h2></div>
-        <div class="note small">Every player-owned ship destroyed or disabled near you, matched to its owner's name when the log
-          names that player anywhere else (about half the time).</div>
-        <table class="tbl" id="all-ships"></table>
-      </div>
     </div>
   </section>
 
@@ -297,6 +261,11 @@
         <span class="muted small">restocking ammo, meds and gear you keep losing</span></div>
         <table class="tbl" id="eco-repeat"></table></div>
       <div class="card"><div class="card-head"><h2>Spending per day</h2></div><table class="tbl" id="eco-days"></table></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Your ships: losses and claims</h2>
+        <span class="muted small">destroyed / disabled from the log · claim costs from your balance</span></div>
+      <table class="tbl" id="eco-ships"></table>
     </div>
     <div class="card" id="eco-wallet-card">
       <div class="card-head"><h2>Costs and income from your balance</h2><span class="muted small" id="eco-wallet-status"></span></div>

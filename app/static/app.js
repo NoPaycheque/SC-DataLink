@@ -136,7 +136,7 @@ function render() {
   renderEspBadge();
   renderGroupBadge();
   renderHistory();
-  ({ group: renderGroup, overview: renderOverview, combat: renderCombat, esp: renderEsp, flyers: renderFlyers, ships: renderShips, servers: renderServers, economy: renderEconomy, blueprints: renderBlueprints,
+  ({ group: renderGroup, overview: renderOverview, combat: renderCombat, esp: renderEsp, flyers: renderFlyers, servers: renderServers, economy: renderEconomy, blueprints: renderBlueprints,
      perf: renderPerf, mining: renderMining, raw: renderRaw, settings: renderSettings }[activeTab] || (() => {}))();
 }
 
@@ -393,6 +393,7 @@ function renderEsp() {
         <div class="name"><span>${esc(p.name)}</span>${p.active ? '<span class="now">● nearby now</span>' : `<span class="meta">${esc(ago(p.last_seen))}</span>`}</div>
         <div>${orgHtml(p.org, S.settings.org_lookup)}</div>
         ${Object.keys(p.flies || {}).length ? `<div class="meta">flies: ${shipList(p.flies)}</div>` : ""}
+        ${p.killed_me || p.disabled_me ? `<div class="meta" style="color:var(--bad)">${[p.killed_me ? `destroyed your ship ×${p.killed_me}` : "", p.disabled_me ? `disabled your ship ×${p.disabled_me}` : ""].filter(Boolean).join(" · ")}</div>` : ""}
         <div class="meta">${Object.entries(p.sources).map(([s, n]) => `<span class="tag">${esc(SRC_LABEL[s] || s)}${n > 1 ? " ×" + n : ""}</span>`).join("")}
           ${p.manual ? '<span class="tag">set by you</span>' : ""}
           ${(p.via || []).map((v) => `<span class="tag good" title="shared by a party member">via ${esc(v)}</span>`).join("")}</div>
@@ -480,39 +481,6 @@ $("#fl-search").oninput = renderFlyers;
 
 // ----------------------------------------------------------------- ships
 const aUEC = (n) => (n == null ? "-" : `${fmtN(n)} aUEC`);
-function renderShips() {
-  const X = S.ships;
-  if (!X) return;
-  const mine = X.mine || [];
-  const hours = mine.reduce((a, r) => a + r.seconds, 0) / 3600;
-  const lost = mine.reduce((a, r) => a + r.lost, 0);
-  const L = X.loadout;
-  html("#ship-tiles", [
-    X.current && !X.current.confirmed
-      ? tile("Last piloted", esc(X.current.ship), `left the seat ${tLocal(X.current.since)} - the game doesn't log sitting back down`)
-      : tile("Flying now", X.current ? esc(X.current.ship) : "-", X.current ? `since ${tLocal(X.current.since)}` : "no ship piloted yet this session"),
-    tile("Most flown", mine[0] ? esc(mine[0].ship) : "-", mine[0] ? `${mine[0].hours} h` : ""),
-    tile("Hours piloting", hours.toFixed(1), `${fmtN(mine.length)} different ships`),
-    tile("Your ships lost", fmtN(lost), "destroyed, all logs"),
-    tile("Loadout value", L.priced ? aUEC(L.value) : "-", `${L.priced} of ${L.count} items priced`),
-  ].join(""));
-  table("#my-ships", ["Ship", "Hours#", "Times flown#", "Retrieved#", "QT jumps#", "Kills#", "Lost#", "Last flown"],
-    mine.map((r) => `<tr><td>${esc(r.ship)}${X.current && X.current.class === r.class ? ' <span class="tag good">now</span>' : ""}</td>
-      <td class="num">${r.hours}</td><td class="num">${r.sessions}</td><td class="num">${r.retrievals}</td><td class="num">${r.qt}</td>
-      <td class="num" title="${esc(shipList(r.victims))}">${r.kills}${r.disables ? ` <span class="muted small">+${r.disables} dis.</span>` : ""}</td>
-      <td class="num">${r.lost}${r.disabled ? ` <span class="muted small">+${r.disabled} dis.</span>` : ""}</td><td>${dLocal(r.last)}</td></tr>`),
-    "No piloting found in your logs yet.");
-  $("#loadout-since").textContent = L.since ? `since ${tLocal(L.since)}` : "";
-  html("#loadout", L.groups.length ? L.groups.map((g) => `<div class="lo-group"><h3>${esc(g.group)}</h3>
-      <table class="tbl"><tbody>${g.items.map((i) => `<tr><td title="${esc(i.item)}">${esc(i.name)}${i.count > 1 ? ` <span class="muted">×${i.count}</span>` : ""}</td>
-        <td class="num">${i.price == null ? '<span class="muted">-</span>' : aUEC(i.price * i.count)}</td></tr>`).join("")}</tbody></table></div>`).join("")
-      + `<div class="lo-total">Known value: <b>${aUEC(L.value)}</b> <span class="muted small">(${L.priced} of ${L.count} items priced)</span></div>`
-    : `<div class="empty">No loadout yet - it shows up when you spawn in the universe.</div>`);
-  const shipRows = (rows) => rows.map((r) => `<tr><td>${esc(r.ship)}</td><td class="num">${r.times}</td><td class="num">${r.pilots}</td>
-      <td class="small">${r.players.map(esc).join(", ")}${r.pilots > r.players.length ? ` <span class="muted">+${r.pilots - r.players.length}</span>` : ""}</td></tr>`);
-  table("#enemy-ships", ["Ship", "Seen#", "Pilots#", "Who"], shipRows(X.enemy), "No enemy ships known yet.");
-  table("#all-ships", ["Ship", "Seen#", "Pilots#", "Who"], shipRows(X.everyone), "No player ships known yet.");
-}
 $("#fl-fights-only").onchange = renderFlyers;
 
 // --------------------------------------------------------------- servers
@@ -638,6 +606,12 @@ function renderEconomyRange() {
       <td>${esc(kindName[it.kind] || it.kind)}${it.kind === "income" ? ' <span class="tag good">in</span>' : ""}</td>
       <td class="num">${it.kind === "income" ? "+" : "-"}${fmtN(it.amount)}</td><td class="small muted">${esc(it.note || "")}</td></tr>`),
     "Nothing yet. Open your mobiGlas before and after a claim, a repair or a refuel - the change in your balance shows up here.");
+  table("#eco-ships", ["Ship", "Destroyed#", "Disabled#", "Claims#", "Claim cost#", "Last lost", "Killed by"],
+    (d.ships || []).map((r) => `<tr><td>${esc(r.ship)}</td><td class="num">${r.lost}</td><td class="num">${r.disabled}</td>
+      <td class="num">${r.claims}</td><td class="num">${r.claim_cost ? fmtN(r.claim_cost) : '<span class="muted">-</span>'}</td>
+      <td class="small">${r.last_lost ? (session ? tLocal(r.last_lost) : dLocal(r.last_lost)) : ""}</td>
+      <td class="small muted">${r.by.map(esc).join(", ")}</td></tr>`),
+    "None of your ships lost or claimed in this range.");
   table("#transfers", ["When", "From", "Amount#"],
     d.transfers.map((t) => `<tr><td class="small">${session ? tLocal(t.ts) : dLocal(t.ts)}</td><td>${esc(t.from)}</td><td class="num">${fmtN(t.amount)}</td></tr>`),
     "No money received in this range.");

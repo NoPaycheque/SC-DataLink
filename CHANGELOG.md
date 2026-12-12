@@ -4,6 +4,20 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.17.0] - 2026-12-12
+### Removed
+- **The Ships tab.**
+  - It showed hours, quantum jumps and kills per ship, your loadout, and what other players fly. Mostly trivia.
+  - What was hoped for, live ship health (hull, shields, components), isn't in the game log at all. That was checked across 121 logs.
+  - The ship you're flying still shows at the top.
+
+### Added
+- **Your ships: losses and claims** (Economy tab), for any date range:
+  - per ship, how often it was destroyed or disabled, and who did it (players by name; NPCs as "NPCs");
+  - how many times you claimed it and what the claims cost, from your balance.
+  - **Why:** "what is this ship costing me?" is the useful part of ship stats.
+- **ESP shows who's dangerous:** a player's card now says "destroyed your ship ×2" (or "disabled") next to what they fly. Before, this was buried in the Ships tab's "Ships your enemies fly".
+
 ## [0.16.1] - 2026-12-12
 ### Fixed
 - **ESP said people "rode the same tram/train car" while you stood in your hangar.**

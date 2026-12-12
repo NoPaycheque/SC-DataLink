@@ -52,7 +52,7 @@ The dashboard usually sits on a second monitor next to the game, and it once cos
 | `me`, `shard`, `location`, `game` | Session basics |
 | `counts`, `my` | Event counts, and your tallies (kills, deaths, downs and so on) |
 | `combat` | `{kills, scoreboard, ships, deaths}` |
-| `ships` | `{mine, current, enemy, everyone, you_destroyed, loadout}` |
+| `ships` | `{current}`: the ship you're in, for the status bar. (The Ships tab was removed in 0.17.0: what players fly is on their ESP card with `flies`, `killed_me`, `disabled_me`; your ships' losses and claims are `ships` in `/api/economy`) |
 | `esp` | List of players |
 | `contacts` | Players you marked |
 | `economy`, `blueprints` | Money, contracts and blueprints |
@@ -87,7 +87,7 @@ Each ESP player is `{name, status, auto, manual, first_seen, last_seen, count, s
 When you add a key, keep it bounded: deques with `maxlen`, or `[-N:]` slices.
 
 ## Tabs and their render functions
-Group `renderGroup` (+ `renderGroupBadge` on every render), Overview `renderOverview` + `renderFeed`, Combat `renderCombat`, ESP `renderEsp` (+ `renderParty`), Frequent Flyers `renderFlyers`, Ships `renderShips`, Servers `renderServers`, Economy `renderEconomy`, Blueprints `renderBlueprints`, Performance `renderPerf` (+ `renderPerfOptions`), Mining `renderMining`, Raw `renderRaw`, Settings `renderSettings`. `render()` only renders the **active** tab.
+Group `renderGroup` (+ `renderGroupBadge` on every render), Overview `renderOverview` + `renderFeed`, Combat `renderCombat`, ESP `renderEsp` (+ `renderParty`), Frequent Flyers `renderFlyers`, Servers `renderServers`, Economy `renderEconomy`, Blueprints `renderBlueprints`, Performance `renderPerf` (+ `renderPerfOptions`), Mining `renderMining`, Raw `renderRaw`, Settings `renderSettings`. `render()` only renders the **active** tab.
 
 ## Settings changed from the page
 `saveSettings({key: value})` posts to `/api/settings`. Only keys in `config.DEFAULT_SETTINGS` are kept, and the next `state` push carries the new values back.

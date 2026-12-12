@@ -6,7 +6,7 @@ A companion app for **Star Citizen** on Windows. It reads the game's `Game.log` 
 - kills and deaths;
 - who's around you, with **shared ESP for your group**;
 - the server you're on, and whether you've already been there this session;
-- your ships and loadout, money and contracts, blueprints;
+- money (including your balance, claims and repairs, read off the screen), your ships' losses and claim costs, contracts, blueprints;
 - a lightweight in-game FPS counter.
 
 It never touches the game. It only reads the log file Star Citizen writes, so it's safe with Easy Anti-Cheat.
@@ -24,11 +24,10 @@ The app updates itself. Each update is signed, and an update is only installed i
 |---|---|
 | Overview | Headline numbers and the live feed |
 | Combat | Who-gets-the-kill scoreboard, enemy ships, your deaths, ship destruction log |
-| ESP | Players the log reveals near you: Hostile, Unknown and Friendly. Shared with your group |
+| ESP | Players the log reveals near you: Hostile, Unknown and Friendly, what they fly, and whether they've destroyed your ships. Shared with your group |
 | Frequent Flyers | Players you keep meeting (all your logs), your ship-kill record and K/D against each, their RSI org |
-| Ships | Your ships (hours, quantum jumps, kills, losses), your loadout and its value, what other players and enemies fly |
 | Servers | The server you're on and whether you've **already been there this session**, plus this session's servers |
-| Economy | Purchases, money received, contracts (you can type in payouts) |
+| Economy | Where your money goes: purchases, your balance (read off the mobiGlas), claims, repairs and refuels, other income, what each of your ships has cost you in losses and claims, contracts |
 | Blueprints | Every blueprint you've received, kept across sessions |
 | Performance | Game CPU and RAM, FPS per level, system info, switches for the FPS counter and live charts |
 | Mining | Rocks streamed in nearby |

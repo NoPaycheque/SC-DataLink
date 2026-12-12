@@ -28,7 +28,7 @@ Every file, what it owns, and its main entry points. Each file also has a module
 | `app/servers.py` | `ServerHistory` (scans and caches backups, server visits and errors), `ServerNames` (pretty names typed in or read off the screen), `VisitBuilder` | `CACHE_VERSION`: bump it when parsing of old logs changes. The cache is also dropped on every app version change |
 | `app/economy.py` | `EconomyBuilder` (per-file confirmed buys/sells, money received, completed contracts; indexed with the backups), `category()` (spending categories from item class names), `summarize()` (any date range, de-duplicated), `wallet_costs()` (costs and income the log can't explain, from balance readings: claims, landing services, other) | Feeds the Economy tab's own range (`/api/economy`) |
 | `app/players.py` | `EncounterBuilder` (per-file player facts), `merge_players`, `flyer_rows` (Frequent Flyers), `OrgLookup` (RSI org scraping, cached) | Owner ids are resolved to names using ids seen elsewhere |
-| `app/ships.py` | `ShipBuilder` (your ships: time, QT jumps, retrievals, kills, losses), `Loadout` (live gear), `PriceBook` (your purchase prices), `gear_value` | "Flying now" is a best guess. See [game-log.md](game-log.md#ships) |
+| `app/ships.py` | `ShipBuilder` (your ships: time, QT jumps, retrievals, kills, losses; today only "flying now" is shown), `Loadout` (live gear; no longer shown since the Ships tab was removed), `PriceBook` (your purchase prices), `gear_value` | "Flying now" is a best guess. See [game-log.md](game-log.md#ships) |
 | `app/session_store.py` | This run's `sessions/<time>/*.jsonl`, and `blueprints.jsonl` (kept across runs) | Files stay open in append mode and are flushed every 5 s |
 
 ## Dashboard

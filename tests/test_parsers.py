@@ -1323,8 +1323,7 @@ class ShipTests(unittest.TestCase):
                 state.apply(ev)
         snap = state.snapshot()
         self.assertEqual(snap["ships"]["current"]["ship"], "Esperia Talon")
-        self.assertEqual(snap["ships"]["mine"][0]["ship"], "Esperia Talon")
-        self.assertNotIn("_prices", snap["ships"])
+        self.assertEqual(set(snap["ships"]), {"current"})     # the Ships tab is gone: only the status bar's ship
         store.close()
         tmp.cleanup()
 
@@ -1558,6 +1557,36 @@ class EconomyTests(unittest.TestCase):
         self.assertEqual(everything["categories"][0]["category"], "Ammo & grenades")
         one_day = summarize([events], ts_epoch("2026-12-02T00:00:00.000Z"), ts_epoch("2026-12-03T00:00:00.000Z"))
         self.assertEqual(one_day["spent"], 4700)
+
+
+class ShipCostTests(unittest.TestCase):
+    """Economy tab "Your ships": losses from the log + claim costs from the balance, per ship."""
+
+    def test_losses_and_claims_per_ship(self):
+        from app.economy import EconomyBuilder, summarize
+        mb, p = EconomyBuilder(), LineParser()
+        lines = [LOGIN_T.format(ts="2026-12-12T16:00:00.000Z"),
+                 DESTROYED.format(ts="2026-12-12T16:10:00.000Z", cls="CRUS_Intrepid", vid="971678549809",
+                                  owner="100000000001", killer="PU_Pilots_Criminal_971678549999", kid="0"),
+                 DESTROYED.format(ts="2026-12-12T16:20:00.000Z", cls="DRAK_Golem", vid="971678549810",
+                                  owner="100000000001", killer="SomePirate", kid="204354540823"),
+                 DESTROYED.format(ts="2026-12-12T16:21:00.000Z", cls="DRAK_Golem", vid="971678549811",
+                                  owner="204000000009", killer="SomePirate", kid="204354540823")]   # not yours
+        for l in lines:
+            for ev in p.feed(l):
+                mb.feed(ev)
+        wallet = {"readings": [{"ts": "2026-12-12T16:30:00.000Z", "value": 1234567},
+                               {"ts": "2026-12-12T16:50:00.000Z", "value": 1229720}],
+                  "sightings": [{"ts": "2026-12-12T16:40:00.000Z", "kind": "claim_screen",
+                                 "vehicle": "Crusader Intrepid", "fee": 4800}]}
+        out = summarize([mb.result()], 0, float("inf"), wallet=wallet)
+        rows = {r["ship"]: r for r in out["ships"]}
+        self.assertEqual(set(rows), {"Crusader Intrepid", "Drake Golem"})
+        i = rows["Crusader Intrepid"]
+        self.assertEqual((i["lost"], i["claims"], i["claim_cost"], i["by"]), (1, 1, 4847, ["NPCs"]))
+        g = rows["Drake Golem"]
+        self.assertEqual((g["lost"], g["claims"], g["claim_cost"], g["by"]), (1, 0, 0, ["SomePirate"]))
+        self.assertEqual(out["ships"][0]["ship"], "Crusader Intrepid")        # most expensive first
 
 
 class WalletTests(unittest.TestCase):

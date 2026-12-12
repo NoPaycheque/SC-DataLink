@@ -19,7 +19,7 @@ import re
 from collections import Counter, defaultdict
 from datetime import datetime
 
-from .parsers.common import (MANUFACTURERS, pretty_item, pretty_ship, remember_shop_request, take_shop_request,
+from .parsers.common import (MANUFACTURERS, is_npc, pretty_item, pretty_ship, remember_shop_request, take_shop_request,
                              ts_epoch)
 
 SHIP_MAKERS = set(MANUFACTURERS) | {"GLSN", "HRST", "MRAI", "CNOU", "BANU", "XIAN", "AOPOA"}
@@ -63,15 +63,22 @@ def nice_name(item: str) -> str:
 
 
 class EconomyBuilder:
-    """Per-log-file money events: confirmed buys/sells, money received, completed contracts."""
+    """Per-log-file money events: confirmed buys/sells, money received, completed contracts, and your own ships
+    destroyed or disabled (what a ship costs you = its losses + the claims read off the screen, wallet.py)."""
 
     def __init__(self):
         self.events: list[dict] = []
         self._pending: dict[str, dict] = {}
+        self._me: str | None = None     # your character id: from the connection line (or the login line)
 
     def feed(self, ev: dict):
         t = ev["type"]
-        if t == "shop_request":
+        if t in ("login", "nickname"):
+            self._me = ev["geid"]
+        elif t == "vehicle_destroyed" and self._me and ev.get("owner_id") == self._me and ev.get("vehicle_class"):
+            self.events.append({"ts": ev.get("ts"), "k": "ship_lost", "ship": pretty_ship(ev["vehicle_class"]),
+                                "full": ev["to_level"] >= 2, "by": ev.get("killer") or ""})
+        elif t == "shop_request":
             remember_shop_request(self._pending, ev)
         elif t == "shop_response":
             req = take_shop_request(self._pending, ev["shop_id"])
@@ -150,7 +157,7 @@ def wallet_costs(readings: list[dict], sightings: list[dict], buys: list[dict], 
         for kind, amount in parts:
             if amount >= 1:
                 items.append({"ts": b["ts"], "since": a["ts"], "kind": kind, "amount": round(amount),
-                              "note": notes[kind].strip(", ")})
+                              "note": notes[kind].strip(", "), **({"ships": ships} if kind == "claim" else {})})
     totals = defaultdict(int)
     counts = defaultdict(int)
     for it in items:
@@ -160,8 +167,38 @@ def wallet_costs(readings: list[dict], sightings: list[dict], buys: list[dict], 
             "balance": dict(rs[-1]) if rs else None, "readings": len(rs)}
 
 
+def ship_costs(losses: list[dict], wallet_items: list[dict]) -> list[dict]:
+    """Per ship of yours: times destroyed / disabled (log) and insurance claims with what they cost (balance).
+    A claim that covered several ships at once is split evenly between them."""
+    rows: dict[str, dict] = {}
+
+    def row(ship: str) -> dict:
+        return rows.setdefault(ship.lower(), {"ship": ship, "lost": 0, "disabled": 0, "claims": 0, "claim_cost": 0,
+                                              "last_lost": None, "by": Counter()})
+    for e in losses:
+        r = row(e["ship"])
+        r["lost" if e["full"] else "disabled"] += 1
+        if e["full"] and (not r["last_lost"] or e["ts"] > r["last_lost"]):
+            r["last_lost"] = e["ts"]
+        if e.get("by") and e["by"] != "unknown":
+            r["by"]["NPCs" if is_npc(e["by"]) else e["by"]] += 1
+    for it in wallet_items:
+        if it["kind"] != "claim" or not it.get("ships"):
+            continue
+        for ship in it["ships"]:
+            r = row(ship)
+            r["claims"] += 1
+            r["claim_cost"] += round(it["amount"] / len(it["ships"]))
+    out = []
+    for r in rows.values():
+        r["by"] = [n for n, _ in r["by"].most_common(3)]
+        out.append(r)
+    return sorted(out, key=lambda r: (r["claim_cost"], r["lost"], r["disabled"]), reverse=True)[:50]
+
+
 def _key(e: dict) -> tuple:
-    return (e["k"], e.get("ts"), e.get("item") or e.get("from") or e.get("name"), e.get("price") or e.get("amount"))
+    return (e["k"], e.get("ts"), e.get("item") or e.get("from") or e.get("name") or e.get("ship"),
+            e.get("price") or e.get("amount") or e.get("full"))
 
 
 def summarize(chunks: list[list[dict]], lo: float, hi: float, max_rows: int = 500, wallet: dict | None = None) -> dict:
@@ -225,6 +262,7 @@ def summarize(chunks: list[list[dict]], lo: float, hi: float, max_rows: int = 50
     received = sum(e["amount"] for e in recv)
     sold = sum(e["price"] for e in sells)
     income = w["totals"].get("income", 0) if w else 0
+    ships = ship_costs([e for e in events if e["k"] == "ship_lost"], w["items"] if w else [])
     return {
         "spent": round(total), "spent_shops": round(spent), "spent_unlogged": extra, "sold": round(sold),
         "received": received, "income_unlogged": income,
@@ -235,6 +273,7 @@ def summarize(chunks: list[list[dict]], lo: float, hi: float, max_rows: int = 50
         "purchases": rows[:max_rows], "purchases_total": len(rows),
         "transfers": [{"ts": e["ts"], "from": e["from"], "amount": e["amount"]} for e in reversed(recv)][:200],
         "first": events[0]["ts"] if events else None, "last": events[-1]["ts"] if events else None,
+        "ships": ships,
         "wallet": {"balance": w["balance"], "readings": w["readings"],
                    "items": list(reversed(w["items"]))[:200]} if w else None,
     }
