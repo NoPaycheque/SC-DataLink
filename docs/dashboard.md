@@ -1,0 +1,94 @@
+# Dashboard (local web UI)
+
+The dashboard is served by `app/server.py` on `http://127.0.0.1:3111/`. If that port is busy it uses the first free one up to 3120, so a second copy of the app silently ends up on 3112. Static files are `app/static/{index.html,app.js,style.css}`, bundled in the exe. There's no build step and no framework: plain JS with template strings.
+
+## Routes
+| Route | What |
+|---|---|
+| `GET /` | `index.html` |
+| `GET /static/<file>` | JS and CSS |
+| `GET /events` | SSE stream (below) |
+| `GET /captures/<name>.png` | Screenshots from this session (death and injury captures) |
+| `GET /api/health` | `Companion.health()`. The control window polls this every 3 s |
+| `GET /api/bootstrap` | Same as the SSE bootstrap. `/?static` renders once from it (for screenshots) |
+| `GET /api/installs` | Star Citizen installs found |
+| `POST /api/settings` | `Companion.update_settings(body)`. `fps_overlay` is handed to the control window instead (see below) |
+| `POST /api/contact` | Mark a player friendly, hostile or reset |
+| `POST /api/payout` | Type in a contract payout |
+| `POST /api/server_name` | Name or rename a server |
+| `POST /api/version` | Switch LIVE, PTU and the rest |
+| `POST /api/update_check`, `/api/update_install` | Updater |
+| `POST /api/party_forget` | Trust a group member's new key |
+| `POST /api/group` | `{action: create\|join\|leave, code?}`, handled by `Companion.group_action` |
+| `POST /api/history` | `{from, to}` (local `YYYY-MM-DD`, inclusive) loads that range from the old logs; `{live: true}` goes back to the last session. See *History range* below |
+| `POST /api/test_capture` | One test screenshot plus OCR |
+| `POST /api/open_folder` | Open the session or data folder in Explorer |
+
+## SSE stream (`/events`)
+Each open tab gets a `Broadcaster` queue of up to 4000 messages; a tab that falls that far behind is dropped. Event types:
+
+| Event | When | Payload | Client does |
+|---|---|---|---|
+| `bootstrap` | On connect, after replay finishes, after a version switch | `{app, state, feed, raw, samples, health, installs}` | Replaces everything. A different `app.version` from the one loaded means the app was updated, so the page reloads |
+| `state` | `StatePusher`, at most every 0.5 s, **only when `AppState.dirty`** | `AppState.snapshot()` | `S = data`, then re-renders the active tab |
+| `event` | Each new feed item (live only) | one feed item `{ts, cat, kind, title, sev, alert, detail?}` | Appends to the feed; toast and beep for alerts |
+| `raw` | Each batch of new log lines (live only) | list of strings | Raw-log tab |
+| `sample` | Every 2 s while the game runs and `perf_live` is on | `{t, cpu, ram_mb, fps?, shown_fps?}` | Appends to `samples` (up to 1800); perf "now" numbers and status pill |
+
+## Performance rules (important)
+The dashboard usually sits on a second monitor next to the game, and it once cost the user frame rate (fixed in 0.13.10). Keep it cheap:
+
+1. **Keep growing or bulky data out of `snapshot()`.** The full snapshot is re-sent on every change. Send it once in `bootstrap` and append with a small event, the way `samples` works.
+2. **Don't mark the state dirty for things that change constantly** (CPU, RAM, FPS). Only log events and user actions should trigger a full push.
+3. **Write HTML with `html(el, s)`, not `el.innerHTML = s`.** `html()` skips the write when nothing changed. Rewriting identical HTML still costs layout and paint.
+4. **Throttle charts.** They redraw at most every `CHART_EVERY_MS` (5 s), downsampled with `thin()` to about one point per 2 px. Set `lastChart = 0` to force a redraw (tab switch, resize, theme).
+5. **Don't render while hidden.** Handlers check `visible()`; `visibilitychange` catches up.
+6. In the control window, `_set()` skips unchanged labels. Keep Tk updates to changes only.
+
+## Snapshot keys (`AppState.snapshot()`)
+| Key | Contents |
+|---|---|
+| `me`, `shard`, `location`, `game` | Session basics |
+| `counts`, `my` | Event counts, and your tallies (kills, deaths, downs and so on) |
+| `combat` | `{kills, scoreboard, ships, deaths}` |
+| `ships` | `{mine, current, enemy, everyone, you_destroyed, loadout}` |
+| `esp` | List of players |
+| `contacts` | Players you marked |
+| `economy`, `blueprints` | Money, contracts and blueprints |
+| `perf` | `{system, levels}`. No samples (see above) |
+| `mining` | Rocks streamed in nearby |
+| `servers` | `{current, today, since, scan_status, named}`. Only today / this session (see below) |
+| `flyers` | Built from all history |
+| `party`, `update` | Group status (`state`, `connection`, `members`, `mode`, `relays`), updater status |
+| `settings`, `default_nostr_relays` | All settings; the built-in relay list (Group tab placeholder) |
+| `history` | `null` (last session, live), or `{from, to, status, files, done, loading}` while a range is shown |
+
+**"Today / this session"** (`ServerHistory.window_start`) counts visits since the earlier of:
+- local midnight;
+- the start of the current gaming session, meaning visits with no break of `SESSION_GAP` (4 h) or more.
+
+A session that runs past midnight still remembers the servers from before midnight. When you're not on a server, the window is seen from the end of your **last** session in the current Game.log, so right after launch the Servers tab still shows it.
+
+## History range (Settings → History)
+By default the session stats show the **last session**: the current `Game.log`, replayed on start and then followed live. To look further back:
+- **Load:** `POST /api/history {from, to}` calls `Companion.load_history`. It stops the tailer, then a background thread (`_load_history`):
+  1. picks the logs that overlap the range (`log_files_info`: every LogBackups file plus Game.log, each spanning its first timestamp to its last change);
+  2. resets the state and feeds them oldest first;
+  3. keeps only events inside the range, plus `login`/`nickname`, so you know who you are.
+- **What it doesn't touch:** events go in with `replay=True` (no alerts, sharing or screenshots) and `record=False`, so nothing is written into this run's session logs.
+- **Servers tab:** shows the range (`ServerHistory.view_range`).
+- **Progress:** in `history.status`, which shows in a banner on every tab. State pushes are allowed while loading.
+- **Back to live:** `POST /api/history {live: true}` calls `back_to_live()`, which restarts the tailer on Game.log. A restart of the app is always "last session".
+- **Speed, on real logs:** a day takes about 0.2 s and a week about 0.6 s. The largest single log seen (578 MB, 9.3M lines) takes about 13 s.
+
+Each ESP player is `{name, status, auto, manual, first_seen, last_seen, count, sources, events, org, via, active, flies}`.
+
+When you add a key, keep it bounded: deques with `maxlen`, or `[-N:]` slices.
+
+## Tabs and their render functions
+Group `renderGroup` (+ `renderGroupBadge` on every render), Overview `renderOverview` + `renderFeed`, Combat `renderCombat`, ESP `renderEsp` (+ `renderParty`), Frequent Flyers `renderFlyers`, Ships `renderShips`, Servers `renderServers`, Economy `renderEconomy`, Blueprints `renderBlueprints`, Performance `renderPerf` (+ `renderPerfOptions`), Mining `renderMining`, Raw `renderRaw`, Settings `renderSettings`. `render()` only renders the **active** tab.
+
+## Settings changed from the page
+`saveSettings({key: value})` posts to `/api/settings`. Only keys in `config.DEFAULT_SETTINGS` are kept, and the next `state` push carries the new values back.
+
+The FPS counter is special: the control window owns the overlay (Tk is not thread-safe). The API sets `Companion.overlay_request`, and `ControlWindow.refresh()` applies it within about 1 s.

@@ -1,0 +1,69 @@
+# Module map
+
+Every file, what it owns, and its main entry points. Each file also has a module docstring with more detail.
+
+## Entry and wiring
+| File | Owns | Key entry points |
+|---|---|---|
+| `run.py` | PyInstaller entry script | calls `app.main.main()` |
+| `app/__init__.py` | `__version__`, `APP_NAME`, `APP_SLUG` (data folder name), `OLD_SLUGS` | Bump `__version__` for every release |
+| `app/main.py` | Startup and shutdown, CLI flags (`--log <file>`, `--no-browser`, `--wait-pid <pid>`), reusing an open dashboard tab | `main()` |
+| `app/core.py` | `Companion`: builds and connects every component, starts and stops threads, the HTTP API's backend methods | `start()`, `stop()`, `_on_lines()`, `_push_loop()`, `bootstrap()`, `health()`, `update_settings()` |
+| `app/config.py` | `DEFAULT_SETTINGS` (every setting, with a comment), `Settings` (thread-safe JSON), `JsonFile`, `data_dir()`, `resource_path()` | Add new settings to `DEFAULT_SETTINGS`: unknown keys are dropped on load and on update |
+
+## Reading the log
+| File | Owns | Notes |
+|---|---|---|
+| `app/game_paths.py` | Finding installs on every drive (`LIVE`, `PTU`, `EPTU`, `TECHPREVIEW`, `HOTFIX`, custom) and their `Game.log` and `LogBackups` | `find_installs()`, `pick_install()` |
+| `app/tailer.py` | `LogTailer`: polls the file and keeps partial lines until they're complete. Detects a new log by its creation time. Opens the file only for each read | Replay first, then live |
+| `app/parsers/__init__.py` | `LineParser.feed(line) -> [events]`. Reassembles multi-line HUD notifications and the "Level Profile Statistics" block, and reads the system-info header | The first matching rule in `LINE_RULES` wins |
+| `app/parsers/rules.py` | Single-line regex rules, as `LINE_RULES = [(needle, regex, handler)]`. `needle` is a cheap substring checked before the regex | Add new markers here, with a test using a real line |
+| `app/parsers/notifications.py` | HUD notification text, e.g. contracts, blueprints, party, friends, money, armistice | `parse_notification(text, ts)` |
+| `app/parsers/common.py` | Timestamps, NPC detection, `is_kill()` and `entity_killer()`, `pretty_ship()`, `pretty_item()`, `pretty_rock()` | Shared by state, players, ships and servers |
+
+## State and history
+| File | Owns | Notes |
+|---|---|---|
+| `app/state.py` | `AppState`: everything for this session, including tallies, ESP roster, deaths and incidents, economy, contracts, the party outbox and perf samples | `apply(ev, replay)` dispatches to `_on_<type>`. `snapshot()` builds the dashboard's full view. Hold `self.lock` |
+| `app/servers.py` | `ServerHistory` (scans and caches backups, server visits and errors), `ServerNames` (pretty names typed in or read off the screen), `VisitBuilder` | `CACHE_VERSION`: bump it when parsing of old logs changes. The cache is also dropped on every app version change |
+| `app/players.py` | `EncounterBuilder` (per-file player facts), `merge_players`, `flyer_rows` (Frequent Flyers), `OrgLookup` (RSI org scraping, cached) | Owner ids are resolved to names using ids seen elsewhere |
+| `app/ships.py` | `ShipBuilder` (your ships: time, QT jumps, retrievals, kills, losses), `Loadout` (live gear), `PriceBook` (your purchase prices), `gear_value` | "Flying now" is a best guess. See [game-log.md](game-log.md#ships) |
+| `app/session_store.py` | This run's `sessions/<time>/*.jsonl`, and `blueprints.jsonl` (kept across runs) | Files stay open in append mode and are flushed every 5 s |
+
+## Dashboard
+| File | Owns | Notes |
+|---|---|---|
+| `app/server.py` | `DashboardServer` (stdlib, binds 127.0.0.1 on the first free port from 3111 to 3120), `Broadcaster` (one queue per SSE client), routes | Routes are listed in [dashboard.md](dashboard.md) |
+| `app/static/index.html` | Every tab's markup | |
+| `app/static/app.js` | All UI logic: SSE handling, one `render<Tab>()` per tab, settings | See the performance rules in [dashboard.md](dashboard.md) |
+| `app/static/style.css` | Dark and light themes | |
+| `app/control_window.py` | The Tk window: status rows, FPS overlay panel, RivaTuner prompt, updates, window position | Runs on the main thread. Other threads must not call Tk; see `overlay_request` |
+
+## Game process, FPS and screen
+| File | Owns |
+|---|---|
+| `app/procmon.py` | `ProcessMonitor`: is the game running, plus its CPU and RAM every 2 s (psutil) |
+| `app/fps.py` | `FrameMonitor` runs the bundled `vendor/PresentMon.exe` and computes base and shown FPS, including frame generation. `end_trace_session()` and the job object |
+| `app/overlay.py` | `FpsOverlay`: the click-through Tk window over the game, and sending the same text to RTSS |
+| `app/rtss.py` | `RtssOsd`: writes our line into RivaTuner's shared memory |
+| `app/rtss_setup.py` | `RtssManager`: installs, updates, starts and stops RivaTuner through winget (only after the user agrees) |
+| `app/screen.py` | Finds the game window (DPI-aware), captures it with `mss`, and reads it with Windows OCR (`winrt`). Contains `ScreenWatcher` (death screenshots) and `ServerNameReader` (connect dialog) |
+
+## Sharing and updates
+| File | Owns |
+|---|---|
+| `app/party.py` | Group codes (`new_code`, `normalize_code`, `valid_code`), `GroupKeys` (scrypt → tag and key), `GroupNet` (envelope v2, presence, members), `RelayTransport` (a group's own relay), `ShareQueue` (deduplicating and batching), `Identity` (Ed25519 key), `Pins` (trust on first use) |
+| `app/nostr.py` | `NostrTransport` (several public relays at once, de-duplicated), BIP-340 Schnorr in pure Python, `DEFAULT_RELAYS` |
+| `app/update.py` | `Updater`: checks the public GitHub releases hourly, verifies the signed manifest and the exe hash, swaps the exe, and handles required updates. `restart_into()` |
+| *(separate repo)* [SC-DataLink-RelayServer](https://github.com/NoPaycheque/SC-DataLink-RelayServer) | The self-hosted relay (`datalink_relay.py`) and its Cloudflare Worker version. It shares the wire protocol with `party.RelayTransport` |
+
+## Tools and build
+| File | Owns |
+|---|---|
+| `build.bat` | Installs requirements, makes sure the self-compiled launcher is used, runs the tests, writes version info, runs PyInstaller |
+| `tools/build_bootloader.bat` | Rebuilds PyInstaller's launcher from source (VS 2022 C++ Build Tools) |
+| `tools/check_bootloader.py` | Refuses to build with the stock launcher (antivirus false positives) |
+| `tools/version_info.py` | Writes `build/version_info.txt`, the exe's version resource |
+| `tools/probe_nostr_relays.py` | Checks which public Nostr relays forward our events. Run it before a release and update `nostr.DEFAULT_RELAYS` |
+| `tools/release.py` | `genkey`, `publish`: signs, tags, pushes and creates the GitHub release with notes from CHANGELOG.md |
+| `tests/test_parsers.py` | All tests: parser rules on real lines, state flows, ships, servers, updater, overlay helpers |

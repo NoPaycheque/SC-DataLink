@@ -1,0 +1,562 @@
+"""Companion: wires the tailer, parser, state, session logs, server and process monitor."""
+from __future__ import annotations
+
+import logging
+import os
+import re
+import threading
+import time
+from collections import deque
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from . import APP_NAME, __version__
+from .config import JsonFile, Settings, data_dir
+from .game_paths import find_installs, pick_install
+from .parsers import LineParser
+from .parsers.common import parse_ts, ts_epoch
+from .procmon import ProcessMonitor
+from .fps import FrameMonitor, end_trace_session
+from .party import (AVAILABLE as PARTY_AVAILABLE, GroupNet, ShareQueue, make_invite, new_code, normalize_code,
+                    parse_invite, valid_code)
+from .players import OrgLookup
+from .rtss_setup import RtssManager
+from .update import Updater, restart_into
+from .screen import ScreenWatcher, ServerNameReader
+from .servers import ServerHistory
+from .server import Broadcaster, DashboardServer
+from .session_store import SessionStore
+from .state import AppState
+from .tailer import LogTailer
+
+log = logging.getLogger("scdatalink")
+
+
+class Companion:
+    """The whole app minus the Tk window: builds every component, owns the threads, and backs the HTTP API.
+
+    Flow: LogTailer -> _on_lines -> LineParser.feed -> AppState.apply -> (dirty) -> _push_loop -> Broadcaster
+    -> dashboard tabs. See docs/architecture.md. The ControlWindow (main thread) reads health() every second
+    and picks up requests other threads leave here (overlay_request, quit_requested)."""
+
+    def __init__(self, log_override: str | None = None):
+        self.log_override = log_override
+        self.started = time.time()
+        self.stop_event = threading.Event()
+        self.settings = Settings()
+        self.root = data_dir()
+        self.store = SessionStore(self.root, int(self.settings.get("keep_sessions")))
+        self.contacts = JsonFile(self.root / "contacts.json")
+        self.servers = ServerHistory(self.root / "server_history.json")
+        self.orgs = OrgLookup(self.root / "orgs.json", self.stop_event, lambda: bool(self.settings.get("org_lookup")),
+                              self._mark_dirty)
+        self.state = AppState(self.settings, self.store, self.contacts, self.servers, self.orgs)
+        self.history: dict | None = None    # a loaded history range (None = the last session in Game.log, live)
+        self.history_lines = 0
+        self.state.history_info = lambda: dict(self.history) if self.history else None
+        self.screen = ScreenWatcher(self.store.dir / "captures", self.stop_event,
+                                    lambda: bool(self.settings.get("screen_capture")),
+                                    lambda: int(self.settings.get("capture_monitor") or 1),
+                                    self.state.known_names, self.state.attach_capture,
+                                    lambda: self.settings.get("capture_mode") or "game")
+        self.state.screen = self.screen
+        self.namer = ServerNameReader(self.stop_event, lambda: bool(self.settings.get("server_name_ocr")),
+                                      self.state.server_name_read)
+        self.state.namer = self.namer
+        self.party: GroupNet | None = None
+        self._party_url = None
+        self._party_retry = False
+        if self.settings.get("group_code") is None:
+            # One-time move from versions before 0.14, which used the update code as the group code.
+            self.settings.update({"group_code": normalize_code(self.settings.get("update_code") or "")})
+        self.state.party_status = self._party_status
+        self._party_thread = threading.Thread(target=self._party_loop, name="PartyLoop", daemon=True)
+        self.updater = Updater(self.root, self.stop_event, self._mark_dirty, auto_install=self.update_install)
+        self.quit_requested = False  # set after an update is installed; the control window then closes
+        self.state.update_info = self.updater.info
+        self.parser = LineParser()
+        self.broadcaster = Broadcaster()
+        self.raw: deque = deque(maxlen=1500)
+        self.events_read = 0   # useful lines (events) in the log being followed - the control window shows it
+        self.overlay_request: bool | None = None   # FPS counter on/off asked for from the dashboard
+        self.replaying = True
+        self.tailer: LogTailer | None = None
+        self.log_status = "starting"
+        self.install = None
+        self.installs = []
+        self._lock = threading.RLock()
+        self.server = DashboardServer(self, int(self.settings.get("port")))
+        self.fps = FrameMonitor(self.stop_event)
+        self.rtss = RtssManager(self.settings, self._mark_dirty)
+        self.procmon = ProcessMonitor(self.state.set_game, self._sample, self.stop_event)
+        self._pusher = threading.Thread(target=self._push_loop, name="StatePusher", daemon=True)
+
+    # -------------------------------------------------------------- lifecycle
+    def start(self):
+        """Start every background thread. The log is replayed from the start, then followed live."""
+        self.server.start()
+        self.procmon.start()
+        self.orgs.start()
+        self.screen.start()
+        self.namer.start()
+        # A crash / forced close can leave our ETW trace session running in Windows: end it. (When the overlay
+        # starts on its own, PresentMon's --stop_existing_session replaces the old session instead - running
+        # the cleanup then could race with and end the fresh session.)
+        if not self.settings.get("fps_overlay"):
+            threading.Thread(target=end_trace_session, name="TraceCleanup", daemon=True).start()
+        elif (self.settings.get("overlay_mode") or "auto") != "window":
+            self.rtss.ensure_running()  # RivaTuner must run to draw the in-game FPS
+        self._party_thread.start()
+        self._pusher.start()
+        self._start_tailer()
+        log.info("dashboard at %s", self.server.url)
+
+    def stop(self):
+        """Stop everything (idempotent). Called when the control window closes; nothing may keep running."""
+        if self.stop_event.is_set():
+            return
+        self.stop_event.set()
+        self.fps.stop()  # PresentMon is also in a kill-on-close job object, this is the polite path
+        if self.settings.get("rtss_close_on_exit"):
+            try:
+                self.rtss.stop()  # don't leave RivaTuner running in the tray after we close
+            except Exception:
+                log.exception("rtss stop")
+        if self.party:
+            self.party.halt()
+        if self.tailer:
+            self.tailer.halt()
+        self.broadcaster.close_all()
+        try:
+            self.server.stop()
+        except Exception:
+            log.exception("server stop")
+        self.store.close()
+        try:
+            self.servers.save()
+        except OSError:
+            pass
+
+    def _start_tailer(self):
+        """(Re)start following the selected install's Game.log: resets parser + state, replays the file,
+        and scans LogBackups for history in the background. Also used when switching LIVE/PTU/..."""
+        with self._lock:
+            self.installs = find_installs(self.settings.get("custom_paths"))
+            self.install = pick_install(self.installs, self.settings.get("version"))
+            if self.log_override:  # dev/testing: follow an arbitrary file
+                real_backups = self.install.get("backups") if self.install else None
+                self.install = {"version": "FILE", "path": os.path.dirname(self.log_override),
+                                "log": self.log_override, "log_exists": os.path.exists(self.log_override),
+                                "log_mtime": None, "backups": real_backups, "build": {}}
+                self.installs = [self.install] + self.installs
+            if self.tailer:
+                self.tailer.halt()
+                self.tailer = None
+            self.history = None                  # (re)starting the live log always leaves a history view
+            self.servers.view_range = None
+            if not self.install:
+                self.log_status = "Star Citizen install not found"
+                self.replaying = False
+                return
+            self.parser.reset()
+            self.state.reset()
+            self.raw.clear()
+            self.events_read = 0
+            self.replaying = True
+            self._gen = getattr(self, "_gen", 0) + 1
+            gen = self._gen
+            # Callbacks from a superseded tailer (after a version switch) are ignored.
+            self.tailer = LogTailer(
+                self.install["log"],
+                lambda lines, replay: gen == self._gen and self._on_lines(lines, replay),
+                lambda kind, info: gen == self._gen and self._on_tail_event(kind, info),
+                self.stop_event)
+            self.tailer.start()
+            backups = self.install.get("backups")
+            if backups:
+                threading.Thread(target=self.servers.scan_backups, name="BackupScan", daemon=True,
+                                 args=(backups, self.stop_event, self._mark_dirty)).start()
+
+    def _mark_dirty(self):
+        self.state.dirty = True
+
+    # ------------------------------------------------------------ party ESP
+    def _group_code(self) -> str:
+        return normalize_code(self.settings.get("group_code") or "")
+
+    def _nostr_relays(self) -> tuple:
+        return tuple(self.settings.get("nostr_relays") or ())
+
+    def group_action(self, action: str, code: str = "", relay: str = "") -> dict:
+        """POST /api/group and the control window.
+        create - a new group on the public Nostr relays (a new code)
+        join   - group code + relay address (empty = public relays; only groups on their own relay server have one).
+                 The code field also accepts a pasted invite message or 'code@address' (party.parse_invite).
+        leave  - stop sharing
+        retry  - reconnect after the link gave up (relay unreachable / group closed)"""
+        if action == "retry":
+            self._party_retry = True
+            return {"ok": True}
+        if action == "create":
+            code, relay = new_code(), ""
+        elif action == "join":
+            code, relay = parse_invite(code, relay)
+            if "YOUR-PUBLIC-ADDRESS" in relay.upper():
+                return {"ok": False, "error": "The relay address still says YOUR-PUBLIC-ADDRESS - ask the relay's host to "
+                                              "run 'datalink_relay.py set-url <their address>' and send it again."}
+            if not valid_code(code):
+                return {"ok": False, "error": "That isn't a group code - it looks like DL-XXXX-XXXX-XXXX-XXXX-XXXX."}
+        elif action == "leave":
+            code = ""
+        else:
+            return {"ok": False, "error": "unknown action"}
+        if action == "leave":
+            relay = ""
+        self.settings.update({"group_code": code, "relay_url": relay, "party_share": True})
+        self.state.dirty = True
+        return {"ok": True, "code": code, "relay": relay, "invite": make_invite(code, relay) if code else ""}
+
+    def group_invite(self) -> str:
+        code = self._group_code()
+        return make_invite(code, (self.settings.get("relay_url") or "").strip()) if code else ""
+
+    # ------------------------------------------------------------ history range
+    def log_files_info(self) -> list[dict]:
+        """The logs a history range can be built from: every LogBackups file plus the current Game.log, with
+        the time each covers (first timestamp in the file .. last change), oldest first."""
+        out = []
+        backups = (self.install or {}).get("backups")
+        paths = sorted(Path(backups).glob("*.log")) if backups and os.path.isdir(backups) else []
+        if self.install and os.path.exists(self.install["log"]):
+            paths.append(Path(self.install["log"]))
+        for p in paths:
+            try:
+                st = p.stat()
+                first = None
+                with open(p, encoding="utf-8", errors="replace") as f:
+                    for _, line in zip(range(400), f):
+                        first = parse_ts(line)
+                        if first:
+                            break
+                start = ts_epoch(first) if first else st.st_mtime
+                out.append({"path": str(p), "start": start, "end": max(st.st_mtime, start), "size": st.st_size})
+            except OSError:
+                continue
+        return sorted(out, key=lambda f: f["start"])
+
+    def load_history(self, date_from: str, date_to: str) -> dict:
+        """POST /api/history: show the stats of a date range (local dates, inclusive) built from the old logs,
+        instead of the last session. Live updates pause until back_to_live()."""
+        try:
+            d0 = datetime.strptime(date_from, "%Y-%m-%d")
+            d1 = datetime.strptime(date_to or date_from, "%Y-%m-%d")
+        except ValueError:
+            return {"ok": False, "error": "pick a start and an end date"}
+        if d1 < d0:
+            d0, d1 = d1, d0
+        lo, hi = d0.timestamp(), (d1 + timedelta(days=1)).timestamp()
+        with self._lock:
+            if self.tailer:
+                self.tailer.halt()
+                self.tailer = None
+            self._gen = getattr(self, "_gen", 0) + 1
+            gen = self._gen
+            self.replaying = True
+            self.history = {"from": d0.strftime("%Y-%m-%d"), "to": d1.strftime("%Y-%m-%d"), "status": "loading…",
+                            "files": 0, "done": 0, "loading": True}
+        self.state.dirty = True
+        threading.Thread(target=self._load_history, args=(lo, hi, gen), name="HistoryLoad", daemon=True).start()
+        return {"ok": True}
+
+    def _load_history(self, lo: float, hi: float, gen: int):
+        files = [f for f in self.log_files_info() if f["end"] >= lo and f["start"] < hi]
+        h = self.history
+        h["files"] = len(files)
+        self.parser.reset()
+        self.state.reset()
+        self.servers.view_range = (lo, hi)
+        self.raw.clear()
+        self.events_read = self.history_lines = 0
+        for i, f in enumerate(files):
+            if gen != self._gen or self.stop_event.is_set():
+                return                           # superseded (another range / back to live) or closing
+            h["status"] = f"loading log {i + 1} of {len(files)}…"
+            self.state.dirty = True
+            parser = LineParser()                # each file starts fresh (notifications don't span files)
+            try:
+                with open(f["path"], encoding="utf-8", errors="replace") as fh:
+                    for line in fh:
+                        self.history_lines += 1
+                        for ev in parser.feed(line.rstrip("\n")):
+                            ts = ts_epoch(ev.get("ts")) if ev.get("ts") else None
+                            # who you are counts from any line; everything else only inside the range
+                            if ev["type"] not in ("login", "nickname") and (ts is None or not lo <= ts < hi):
+                                continue
+                            self.events_read += 1
+                            self.state.apply(ev, replay=True, record=False)
+            except OSError:
+                continue
+            h["done"] = i + 1
+        if gen != self._gen:
+            return
+        h.update(status=f"{len(files)} log{'s' if len(files) != 1 else ''} loaded" if files
+                 else "no logs in that range", loading=False)
+        self.replaying = False
+        self.state.dirty = True
+        self.broadcaster.send("bootstrap", self.bootstrap())
+
+    def back_to_live(self) -> dict:
+        """POST /api/history {live: true}: back to the last session (the current Game.log), followed live."""
+        self.history = None
+        self.servers.view_range = None
+        self._start_tailer()
+        return {"ok": True}
+
+    def _party_loop(self):
+        """Shared group ESP. Traffic is kept minimal (public relays are shared, own relays run on free plans):
+        one connection per relay, each message sent once (relays fan it out), sightings the group already has
+        are never re-sent (including ones someone else shared first), and what's left is bundled into at most
+        one message every ~5 s."""
+        queue = ShareQueue()
+
+        def on_message(sender, item):
+            queue.note_remote(item)                 # someone already shared it -> we won't repeat it
+            self.state.apply_remote(sender, item)
+
+        while not self.stop_event.wait(1.0):
+            try:
+                outbox = self.state.take_outbox()  # always drained, so it never piles up
+                code, me = self._group_code(), self.state.me.get("name")
+                own_relay = (self.settings.get("relay_url") or "").strip()
+                want = (own_relay, self._nostr_relays(), code, me) \
+                    if (PARTY_AVAILABLE and valid_code(code) and me and self.settings.get("party_share")) else None
+                if self._party_retry:          # Retry after the link gave up: build it again
+                    self._party_retry = False
+                    self._party_url = None
+                if want != self._party_url:   # first start, settings or login changed
+                    if self.party:
+                        self.party.halt()
+                    self.party = None
+                    if want:
+                        self.party = GroupNet(code, me, self.root, self.stop_event, on_message,
+                                              self.state.party_event, __version__, relay_url=own_relay,
+                                              nostr_relays=list(want[1]) or None, on_change=self._mark_dirty)
+                        self.party.start()
+                    self._party_url = want
+                if not self.party:
+                    continue
+                for msg in outbox:
+                    queue.add(msg)
+                if self.party.state != "connected":
+                    queue.pending.clear()  # can't send right now: don't build up a backlog
+                    continue
+                items = queue.due()
+                if items:
+                    self.party.broadcast({"k": "batch", "items": items})
+            except Exception:
+                log.exception("party loop")
+
+    def _party_status_core(self) -> dict:
+        if not PARTY_AVAILABLE:
+            return {"state": "unavailable (libraries missing)", "members": []}
+        code = self._group_code()
+        if not code:
+            return {"state": "no group - create one or join with a friend's code (Group tab)", "members": []}
+        if not valid_code(code):
+            return {"state": "the group code isn't valid - join again with the full code", "members": []}
+        if not self.settings.get("party_share"):
+            return {"state": "sharing off", "members": []}
+        if not self.state.me.get("name"):
+            return {"state": "waiting for your login in Game.log", "members": []}
+        if not self.party:
+            return {"state": "starting", "members": []}
+        s = self.party.status()
+        return {"state": "on", "connection": s["connection"], "members": s["members"], "sent": s["sent"],
+                "mode": s["mode"], "relays": s["relays"]}
+
+    def _party_status(self) -> dict:
+        s = self._party_status_core()
+        s["invite"] = self.group_invite()      # what 'Copy invite' copies: a message with the code (+ relay address)
+        return s
+
+    def _party_brief(self) -> dict:
+        s = self._party_status()
+        return {"state": s["state"], "connection": s.get("connection"),
+                "online": sum(1 for m in s["members"] if m["online"]), "sent": s.get("sent", 0)}
+
+    def party_forget(self, handle: str) -> dict:
+        """Trust a player's new key (they reinstalled / changed PC)."""
+        if self.party:
+            self.party.forget(handle)
+        return {"ok": True}
+
+    # -------------------------------------------------------------- updates
+    def update_check(self) -> dict:
+        return self.updater.check()
+
+    def update_install(self) -> dict:
+        def restart(exe):
+            restart_into(exe)
+            self.quit_requested = True   # control window notices and shuts everything down
+        return self.updater.install(restart)
+
+    def _sample(self, sample: dict):
+        """Process CPU/RAM sample (every 2 s) + live FPS when the overlay's frame monitor runs."""
+        if not self.settings.get("perf_live"):
+            return   # live charts switched off: nothing is kept or sent to the dashboard
+        f = self.fps.snapshot() if self.fps.running and self.settings.get("perf_log_fps") else {}
+        if f.get("base_fps"):
+            sample = {**sample, "fps": f["base_fps"], "shown_fps": f["shown_fps"]}
+        self.state.add_sample(sample)
+        if self.broadcaster.count and not self.replaying:
+            self.broadcaster.send("sample", sample)   # ~100 bytes, instead of a full state push
+
+    # ---------------------------------------------------------------- tailing
+    def _on_lines(self, lines: list[str], replay: bool):
+        items = []
+        for line in lines:
+            for ev in self.parser.feed(line):
+                self.events_read += 1          # health counter: useful lines in the log being followed
+                items.extend(self.state.apply(ev, replay))
+        self.raw.extend(lines)
+        if not replay:
+            self.broadcaster.send("raw", lines[-1500:])
+            for it in items:
+                self.broadcaster.send("event", it)
+
+    def _on_tail_event(self, kind: str, info: dict):
+        if kind == "replay_done":
+            self.replaying = False
+            self.store.flush()
+            self.broadcaster.send("bootstrap", self.bootstrap())
+        elif kind == "log_reset":
+            self.parser.reset()
+            self.broadcaster.send("event", {"ts": None, "cat": "session", "kind": "log_reset", "sev": "warn",
+                                            "title": "Game restarted - following the new Game.log", "alert": False})
+        elif kind == "missing":
+            self.log_status = "waiting for Game.log (start the game)"
+        elif kind == "found":
+            self.log_status = "following Game.log"
+
+    def _push_loop(self):
+        """Every 0.5 s: send a full state snapshot to open dashboards, but only if something changed (dirty)
+        and not during replay. Also the home of periodic chores (update check, RTSS check, log flush)."""
+        last_flush = time.time()
+        while not self.stop_event.wait(0.5):
+            for it in self.state.take_pending_items():  # e.g. names read off the screen
+                self.broadcaster.send("event", it)
+            self.updater.maybe_check()
+            self.rtss.maybe_check_update()   # once a day, in the background
+            loading_history = bool(self.history and self.history.get("loading"))   # show its progress
+            if self.state.dirty and (not self.replaying or loading_history) and self.broadcaster.count:
+                self.state.dirty = False
+                self.broadcaster.send("state", self.state.snapshot())
+            if time.time() - last_flush > 5:
+                self.store.flush()
+                last_flush = time.time()
+
+    # -------------------------------------------------------------------- api
+    def bootstrap(self) -> dict:
+        """Everything a freshly opened dashboard tab needs (sent on connect and after replay / version switch).
+        Bulky histories (feed, raw lines, perf samples) only travel here; later they're appended by small events."""
+        return {"app": {"name": APP_NAME, "version": __version__}, "state": self.state.snapshot(),
+                "feed": self.state.feed_list(), "raw": list(self.raw)[-800:], "samples": self.state.sample_list(), "health": self.health(),
+                "installs": self.installs_info()}
+
+    def health(self) -> dict:
+        """Cheap status summary for the control window (every second) and /api/health."""
+        t, h = self.tailer, self.history
+        if h:
+            status = f"showing history {h['from']} – {h['to']} ({h['status']}) - live paused"
+        else:
+            status = "replaying existing log" if self.replaying and t else self.log_status
+        return {"ok": not self.stop_event.is_set(), "uptime": round(time.time() - self.started),
+                "url": self.server.url, "clients": self.broadcaster.count,
+                "log_path": self.install["log"] if self.install else None,
+                "log_status": status, "history": dict(h) if h else None,
+                "lines": self.history_lines if h else (t.lines_read if t else 0), "events": self.events_read,
+                "game_running": self.state.game_running, "game": self.state.game_proc,
+                "player": self.state.me.get("name"), "shard": self.state.shard,
+                "server": self._server_brief(),
+                "screen": self.screen.status if self.settings.get("screen_capture") else "off",
+                "fps": self.fps.snapshot(),
+                "rtss": self.rtss.info(),
+                "update": self.updater.info(),
+                "party": self._party_brief(),
+                "session_dir": str(self.store.dir)}
+
+    def _server_brief(self) -> dict | None:
+        cur = self.servers.current_info()
+        if not cur:
+            return None
+        return {"shard": cur["shard"], "short": cur["short"], "region": cur["region_label"],
+                "name": cur["name"], "suggest": cur["suggest"],
+                "since": cur["start"], "visited_today": cur["visited_today"], "last_visit": cur["last_visit"],
+                "errors": sum(1 for e in cur["errors"] if e["kind"] != "game crash"),
+                "crashes": sum(1 for e in cur["errors"] if e["kind"] == "game crash"),
+                "strangers": cur["strangers"], "scan": self.servers.scan_status}
+
+    def installs_info(self) -> dict:
+        return {"active": self.install["version"] if self.install else None,
+                "installs": [{k: v for k, v in i.items()} for i in self.installs]}
+
+    def update_settings(self, changes: dict) -> dict:
+        """POST /api/settings. Unknown keys are ignored (see config.DEFAULT_SETTINGS). Some keys have side effects
+        here: fps_overlay is handed to the control window, perf_* clear stored samples."""
+        changes = dict(changes)
+        if "group_code" in changes:
+            changes["group_code"] = normalize_code(changes["group_code"] or "")
+        if "nostr_relays" in changes:   # from a textarea: one wss:// address per line; empty = built-in list
+            v = changes["nostr_relays"]
+            lines = v.split() if isinstance(v, str) else (v or [])
+            urls = [u.strip() for u in lines if str(u).strip().startswith(("wss://", "ws://"))]
+            changes["nostr_relays"] = urls or None
+        if "relay_url" in changes:
+            changes["relay_url"] = (changes["relay_url"] or "").strip()
+        if "fps_overlay" in changes:
+            # The control window owns the overlay (Tk thread): it picks this up on its next refresh (~1 s).
+            self.overlay_request = bool(changes.pop("fps_overlay"))
+        vals = self.settings.update(changes)
+        if changes.get("perf_live") is False:
+            self.state.clear_samples()
+        elif changes.get("perf_log_fps") is False:
+            self.state.clear_samples(fps_only=True)
+        self.state.dirty = True
+        return {"ok": True, "settings": vals}
+
+    def switch_version(self, version: str) -> dict:
+        if not any(i["version"] == version for i in self.installs):
+            return {"ok": False, "error": f"unknown version {version}"}
+        if version != "FILE":
+            self.log_override = None
+            self.settings.update({"version": version})
+        self._start_tailer()
+        self.broadcaster.send("bootstrap", self.bootstrap())
+        return {"ok": True}
+
+    def test_capture(self) -> dict:
+        """Takes one screenshot + OCR right now and shows it in the deaths/injuries table as a 'test' row."""
+        if not self.settings.get("screen_capture"):
+            return {"ok": False, "error": "screen capture is switched off in Settings"}
+        if self.screen.status != "ready":
+            return {"ok": False, "error": f"screen reader not ready: {self.screen.status}"}
+        with self.state.lock:
+            ts = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())
+            self.state._record_incident({"ts": ts}, "test", "Screen capture test", replay=False, reason="test")
+            self.state.dirty = True
+        return {"ok": True}
+
+    def set_server_name(self, shard: str, name: str | None) -> dict:
+        if not shard or len(shard) > 80:
+            return {"ok": False, "error": "bad server id"}
+        self.servers.names.set(shard, name)
+        self.state.dirty = True
+        return {"ok": True, "name": self.servers.names.get(shard)}
+
+    def open_folder(self, which: str) -> dict:
+        target = {"session": self.store.dir, "data": self.root}.get(which, self.store.dir)
+        try:
+            os.startfile(str(target))  # type: ignore[attr-defined]
+            return {"ok": True}
+        except OSError as e:
+            return {"ok": False, "error": str(e)}

@@ -1,0 +1,11 @@
+psutil>=5.9
+cryptography>=42
+websocket-client>=1.7
+mss>=10.0
+winrt-runtime
+winrt-Windows.Foundation
+winrt-Windows.Foundation.Collections
+winrt-Windows.Globalization
+winrt-Windows.Graphics.Imaging
+winrt-Windows.Media.Ocr
+winrt-Windows.Storage.Streams

@@ -1,0 +1,143 @@
+"""Settings, data directories and bundled-resource paths."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import threading
+from pathlib import Path
+
+from . import APP_SLUG, OLD_SLUGS
+
+
+DEFAULT_SETTINGS = {
+    "port": 3111,
+    "version": "LIVE",          # LIVE / PTU / EPTU / TECHPREVIEW / HOTFIX / CUSTOM
+    "custom_paths": [],         # extra StarCitizen install folders
+    "keep_sessions": 10,        # how many per-run session log folders to keep
+    "esp_active_minutes": 15,   # a player counts as "nearby now" if seen within this window
+    "alert_sound": True,
+    "count_noncombat": False,   # scoreboard: also count Collision/SelfDestruct/etc.
+    "theme": "dark",
+    "org_lookup": True,         # look up players' main org on the public RSI citizen page (cached 7 days)
+    "flyer_min_fights": 2,      # frequent flyer = at least this many ship fights with you...
+    "flyer_min_days": 3,        # ...or seen on at least this many different days
+    "screen_capture": True,     # screenshot + OCR when you're downed / injured / killed (saved in the session folder)
+    "window_pos": None,         # [x, y] of the control window, restored on start (and after updates)
+    "rtss_close_on_exit": True, # end RivaTuner when SC DataLink closes (untick if you use RTSS for other games)
+    "server_name_ocr": True,    # read the server name off the 'Connecting to <name>.' dialog (main menu only)
+    "update_code": "",          # (earlier versions: private update code; only read once to seed group_code)
+    "group_code": None,         # shared-ESP group code ("" = no group; None = not set yet -> taken from update_code once)
+    "party_share": True,        # share ESP with everyone in your group
+    "crew": [],                 # (unused since group rooms; kept so old settings files load cleanly)
+    "relay_url": "",            # empty = public Nostr relays (nostr_relays); a URL = your group's own relay (SC-DataLink-RelayServer)
+    "nostr_relays": None,       # None = the built-in list (nostr.DEFAULT_RELAYS); otherwise your own list
+    "fps_overlay": False,       # in-game FPS counter on/off (control window, or the dashboard's Performance tab)
+    "perf_live": True,          # live CPU/RAM/FPS charts in the dashboard (off = nothing sampled to the page)
+    "perf_log_fps": True,       # include FPS in those charts (off = FPS only in game, never sent to the page)
+    "overlay_corner": "top-left",   # top-left / top-right / bottom-left / bottom-right / custom
+    "overlay_x": 0.02,              # custom position, as a fraction of the game window
+    "overlay_y": 0.02,
+    "overlay_size": 16,             # FPS font size (points)
+    "overlay_opacity": 1.0,         # 1.0 = opaque (cheapest for the compositor); lower = see-through
+    "overlay_color": "#EFEFEF",     # FPS text colour (RivaTuner and window overlay)
+    "overlay_mode": "auto",        # auto = RTSS (in-game, no added latency) when it runs, else window; rtss; window
+    "overlay_panel_open": False,    # control window: FPS overlay options expanded?
+    "rtss_prompted": False,       # asked once whether to install RivaTuner
+    "capture_mode": "game",     # "game" = find the Star Citizen window on any monitor; "monitor" = always capture_monitor
+    "capture_monitor": 1,       # used for mode "monitor", or when the game window can't be found (1 = primary)
+}
+
+
+def resource_path(*parts: str) -> Path:
+    """Path to a bundled resource (works from source and from a PyInstaller exe)."""
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+    return base.joinpath(*parts)
+
+
+def data_dir() -> Path:
+    root = Path(os.environ.get("LOCALAPPDATA") or str(Path.home()))
+    global _DATA_DIR
+    if _DATA_DIR is not None and root == _DATA_DIR.parent:
+        return _DATA_DIR                     # decided once per run: every part of the app uses the same folder
+    _DATA_DIR = _pick_data_dir(root)
+    return _DATA_DIR
+
+
+_DATA_DIR: Path | None = None
+
+
+def _pick_data_dir(root: Path) -> Path:
+    d = root / APP_SLUG
+    if not d.exists():
+        for old in OLD_SLUGS:  # carry settings/contacts/blueprints/group over from an earlier app name
+            if (root / old).is_dir():
+                try:
+                    (root / old).rename(d)
+                except OSError:
+                    # Something still holds a file in it (e.g. the previous version hasn't fully exited yet):
+                    # keep using the old folder this time rather than starting empty; the move is retried next start.
+                    return root / old
+                break
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _atomic_write_json(path: Path, data) -> None:
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+class Settings:
+    """settings.json, thread-safe. Only keys in DEFAULT_SETTINGS are kept (unknown keys are dropped on load
+    and on update), so a new setting must be added there first. Writes are atomic and only on real changes."""
+
+    def __init__(self, path: Path | None = None):
+        self.path = path or data_dir() / "settings.json"
+        self._lock = threading.Lock()
+        self.values = dict(DEFAULT_SETTINGS)
+        try:
+            # utf-8-sig: also accept files saved by editors/PowerShell with a byte-order mark
+            loaded = json.loads(self.path.read_text(encoding="utf-8-sig"))
+            if isinstance(loaded, dict):
+                self.values.update({k: v for k, v in loaded.items() if k in DEFAULT_SETTINGS})
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError):
+            # Unreadable file: keep a copy instead of silently overwriting the user's settings with defaults.
+            try:
+                bad = self.path.with_suffix(".unreadable.json")
+                if not bad.exists():
+                    os.replace(self.path, bad)
+            except OSError:
+                pass
+
+    def get(self, key):
+        return self.values.get(key, DEFAULT_SETTINGS.get(key))
+
+    def update(self, changes: dict) -> dict:
+        with self._lock:
+            real = {k: v for k, v in changes.items() if k in DEFAULT_SETTINGS and self.values.get(k) != v}
+            if real:  # only touch the file when something actually changed
+                self.values.update(real)
+                _atomic_write_json(self.path, self.values)
+            return dict(self.values)
+
+
+class JsonFile:
+    """Small persistent JSON dict (used for contacts)."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        self._lock = threading.Lock()
+        try:
+            self.data = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(self.data, dict):
+                self.data = {}
+        except (OSError, ValueError):
+            self.data = {}
+
+    def save(self):
+        with self._lock:
+            _atomic_write_json(self.path, self.data)

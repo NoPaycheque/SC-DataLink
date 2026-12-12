@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SC DataLink</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/static/icon-32.png">
+<link rel="icon" type="image/png" sizes="64x64" href="/static/icon-64.png">
+<link rel="icon" href="/static/favicon.ico" sizes="any">
+<meta name="theme-color" content="#0A0F14">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><img class="logo" src="/static/icon-64.png" alt="" width="28" height="28">
+    <span class="brand-sc">SC</span><span class="brand-dl">DATALINK</span> <span id="ver" class="muted"></span></div>
+  <div class="status" id="statusbar">
+    <span class="pill" id="st-conn">connecting</span>
+    <span class="pill" id="st-server">server: -</span>
+    <span class="pill" id="st-game">game: ?</span>
+    <span class="pill" id="st-player">player: -</span>
+    <span class="pill" id="st-loc">location: -</span>
+  </div>
+  <div class="actions">
+    <select id="version-select" title="Game version"></select>
+    <button id="theme-btn" class="ghost" title="Toggle theme">&#9680;</button>
+  </div>
+</header>
+
+<nav class="tabs" id="tabs">
+  <button data-tab="overview" class="active">Overview</button>
+  <button data-tab="combat">Combat</button>
+  <button data-tab="esp">ESP <span class="badge" id="esp-badge"></span></button>
+  <button data-tab="flyers">Frequent Flyers</button>
+  <button data-tab="ships">Ships</button>
+  <button data-tab="servers">Servers <span class="badge" id="srv-badge"></span></button>
+  <button data-tab="economy">Economy</button>
+  <button data-tab="blueprints">Blueprints</button>
+  <button data-tab="perf">Performance</button>
+  <button data-tab="mining">Mining</button>
+  <button data-tab="raw">Raw log</button>
+  <button data-tab="group">Group <span class="badge" id="group-badge"></span></button>
+  <button data-tab="settings">Settings</button>
+</nav>
+
+<div id="history-banner" class="history-banner" style="display:none">
+  <span id="history-banner-text"></span>
+  <button id="history-live" class="primary">Back to last session</button>
+</div>
+
+<main>
+  <!-- OVERVIEW -->
+  <section id="tab-overview" class="tab active">
+    <div class="tiles" id="tiles"></div>
+    <div class="card">
+      <div class="card-head">
+        <h2>Live feed</h2>
+        <div class="chips" id="feed-filters">
+          <button class="chip on" data-cat="all">All</button>
+          <button class="chip" data-cat="combat">Combat</button>
+          <button class="chip" data-cat="esp">ESP</button>
+          <button class="chip" data-cat="economy">Economy</button>
+          <button class="chip" data-cat="mission">Missions</button>
+          <button class="chip" data-cat="blueprint">Blueprints</button>
+          <button class="chip" data-cat="server">Server</button>
+          <button class="chip" data-cat="location">Location</button>
+          <button class="chip" data-cat="perf">Perf</button>
+        </div>
+      </div>
+      <ul class="feed" id="feed"></ul>
+    </div>
+  </section>
+
+  <!-- COMBAT -->
+  <section id="tab-combat" class="tab">
+    <div class="note">Current Star Citizen logs record <b>ship destructions</b> (killer, ship, reason) and your own deaths.
+      They no longer write the old <code>&lt;Actor Death&gt;</code> on-foot kill line - if it ever shows up again it is parsed automatically.</div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-head"><h2>Scoreboard (who gets the kill)</h2>
+          <label class="toggle"><input type="checkbox" id="noncombat"> count non-combat</label></div>
+        <table class="tbl" id="scoreboard"></table>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Enemy &amp; seen ships</h2></div>
+        <table class="tbl" id="ships"></table>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Your deaths, downs &amp; injuries</h2><span class="muted small">click a row for details</span></div>
+      <div class="note small">The game doesn't log who shot you on foot. <b>Players nearby</b> = players the log mentioned on your server
+        in the 10 minutes before (hostile / unknown first, ⚠ = has destroyed your ship before) - people who were around, not proof.
+        <b>Screen</b> = names read off your screen right after it happened (screen capture can be switched off in Settings).</div>
+      <table class="tbl" id="deaths"></table>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Ship destruction log</h2>
+        <div class="chips" id="kill-filters">
+          <button class="chip on" data-f="all">All</button>
+          <button class="chip" data-f="mine">Your ships</button>
+          <button class="chip" data-f="by_me">By you</button>
+          <button class="chip" data-f="combat">Combat only</button>
+          <button class="chip" data-f="players">Player killers</button>
+        </div></div>
+      <table class="tbl" id="kills"></table>
+    </div>
+  </section>
+
+  <!-- ESP -->
+  <section id="tab-esp" class="tab">
+    <div class="note">Players the game log mentions around you this session - from ship kills, party/crew/friend events,
+      quantum travel, money transfers and shared trams. It is not radar: a player only shows up once the game writes their name.
+      <b>Nearby now</b> = seen in the last <span id="esp-win"></span> min on your current shard.</div>
+    <div class="card">
+      <div class="card-head"><h2>Shared ESP (everyone in your group)</h2><span class="muted small" id="party-state"></span>
+        <a href="#group" class="small" onclick="showTab('group')">manage group</a></div>
+      <div id="party-links"></div>
+    </div>
+    <div class="esp-controls">
+      <input id="esp-search" placeholder="Search players..." type="search">
+      <label class="toggle"><input type="checkbox" id="esp-active-only"> nearby now only</label>
+    </div>
+    <div class="esp-cols">
+      <div class="esp-col hostile"><h2><span class="sdot"></span>Hostile <span class="count" id="c-hostile"></span></h2><div id="esp-hostile"></div></div>
+      <div class="esp-col unknown"><h2><span class="sdot"></span>Unknown <span class="count" id="c-unknown"></span></h2><div id="esp-unknown"></div></div>
+      <div class="esp-col friendly"><h2><span class="sdot"></span>Friendly <span class="count" id="c-friendly"></span></h2><div id="esp-friendly"></div></div>
+    </div>
+  </section>
+
+  <!-- FREQUENT FLYERS -->
+  <section id="tab-flyers" class="tab">
+    <div class="tiles" id="flyer-tiles"></div>
+    <div class="note">Players you keep running into, across this session and all your old logs. <b>Fights</b> are ship destructions
+      between you and them (current builds don't log on-foot kills). "You killed" relies on the game naming the ship's owner
+      elsewhere in the log, so it can undercount. Orgs come from each player's public RSI profile (cached 7 days).
+      A player is listed after <span id="fl-min-fights"></span>+ fights or on <span id="fl-min-days"></span>+ different days.</div>
+    <div class="card">
+      <div class="card-head"><h2>Frequent flyers</h2>
+        <div class="row">
+          <input id="fl-search" placeholder="Search player / org..." type="search">
+          <label class="toggle"><input type="checkbox" id="fl-fights-only"> fights only</label>
+        </div></div>
+      <table class="tbl" id="flyers"></table>
+    </div>
+  </section>
+
+  <!-- SHIPS -->
+  <section id="tab-ships" class="tab">
+    <div class="tiles" id="ship-tiles"></div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-head"><h2>Your ships</h2><span class="muted small">all your logs</span></div>
+        <div class="note small">Ships you piloted. <b>Hours</b> = from retrieving the ship (or your first quantum jump in it)
+          until you last left the pilot seat - the game logs leaving the seat, not sitting down, so it's approximate.
+          <b>Kills</b> = ships you destroyed while flying it.</div>
+        <table class="tbl" id="my-ships"></table>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Your loadout now</h2><span class="muted small" id="loadout-since"></span></div>
+        <div class="note small">From the gear the game lists when you spawn, plus what you equip / store afterwards.
+          Prices are what <b>you</b> last paid in a shop (any of your logs) - items you never bought show "-".</div>
+        <div id="loadout"></div>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-head"><h2>Ships your enemies fly</h2></div>
+        <div class="note small">Players who destroyed one of your ships, or that you marked hostile, and the ships they've been
+          seen losing near you. The game never logs the ship someone shot you <i>from</i> - only ships that get destroyed or
+          disabled, so this fills in over time.</div>
+        <table class="tbl" id="enemy-ships"></table>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>What players fly around you</h2></div>
+        <div class="note small">Every player-owned ship destroyed or disabled near you, matched to its owner's name when the log
+          names that player anywhere else (about half the time).</div>
+        <table class="tbl" id="all-ships"></table>
+      </div>
+    </div>
+  </section>
+
+  <!-- SERVERS -->
+  <section id="tab-servers" class="tab">
+    <div id="name-ask"></div>
+    <div class="server-hero" id="server-hero"></div>
+    <div class="card">
+      <div class="card-head"><h2>Servers this session</h2><span class="muted small" id="srv-since"></span></div>
+      <div class="note small">Today's servers - and, if you're still playing past midnight, the rest of this session (no break of
+        4 hours or more). The game log has <b>no player count</b>: <b>activity</b> = other players and ship destructions the
+        log mentioned while you were there. <span id="scan-status"></span></div>
+      <table class="tbl" id="srv-today"></table>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Your server names</h2><span class="muted small">click a server name to add / rename it</span></div>
+      <table class="tbl" id="srv-named"></table>
+    </div>
+  </section>
+
+  <!-- GROUP -->
+  <section id="tab-group" class="tab">
+    <div class="note">Your group shares ESP sightings and deaths with each other while playing. Messages are encrypted with the
+      group code, so only people with the code can read them, and they go through several public
+      <a href="https://nostr.com" target="_blank" rel="noopener">Nostr</a> relays (or your own relay, below) - no server to run,
+      nothing to install, no port forwarding. Anyone with the code can read and post, so share it only with people you trust.</div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-head"><h2>Your group</h2><span class="muted small" id="grp-state"></span></div>
+        <div id="grp-have" class="form">
+          <div class="grp-field"><span class="grp-label">Group code</span>
+            <code id="grp-code" class="grp-code">DL-••••-••••-••••-••••-••••</code>
+            <button id="grp-show">Show</button><button id="grp-copy-code">Copy</button></div>
+          <div class="grp-field"><span class="grp-label">Relay address</span>
+            <code id="grp-relay" class="grp-code"></code><button id="grp-copy-relay">Copy</button></div>
+          <div class="small"><b>To add someone:</b> send them the group code<span id="grp-and-relay"> and the relay address</span>
+            (or click <b>Copy invite</b> and paste the whole message into Discord). They enter it under
+            <b>Join a group</b> in their SC DataLink.</div>
+          <div class="row"><button id="grp-copy" class="primary">Copy invite</button></div>
+          <div id="grp-stopped" class="row" style="display:none"><button id="grp-retry" class="primary">Retry</button>
+            <span class="small" id="grp-stopped-why" style="color:var(--bad)"></span></div>
+          <label class="toggle"><input type="checkbox" id="grp-share"> share with my group</label>
+          <div class="row"><button id="grp-new">Start a new group</button><button id="grp-leave">Leave group</button>
+            <a class="small" href="https://github.com/NoPaycheque/SC-DataLink-RelayServer" target="_blank" rel="noopener"
+               title="Run your group's relay on your own hardware (Raspberry Pi, PC, Docker) or Cloudflare">Host your own relay ↗</a></div>
+          <div class="muted small">Starting a new group makes a new code: anyone who should stay with you needs the new one.</div>
+        </div>
+        <div id="grp-none" class="form">
+          <div>You're not in a group yet.</div>
+          <div class="row"><button id="grp-create" class="primary">Create a group</button>
+            <span class="muted small">makes a code to share with your friends (uses the public relays)</span></div>
+          <div class="small">Want a relay you control, always online?
+            <a href="https://github.com/NoPaycheque/SC-DataLink-RelayServer" target="_blank" rel="noopener">Host your own relay ↗</a>
+            <span class="muted">- Raspberry Pi, any PC, Docker or Cloudflare. Its host sends you an invite to paste below.</span></div>
+        </div>
+        <h3 style="margin-top:16px">Join a group</h3>
+        <div class="form">
+          <label class="grp-field"><span class="grp-label">Group code</span>
+            <input id="grp-join-code" placeholder="DL-XXXX-XXXX-XXXX-XXXX-XXXX" style="width:300px" autocomplete="off"></label>
+          <label class="grp-field"><span class="grp-label">Relay address</span>
+            <input id="grp-join-relay" placeholder="leave empty - only for a self-hosted relay" style="width:300px" autocomplete="off"></label>
+          <div class="row"><button id="grp-join" class="primary">Join</button></div>
+          <div class="muted small">Leave <b>Relay address</b> empty unless your group runs its own
+            <a href="https://github.com/NoPaycheque/SC-DataLink-RelayServer" target="_blank" rel="noopener">relay server</a>
+            - then its host gives you an address like <code>ws://203.0.113.7:8787</code>. Pasting a whole invite message into
+            Group code works too; the address is filled in for you.</div>
+        </div>
+        <div class="muted small" id="grp-msg"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Members</h2><span class="muted small">online = heard from in the last 15 min</span></div>
+        <div id="grp-members"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Connection</h2><span class="muted small" id="grp-mode"></span></div>
+      <table class="tbl" id="grp-relays"></table>
+      <details style="margin-top:10px"><summary class="small">Advanced: relays</summary>
+        <div class="form" style="margin-top:8px">
+          <label>Public Nostr relays, one per line (empty = built-in list). Everyone in the group should share at least one.
+            <textarea id="grp-nostr" rows="5" style="width:100%;font-family:Consolas,monospace"></textarea></label>
+          <label>Your group's own relay instead (optional - normally set by joining with an invite from a relay server)
+            <input type="text" id="grp-own-relay" placeholder="https://your-relay.example.com" style="width:320px"></label>
+          <div class="row"><button id="grp-relays-save">Save relays</button><span class="muted small" id="grp-relays-msg"></span></div>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <!-- ECONOMY -->
+  <section id="tab-economy" class="tab">
+    <div class="tiles" id="eco-tiles"></div>
+    <div class="card">
+      <div class="card-head"><h2>Contracts</h2></div>
+      <div class="note small">The game log does not record contract payouts - type the aUEC you got in the box (saved to your economy log).</div>
+      <table class="tbl" id="contracts"></table>
+    </div>
+    <div class="grid2">
+      <div class="card"><div class="card-head"><h2>Purchases</h2></div><table class="tbl" id="purchases"></table></div>
+      <div class="card"><div class="card-head"><h2>Money received</h2></div><table class="tbl" id="transfers"></table></div>
+    </div>
+  </section>
+
+  <!-- BLUEPRINTS -->
+  <section id="tab-blueprints" class="tab">
+    <div class="card">
+      <div class="card-head"><h2>Blueprint log (all sessions)</h2>
+        <input id="bp-search" placeholder="Search blueprints..." type="search"></div>
+      <table class="tbl" id="blueprints"></table>
+    </div>
+  </section>
+
+  <!-- PERFORMANCE -->
+  <section id="tab-perf" class="tab">
+    <div class="card"><div class="card-head"><h2>Performance options</h2></div>
+      <div class="perf-opts">
+        <label class="toggle"><input type="checkbox" id="perf-overlay"> FPS counter in game <span class="muted small" id="perf-overlay-note"></span></label>
+        <label class="toggle"><input type="checkbox" id="perf-live"> live CPU / RAM / FPS charts on this page</label>
+        <label class="toggle"><input type="checkbox" id="perf-log-fps"> include FPS in the charts (untick to keep FPS in game only)</label>
+      </div>
+      <div class="note small" style="margin:8px 0 0">For the lightest setup: keep the in-game counter on and switch the charts off.
+        Nothing is then sampled or sent to this page, and the counter in game isn't affected.</div></div>
+    <div id="perf-live-box">
+    <div class="card"><div class="card-head"><h2>Game FPS (frames Star Citizen renders)</h2><span class="muted small" id="fps-now"></span></div>
+      <div class="chart" id="chart-fps"></div>
+      <div class="note small" style="margin:8px 0 0">Live while the FPS overlay is switched on (control window). With frame generation the
+        overlay shows base → shown FPS; this chart shows the base rate, the tooltip shows both.</div></div>
+    <div class="grid2">
+      <div class="card"><div class="card-head"><h2>Game process CPU %</h2><span class="muted small" id="cpu-now"></span></div>
+        <div class="chart" id="chart-cpu"></div></div>
+      <div class="card"><div class="card-head"><h2>Game process RAM (GB)</h2><span class="muted small" id="ram-now"></span></div>
+        <div class="chart" id="chart-ram"></div></div>
+    </div>
+    </div>
+    <div class="card" id="perf-off-note" hidden><div class="empty">Live charts are switched off - nothing is sampled or sent to this page.
+      The FPS summaries per level below come straight from Game.log and cost nothing.</div></div>
+    <div class="grid2">
+      <div class="card"><div class="card-head"><h2>System</h2></div><table class="tbl" id="sysinfo"></table></div>
+      <div class="card"><div class="card-head"><h2>FPS per level / server session</h2></div>
+        <div class="note small">Star Citizen writes an FPS summary each time a level unloads (server change, quitting to menu).</div>
+        <table class="tbl" id="levels"></table></div>
+    </div>
+  </section>
+
+  <!-- MINING -->
+  <section id="tab-mining" class="tab">
+    <div class="note">Scanner OCR (reading the signature number off your screen and decoding rock type &amp; count) is the next build step.
+      For now this tab lists the mineable rocks the game streamed in around you, straight from the log.</div>
+    <div class="grid2">
+      <div class="card"><div class="card-head"><h2>Rocks streamed in nearby</h2></div><table class="tbl" id="rocks"></table></div>
+      <div class="card"><div class="card-head"><h2>Recent</h2></div><table class="tbl" id="rocks-recent"></table></div>
+    </div>
+  </section>
+
+  <!-- RAW -->
+  <section id="tab-raw" class="tab">
+    <div class="card">
+      <div class="card-head"><h2>Raw Game.log</h2>
+        <div class="row">
+          <input id="raw-filter" placeholder="Filter lines..." type="search">
+          <label class="toggle"><input type="checkbox" id="raw-scroll" checked> auto-scroll</label>
+        </div></div>
+      <pre class="raw" id="raw"></pre>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="tab-settings" class="tab">
+    <div class="card">
+      <div class="card-head"><h2>History</h2><span class="muted small" id="hist-state"></span></div>
+      <div class="note small" style="margin-top:0">The stats normally show your <b>last session</b> - the Game.log in your
+        Star Citizen folder - and follow it live while you play. To look back further, pick dates and load your old logs
+        (from LogBackups). Overview, Combat, ESP, Servers and Economy then show that range; live updates pause until you go
+        back. Frequent Flyers, Ships and Blueprints always cover all your logs.</div>
+      <div class="row hist-row">
+        <label>From <input type="date" id="hist-from"></label>
+        <label>To <input type="date" id="hist-to"></label>
+        <button id="hist-load" class="primary">Load</button>
+        <span class="hist-quick">
+          <button data-days="1">Today</button><button data-days="7">Last 7 days</button><button data-days="30">Last 30 days</button>
+        </span>
+        <button id="hist-live">Back to last session</button>
+      </div>
+      <div class="muted small" id="hist-span"></div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <div class="card-head"><h2>Settings</h2></div>
+        <div class="form">
+          <label>ESP "nearby now" window (minutes) <input type="number" id="set-esp" min="1" max="240"></label>
+          <label class="toggle"><input type="checkbox" id="set-sound"> alert sound for hostile / unknown players</label>
+          <div class="row"><button id="update-check">Check for updates</button><span class="muted small" id="update-status"></span></div>
+          <label class="toggle"><input type="checkbox" id="set-capture"> screenshot + read the screen when I'm downed, injured or killed (saved locally in the session folder)</label>
+          <label class="toggle"><input type="checkbox" id="set-rtss-close"> close RivaTuner when SC DataLink closes (untick if you use RivaTuner for other games too)</label>
+          <label class="toggle"><input type="checkbox" id="set-namer"> read the server name from the "Connecting to …" screen when I join (main menu only; a name you type yourself always wins)</label>
+          <label>FPS overlay corner <select id="set-ov-corner">
+              <option value="top-left">Top left</option><option value="top-right">Top right</option>
+              <option value="bottom-left">Bottom left</option><option value="bottom-right">Bottom right</option>
+              <option value="custom">Custom (drag it: Move… in the control window)</option></select></label>
+          <label>FPS overlay size <input type="number" id="set-ov-size" min="9" max="40"></label>
+          <label>FPS counter colour <input type="color" id="set-ov-color" style="width:60px;height:28px;padding:0"></label>
+          <label>FPS overlay draws with <select id="set-ov-mode">
+              <option value="auto">Auto: RivaTuner if running, else window</option>
+              <option value="rtss">RivaTuner only (in-game, no added delay)</option>
+              <option value="window">Window on top of the game (can add ~6 ms delay)</option></select></label>
+          <label>What to capture <select id="set-capture-mode">
+              <option value="game">Star Citizen window only (finds it on any monitor)</option>
+              <option value="monitor">A fixed monitor</option></select></label>
+          <label>Monitor number (fixed mode, or if the game window isn't found; 1 = primary) <input type="number" id="set-monitor" min="1" max="8"></label>
+          <div class="row"><button id="test-capture">Test screen capture</button>
+            <span class="muted small">takes one screenshot now and reads it - result shows on the Combat tab</span></div>
+          <label class="toggle"><input type="checkbox" id="set-orgs"> look up players' orgs on the public RSI website (only the player's handle is sent)</label>
+          <label>Frequent flyer: minimum fights <input type="number" id="set-fl-fights" min="1" max="50"></label>
+          <label>Frequent flyer: or minimum different days seen <input type="number" id="set-fl-days" min="1" max="100"></label>
+          <label>Keep last N session log folders <input type="number" id="set-keep" min="1" max="200"></label>
+          <label>Dashboard port (restart app to apply) <input type="number" id="set-port" min="1024" max="65535"></label>
+          <div class="row"><button id="open-session">Open session logs</button><button id="open-data">Open data folder</button></div>        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Known contacts (saved)</h2></div>
+        <table class="tbl" id="contacts"></table>
+      </div>
+    </div>
+    <div class="card"><div class="card-head"><h2>Detected installs</h2></div><table class="tbl" id="installs"></table></div>
+  </section>
+</main>
+
+<div id="toasts"></div>
+<div id="tooltip" class="tooltip" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

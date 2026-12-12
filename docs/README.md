@@ -1,0 +1,27 @@
+# SC DataLink developer docs
+
+These docs are for whoever works on the code next, a person or an LLM. They explain how the app fits together, what the game's log really contains, and the rules learned the hard way. For what the app does from a player's point of view, see the top-level [README](../README.md). For what changed in each release, see [CHANGELOG](../CHANGELOG.md).
+
+**Start here if you're new:** read [architecture.md](architecture.md), then [gotchas.md](gotchas.md), then whichever page covers what you're changing.
+
+| Page | Read it when you're... |
+|---|---|
+| [architecture.md](architecture.md) | getting oriented: processes, threads, how a log line becomes a dashboard update |
+| [modules.md](modules.md) | looking for which file does what, and who calls it |
+| [game-log.md](game-log.md) | adding or fixing anything parsed from `Game.log`: every marker we rely on, and what is *not* in the log |
+| [dashboard.md](dashboard.md) | changing the web UI or the data the server sends it (SSE events, snapshot, performance rules) |
+| [fps-and-overlay.md](fps-and-overlay.md) | touching the FPS counter, PresentMon, RivaTuner or the overlay window |
+| [sharing-and-relay.md](sharing-and-relay.md) | touching groups and shared ESP (codes, encryption, Nostr relays, a group's own relay) or update downloads |
+| [releasing.md](releasing.md) | building, signing and publishing a release, and the antivirus-safe build |
+| [settings-and-data.md](settings-and-data.md) | adding a setting, or looking for where something is stored |
+| [testing.md](testing.md) | running and writing tests, replaying logs, testing safely next to the user's running app |
+| [gotchas.md](gotchas.md) | about to change something: mistakes already made once, and how to avoid them again |
+
+## The 30-second version
+- **What it is:** one Windows exe (Python, PyInstaller) that reads Star Citizen's `Game.log` live.
+- **What you see:**
+  - a small **Tk control window**; closing it stops everything;
+  - a **local web dashboard** at `http://127.0.0.1:3111`, which gets live updates over Server-Sent Events.
+- **Everything comes from the log**, plus a little screen OCR (server names, death screenshots) and process stats. The game itself is never touched, injected into or read from memory.
+- **Sharing:** players in a group (the same group code, made with "Create group") share ESP sightings through public Nostr relays. A group can also use its own relay. There's no server to run and no port forwarding. Messages are end-to-end encrypted and signed.
+- **Updates** come from the public GitHub releases. They are signed with an Ed25519 key that never leaves the publisher's PC.

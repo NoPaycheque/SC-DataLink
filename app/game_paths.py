@@ -1,0 +1,90 @@
+"""Find Star Citizen installs and their Game.log files."""
+from __future__ import annotations
+
+import json
+import os
+import string
+from pathlib import Path
+
+KNOWN_VERSIONS = ["LIVE", "PTU", "EPTU", "TECHPREVIEW", "HOTFIX"]
+RSI_FOLDER = "Roberts Space Industries"
+
+
+def _drives() -> list[str]:
+    if hasattr(os, "listdrives"):  # Python 3.12+ on Windows
+        try:
+            return list(os.listdrives())
+        except OSError:
+            pass
+    return [f"{d}:\\" for d in string.ascii_uppercase if os.path.exists(f"{d}:\\")]
+
+
+def _build_info(version_dir: Path) -> dict:
+    try:
+        data = json.loads((version_dir / "build_manifest.id").read_text(encoding="utf-8"))
+        d = data.get("Data", {})
+        return {"branch": d.get("Branch"), "build": d.get("RequestedP4ChangeNum"),
+                "version": d.get("Version"), "build_date": d.get("BuildDateStamp")}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def _install_entry(version: str, vdir: Path) -> dict:
+    log = vdir / "Game.log"
+    exists = log.exists()
+    backups = vdir / "LogBackups"
+    return {
+        "version": version,
+        "path": str(vdir),
+        "log": str(log),
+        "log_exists": exists,
+        "log_mtime": log.stat().st_mtime if exists else None,
+        "backups": str(backups) if backups.is_dir() else None,
+        "build": _build_info(vdir),
+    }
+
+
+def find_installs(custom_paths: list[str] | None = None) -> list[dict]:
+    roots: list[Path] = []
+    for drive in _drives():
+        for base in (Path(drive) / RSI_FOLDER,
+                     Path(drive) / "Program Files" / RSI_FOLDER,
+                     Path(drive) / "Program Files (x86)" / RSI_FOLDER):
+            try:
+                if (base / "StarCitizen").is_dir():
+                    roots.append(base / "StarCitizen")
+            except OSError:
+                continue
+
+    found: dict[str, dict] = {}
+    for root in roots:
+        for v in KNOWN_VERSIONS:
+            vdir = root / v
+            if vdir.is_dir() and v not in found:
+                found[v] = _install_entry(v, vdir)
+
+    for i, cp in enumerate(custom_paths or []):
+        p = Path(cp)
+        if p.name.upper() in KNOWN_VERSIONS and p.is_dir():
+            key = p.name.upper() if p.name.upper() not in found else f"CUSTOM{i + 1}"
+            found[key] = _install_entry(key, p)
+        elif p.is_dir():
+            for v in KNOWN_VERSIONS:
+                for cand in (p / v, p / "StarCitizen" / v):
+                    if cand.is_dir() and v not in found:
+                        found[v] = _install_entry(v, cand)
+            if (p / "Game.log").exists() or (p / "Bin64").is_dir():
+                found[f"CUSTOM{i + 1}"] = _install_entry(f"CUSTOM{i + 1}", p)
+
+    order = {v: i for i, v in enumerate(KNOWN_VERSIONS)}
+    return sorted(found.values(), key=lambda e: order.get(e["version"], 99))
+
+
+def pick_install(installs: list[dict], preferred: str) -> dict | None:
+    for e in installs:
+        if e["version"] == preferred:
+            return e
+    with_log = [e for e in installs if e["log_exists"]]
+    if with_log:
+        return max(with_log, key=lambda e: e["log_mtime"] or 0)
+    return installs[0] if installs else None

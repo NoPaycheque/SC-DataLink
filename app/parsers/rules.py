@@ -1,0 +1,235 @@
+"""Single-line log rules, grouped by domain. Every pattern was matched against the
+user's real 4.x Game.log backups (see tests/test_parsers.py for the sample lines).
+Each handler returns an event dict (type + cat + fields) or None.
+
+Adding a marker (docs/game-log.md lists every one we use, and what the log does NOT contain):
+  1. copy a real line from Game.log into a test in tests/test_parsers.py;
+  2. add a regex here and an entry (needle, regex, handler) to LINE_RULES - the needle is a cheap substring
+     test before the regex runs, and the FIRST matching entry wins, so put specific needles before general ones;
+  3. handle the new event type in AppState._on_<type> (state.py);
+  4. if old logs should be re-read with it, bump servers.CACHE_VERSION."""
+from __future__ import annotations
+
+import re
+
+from .common import is_npc, pretty_rock, pretty_ship, strip_entity_id
+
+# ---------------------------------------------------------------- session ---
+LOGIN_RE = re.compile(
+    r"<AccountLoginCharacterStatus_Character> Character: .*?geid (\d+) .*?- name (\S+) - state STATE_CURRENT")
+JOIN_PU_RE = re.compile(r"<Join PU> address\[([^\]]*)\] port\[(\d+)\] shard\[([^\]]+)\]")
+NICK_RE = re.compile(r'nickname="([^"]+)" playerGEID=(\d+)')
+# Back at the main menu (game start or after leaving a server). The "Connecting to <name>." dialog is
+# only shown between this and the next <Join PU>, so that's when the server name is read off the screen.
+GAME_MODE_RE = re.compile(r"^<[^>]+> Requesting game mode (\S+)")
+
+SYSINFO_RES = [
+    ("cpu", re.compile(r"Host CPU:\s*(.+)$")),
+    ("cpu_threads", re.compile(r"Logical CPU Count:\s*(\d+)")),
+    ("os", re.compile(r"(Windows \d+.*?)\s+\(build")),
+    ("ram_mb", re.compile(r"(\d+)MB physical memory installed")),
+    ("gpu", re.compile(r"D3D Adapter: Description:\s*(.+)$")),
+    ("vram_mb", re.compile(r"DedicatedVidMem\s*=\s*(\d+)")),
+    ("display", re.compile(r"Current display mode is\s*(.+)$")),
+    ("resolution", re.compile(r"Change resolution:\s*(.+)$")),
+    ("perf_index_cpu", re.compile(r"Performance Index:\s*([\d.]+)\s*\(CPU\)")),
+    ("perf_index_gpu", re.compile(r"Performance Index:.*?,\s*([\d.]+)\s*\(GPU\)")),
+    ("game_version", re.compile(r"FileVersion:\s*([\d.]+)")),
+    ("branch", re.compile(r"^<[^>]+> Branch:\s*(.+)$")),
+]
+
+# ----------------------------------------------------------------- combat ---
+VEHICLE_DESTROYED_RE = re.compile(
+    r"<Vehicle Destroyed> Vehicle '([^']+)' \[(\d+)\] class '([^']+)' \(owner player \[(\d+)\], driver \[(\d+)\]\) "
+    r"destroyed: reason \[(\w+)\] level \[(\d+)\] -> \[(\d+)\].*?killer '([^']*)' \[(\d+)\]")
+ACTOR_DEAD_RE = re.compile(
+    r"<\[ActorState\] Dead> .*?Actor '([^']+)' \[(\d+)\] ejected from zone '([^']+)' \[(\d+)\] to zone '([^']+)'")
+FATAL_COLLISION_RE = re.compile(
+    r"<FatalCollision> Fatal Collision occured for vehicle (\S+) \[Part: ([^,]+), .*?Zone: ([^,]+), PlayerPilot: (\d)\] "
+    r"after hitting entity: (\S+)")
+MEDBED_RE = re.compile(
+    r"<MED BED HEAL> Actor: (\S+) .*?med bed name: ([^,]+), vehicle name: ([^,]+), head: (\w+) torso: (\w+) "
+    r"leftArm: (\w+) rightArm: (\w+) leftLeg: (\w+) rightLeg: (\w+)")
+# The game's older on-foot kill line (not written by the 4.x builds we have seen; kept for older/future logs).
+ACTOR_DEATH_RE = re.compile(
+    r"<Actor Death> CActor::Kill: '([^']+)' \[(\d+)\] in zone '([^']+)' killed by '([^']+)' \[(\d+)\] using '([^']+)' "
+    r"\[Class ([^\]]+)\] with damage type '([^']+)'", re.I)
+CARRIAGE_RE = re.compile(r"<Player (entered|exited) carriage> \[TRANSPORT\] Player ([^\[\]]+)\[(\d+)\]")
+
+# ---------------------------------------------------------- players near you ---
+# Entity clean-up lines name the players whose character moved between zones or was removed near you (walked
+# off, logged out, or their body was cleaned up after dying) - WITH their account id, which is what <Vehicle
+# Destroyed> gives as a ship's owner. Elevators, NPCs and furniture show up here too and are filtered out.
+OWNER_REMOVED_RE = re.compile(
+    r"<CEntity::OnOwnerRemoved - ([^>]+)> .*? id = (\d+) name = (\S+) to unblock removal of parent id = (\d+) "
+    r"name = (\S+)")
+NOT_A_PLAYER_RE = re.compile(r"(?i)(^streamingsoc|spawnpoint|^bed|_bed|counter_|fridge|chair|seat|locker|_ht_|"
+                             r"-\d{3}$|^body_|^default)")
+HANDLE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{1,59}$")
+
+
+def player_name_ok(name: str) -> bool:
+    return bool(HANDLE_RE.match(name)) and not is_npc(name) and not NOT_A_PLAYER_RE.search(name)
+
+
+def _owner_removed(m):
+    kind, cid, cname, pid, pname = m.groups()
+    out = []
+    if kind == "unblock removal" or kind == "entity attachment":
+        out.append((cid, cname, "child"))
+    if kind == "entity attachment" or kind == "Item":
+        out.append((pid, pname, "parent"))
+    players = [{"id": i, "name": n} for i, n, _ in out if player_name_ok(n)]
+    if not players:
+        return None
+    # A player's body/character being removed = they were in your area until now (left, logged out or died)
+    body = kind == "entity attachment" and cname == pname
+    return {"type": "player_entity", "cat": "esp", "players": players, "body": body}
+
+
+# ------------------------------------------------------------ your ships ---
+# Leaving the pilot seat (the only "you were flying X" line 4.x writes).
+VEHICLE_RELEASE_RE = re.compile(
+    r"<Vehicle Control Flow> CVehicleMovementBase::ClearDriver: Local client node \[(\d+)\] releasing control "
+    r"token for '([A-Za-z0-9_]+?)_(\d{9,})' \[(\d+)\]")
+# Ship retrieved at an ASOP terminal (only the entity id; the class shows up in later lines with that id).
+SHIP_SPAWN_RE = re.compile(r"SetVehicleSpawningInformations - VehicleEntityId: \[(\d+)\]")
+# Client-side quantum travel of the ship you are in.
+QT_RE = re.compile(r"<(Player Selected Quantum Target|Quantum Drive Arrived)[^>]*> .*?\| (?:NOT )?AUTH \| "
+                   r"([A-Za-z0-9_]+?)_(\d{9,})\[\d+\]\|")
+
+# ------------------------------------------------------------- your gear ---
+ATTACH_RE = re.compile(r"<AttachmentReceived> Player\[([^\]]+)\] Attachment\[[^,]*, ([^,\]]+), (\d+)\] "
+                       r"Status\[(\w+)\] Port\[([^\]]+)\]")
+EQUIP_RE = re.compile(r"<EquipItem> Request\[\d+\] equip from .*?Class\[([^\]]+)\].*?Port\[([^\]]+)\]")
+STORE_RE = re.compile(r"<StoreItem> Request\[\d+\] store '[^']*' \[\d+\] by '([^']+)' \[(\d+)\].*?Class\[([^\]]+)\]")
+
+# ---------------------------------------------------------------- economy ---
+SHOP_BUY_RE = re.compile(
+    r"<CEntityComponentShopUIProvider::Send\w*?(Buy|Sell)Request> .*?shopId\[(\d+)\] shopName\[([^\]]*)\].*?"
+    r"client_price\[([\d.]+)\].*?itemName\[([^\]]*)\] quantity\[(\d+)\]")
+SHOP_RESP_RE = re.compile(
+    r"<CEntityComponentShop\w*Provider::RmShopFlowResponse> .*?shopId\[(\d+)\].*?result\[(\w+)\] type\[(\w+)\]")
+
+# ---------------------------------------------------------------- mission ---
+END_MISSION_RE = re.compile(
+    r"<EndMission> Ending mission for player\. MissionId\[([^\]]+)\] Player\[([^\]]*)\] PlayerId\[(\d+)\] "
+    r"CompletionType\[(\w+)\] Reason\[([^\]]*)\]")
+
+# Written in a burst for a dead body near you: first the body ('body_01_noMagicPocket_<id>'), then the gear on it.
+# It is written for OTHER players' bodies too (dozens per evening in busy areas) - it's only YOUR death when the
+# body id is your own body's id (from <AttachmentReceived> Player[you] ... Port[Body_ItemPort]). Verified on the
+# user's logs, 2026-12-12.
+CORPSE_ITEM_RE = re.compile(r"PopulateItemPortForItemRecoveryEntitlement\]> Item '([^']*?) - Class\(([^)]*)\)")
+
+# ----------------------------------------------------------------- server ---
+ERROR_POPUP_RE = re.compile(r"<Error Popup Opened> errorCode=(\d+)")
+DISCONNECT_RE = re.compile(
+    r"<Channel (?:Process )?Disconnect(?:ed|ion)> cause=(\d+) reason=\"([^\"]*)\".*?isRemote=(\d)")
+SHARD_UPDATE_RE = re.compile(r"<Update Shard Id> New Shard Id: (\S+?)\.? Old Shard Id")
+CRASH_RE = re.compile(r"Exception (EXCEPTION_\w+)\(")
+
+# ----------------------------------------------------------------- mining ---
+ROCK_RE = re.compile(r"Class\((MineableRock_[^)]+)\)")
+ROCK_ID_RE = re.compile(r"'MineableRock_\S+?_(\d{9,}) ")
+
+
+def _vehicle_destroyed(m):
+    return {"type": "vehicle_destroyed", "cat": "combat",
+            "vehicle": m.group(1), "vehicle_id": m.group(2), "vehicle_class": m.group(3),
+            "ship": pretty_ship(m.group(3)), "owner_id": m.group(4), "driver_id": m.group(5),
+            "reason": m.group(6), "from_level": int(m.group(7)), "to_level": int(m.group(8)),
+            "killer": m.group(9), "killer_id": m.group(10)}
+
+
+def _actor_dead(m):
+    return {"type": "actor_dead", "cat": "combat", "actor": m.group(1), "actor_id": m.group(2),
+            "from_zone": m.group(3), "from_zone_id": m.group(4), "to_zone": m.group(5),
+            "ship": pretty_ship(m.group(3))}
+
+
+def _fatal_collision(m):
+    return {"type": "fatal_collision", "cat": "combat", "vehicle": m.group(1),
+            "vehicle_id": (re.search(r"_(\d{9,})$", m.group(1)) or [None, None])[1],
+            "ship": pretty_ship(m.group(1)), "part": m.group(2), "zone": m.group(3),
+            "player_pilot": m.group(4) == "1", "hit": strip_entity_id(m.group(5))}
+
+
+def _medbed(m):
+    names = ["head", "torso", "left arm", "right arm", "left leg", "right leg"]
+    healed = [n for n, v in zip(names, m.groups()[3:9]) if v.lower() == "true"]
+    return {"type": "medbed", "cat": "combat", "actor": m.group(1), "bed": m.group(2),
+            "vehicle": pretty_ship(m.group(3)) if m.group(3) != "none" else None, "healed": healed}
+
+
+def _actor_death(m):
+    return {"type": "actor_death", "cat": "combat", "victim": m.group(1), "victim_id": m.group(2),
+            "zone": m.group(3), "killer": m.group(4), "killer_id": m.group(5), "weapon": m.group(6),
+            "weapon_class": m.group(7), "damage_type": m.group(8)}
+
+
+def _shop(m):
+    return {"type": "shop_request", "cat": "economy", "kind": m.group(1).lower(), "shop_id": m.group(2),
+            "shop": m.group(3).replace("SCShop_", "").replace("_", " "), "price": float(m.group(4)),
+            "item": m.group(5), "quantity": int(m.group(6))}
+
+
+def _rock(m):
+    idm = ROCK_ID_RE.search(m.string)
+    return {"type": "rock_nearby", "cat": "mining", "rock_class": m.group(1),
+            "rock": pretty_rock(m.group(1)), "entity_id": idm.group(1) if idm else None}
+
+
+# (quick substring prefilter, regex, handler(match))
+LINE_RULES = [
+    ("<Vehicle Destroyed>", VEHICLE_DESTROYED_RE, _vehicle_destroyed),
+    ("<[ActorState] Dead>", ACTOR_DEAD_RE, _actor_dead),
+    ("<FatalCollision>", FATAL_COLLISION_RE, _fatal_collision),
+    ("<MED BED HEAL>", MEDBED_RE, _medbed),
+    ("<Actor Death>", ACTOR_DEATH_RE, _actor_death),
+    ("ItemRecoveryEntitlement]>", CORPSE_ITEM_RE,
+     lambda m: {"type": "corpse_item", "cat": "combat", "item": m.group(2),
+                "entity_id": (re.search(r"_(\d{9,})$", m.group(1)) or [None, None])[1],
+                "body": m.group(2).startswith("body_")}),
+    ("carriage>", CARRIAGE_RE,
+     lambda m: {"type": "carriage", "cat": "esp", "action": m.group(1), "name": m.group(2).strip(), "id": m.group(3)}),
+    ("<AccountLoginCharacterStatus_Character>", LOGIN_RE,
+     lambda m: {"type": "login", "cat": "session", "geid": m.group(1), "name": m.group(2)}),
+    ("<Join PU>", JOIN_PU_RE,
+     lambda m: {"type": "join_pu", "cat": "server", "address": m.group(1), "shard": m.group(3)}),
+    ("Requesting game mode", GAME_MODE_RE,
+     lambda m: {"type": "game_mode", "cat": "session", "mode": m.group(1),
+                "frontend": m.group(1).lower().startswith("frontend")}),
+    ("ShopFlowResponse", SHOP_RESP_RE,
+     lambda m: {"type": "shop_response", "cat": "economy", "shop_id": m.group(1), "result": m.group(2), "kind": m.group(3)}),
+    ("Request>", SHOP_BUY_RE, _shop),
+    ("<EndMission>", END_MISSION_RE,
+     lambda m: {"type": "end_mission", "cat": "mission", "mission_id": m.group(1), "player": m.group(2),
+                "player_id": m.group(3), "completion": m.group(4), "reason": m.group(5)}),
+    ("<Error Popup Opened>", ERROR_POPUP_RE,
+     lambda m: {"type": "error_popup", "cat": "server", "code": m.group(1)}),
+    ("<Channel ", DISCONNECT_RE,
+     lambda m: {"type": "disconnect", "cat": "server", "cause": m.group(1), "reason": m.group(2),
+                "remote": m.group(3) == "1"}),
+    ("<Update Shard Id>", SHARD_UPDATE_RE,
+     lambda m: {"type": "shard_update", "cat": "session", "shard": m.group(1)}),
+    ("Exception EXCEPTION_", CRASH_RE,
+     lambda m: {"type": "client_crash", "cat": "server", "detail": m.group(1)}),
+    ("MineableRock_", ROCK_RE, _rock),
+    ("<CEntity::OnOwnerRemoved", OWNER_REMOVED_RE, _owner_removed),
+    ("<Vehicle Control Flow>", VEHICLE_RELEASE_RE,
+     lambda m: {"type": "vehicle_release", "cat": "ship", "geid": m.group(1), "vehicle_class": m.group(2),
+                "vehicle_id": m.group(4), "ship": pretty_ship(m.group(2))}),
+    ("SetVehicleSpawningInformations", SHIP_SPAWN_RE,
+     lambda m: {"type": "ship_spawn", "cat": "ship", "vehicle_id": m.group(1)}),
+    ("Quantum", QT_RE,
+     lambda m: {"type": "qt", "cat": "ship", "stage": "select" if m.group(1).startswith("Player") else "arrive",
+                "vehicle_class": m.group(2), "vehicle_id": m.group(3), "ship": pretty_ship(m.group(2))}),
+    ("<AttachmentReceived>", ATTACH_RE,
+     lambda m: {"type": "attach", "cat": "gear", "player": m.group(1), "item": m.group(2).strip(),
+                "entity_id": m.group(3), "status": m.group(4), "port": m.group(5)}),
+    ("<EquipItem>", EQUIP_RE,
+     lambda m: {"type": "equip", "cat": "gear", "item": m.group(1), "port": m.group(2).split(":")[-1]}),
+    ("<StoreItem>", STORE_RE,
+     lambda m: {"type": "store", "cat": "gear", "player": m.group(1), "player_id": m.group(2), "item": m.group(3)}),
+]
