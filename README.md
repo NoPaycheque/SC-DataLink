@@ -2,7 +2,7 @@
 
 # SC DataLink
 
-A companion app for **Star Citizen** on Windows. It reads the game's `Game.log` while you play and shows what it finds on a live dashboard in your browser:
+A companion app for **Star Citizen** on Windows, and now on Linux too (see below). It reads the game's `Game.log` while you play and shows what it finds on a live dashboard in your browser:
 - kills and deaths;
 - who's around you, with **shared ESP for your group**;
 - the server you're on, and whether you've already been there this session;
@@ -18,6 +18,13 @@ It never touches the game. It only reads the log file Star Citizen writes, so it
 3. **The dashboard opens in your browser.** A small control window shows the current server and has **Open Dashboard**. **Closing that window stops everything.**
 
 The app updates itself. Each update is signed, and an update is only installed if its signature checks out.
+
+### Linux
+Playing through Wine / Proton (LUG Helper, Lutris, Steam)? Download `SCDataLink-x86_64.AppImage` from the same
+[release](https://github.com/NoPaycheque/SC-DataLink/releases/latest), make it executable and run it. You can also run
+it from source. It finds the game inside your Wine prefix. The FPS counter and screen reading are Windows-only for
+now (use MangoHud for FPS). Details and building it yourself: **[docs/linux.md](docs/linux.md)**. It's new, so
+reports from Linux players are very welcome.
 
 ## What's inside
 | Tab | What it shows |

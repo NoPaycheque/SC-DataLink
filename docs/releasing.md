@@ -22,6 +22,8 @@
    - creates the GitHub release with the exe and the manifest, using the CHANGELOG section as the body.
 7. **Optional, `--required`:** every app installs this release automatically. Use it for fixes that matter to the whole group (e.g. wrong data being shared).
 
+**Linux:** publishing the release starts `.github/workflows/linux.yml` on GitHub. It builds `SCDataLink-x86_64.AppImage`, checks that it starts, and attaches it to the same release a few minutes later. No key is needed, because the AppImage doesn't install updates itself. Check the Actions tab if it doesn't appear. See [linux.md](linux.md).
+
 Apps pick up a new release at their next hourly check. The download link for people is always `https://github.com/NoPaycheque/SC-DataLink/releases/latest`.
 
 ## Before each release

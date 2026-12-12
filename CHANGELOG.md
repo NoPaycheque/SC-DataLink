@@ -4,6 +4,18 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.17.3] - 2026-12-12
+### Added
+- **Linux version (new, lightly tested):**
+  - **How to get it:** `SCDataLink-x86_64.AppImage` is attached to every release from now on. You can also run it from the source code with one script, or build the AppImage yourself. See docs/linux.md.
+  - **What works:** it finds Star Citizen inside your Wine / Proton prefix (LUG Helper and Lutris `~/Games/star-citizen`, Steam/Proton, `$WINEPREFIX`, or a custom path), and the log reading, dashboard, group ESP and economy all work.
+  - **Windows-only for now:** the FPS counter (use MangoHud) and screen reading. The AppImage also tells you about updates instead of installing them.
+  - **Checks:** every release is now also tested on Linux, and the AppImage is started once to check the dashboard answers.
+- **Why:** plenty of Star Citizen players are on Linux.
+
+### Fixed
+- **A custom install folder could be silently ignored.** If the same version (e.g. LIVE) had already been found automatically, the one you added didn't show up. It's now listed too, as e.g. "LIVE-CUSTOM1".
+
 ## [0.17.2] - 2026-12-12
 ### Added
 - **Choose which browser opens the dashboard** (Settings -> "Open the dashboard in"):
