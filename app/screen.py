@@ -140,10 +140,16 @@ class OcrReader:
         self.max_dim = OcrEngine.max_image_dimension if OcrEngine else 0
 
     def read_bgra(self, raw: bytes, w: int, h: int) -> str:
+        return "\n".join(t for t, *_ in self.lines_bgra(raw, w, h))
+
+    def lines_bgra(self, raw: bytes, w: int, h: int) -> list[tuple[str, int, int, int, int]]:
+        """OCR lines with their boxes in the given image's pixels: [(text, x, y, width, height)]."""
         if not self.engine:
-            return ""
+            return []
+        scale = 1
         while max(w, h) > self.max_dim:
             raw, w, h = _downscale_half(raw, w, h)
+            scale *= 2
         writer = DataWriter()
         writer.write_bytes(raw)
         bmp = SoftwareBitmap.create_copy_from_buffer(writer.detach_buffer(), BitmapPixelFormat.BGRA8, w, h)
@@ -151,8 +157,15 @@ class OcrReader:
         async def go():
             return await self.engine.recognize_async(bmp)
 
-        result = asyncio.run(go())
-        return "\n".join(line.text for line in result.lines)
+        out = []
+        for line in asyncio.run(go()).lines:
+            rects = [wd.bounding_rect for wd in line.words]
+            if not rects:
+                continue
+            x0, y0 = min(r.x for r in rects), min(r.y for r in rects)
+            x1, y1 = max(r.x + r.width for r in rects), max(r.y + r.height for r in rects)
+            out.append((line.text, int(x0 * scale), int(y0 * scale), int((x1 - x0) * scale), int((y1 - y0) * scale)))
+        return out
 
 
 CONNECTING_RE = re.compile(r"Connecting\s+to\s+([A-Za-z]{2,30})\s?[_—–\-~]\s?([A-Za-z]{2,30})")

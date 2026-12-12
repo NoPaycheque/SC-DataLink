@@ -15,6 +15,7 @@
 | `OrgLookup` | players.py | Looks up players' RSI orgs on the public citizen pages, throttled and cached for 7 days |
 | `ScreenWatcher` | screen.py | Screenshot and OCR when you're downed, injured or killed |
 | `ServerNameReader` | screen.py | At the main menu: OCRs the "Connecting to <name>." dialog |
+| `WalletReader` | wallet.py | Every 1.5 s while the game is in front: OCRs the mobiGlas bottom bar for your balance. While the mobiGlas is open, and for 2 minutes after a Fleet Manager terminal opens, it also reads the middle of the screen (claim fee, landing prices). Saves to `wallet.json` |
 | PresentMon reader | `FrameMonitor` (fps.py) | Only while the FPS counter is on: reads PresentMon's CSV output |
 
 All parsed state lives in **one** `AppState` (state.py), guarded by `AppState.lock` (an RLock). Anything that reads or changes the state takes that lock.

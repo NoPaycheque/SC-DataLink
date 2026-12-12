@@ -22,6 +22,8 @@ NICK_RE = re.compile(r'nickname="([^"]+)" playerGEID=(\d+)')
 # Back at the main menu (game start or after leaving a server). The "Connecting to <name>." dialog is
 # only shown between this and the next <Join PU>, so that's when the server name is read off the screen.
 GAME_MODE_RE = re.compile(r"^<[^>]+> Requesting game mode (\S+)")
+# The game is closing (normal quit; a crash doesn't write it). Ends the current server visit.
+SYSTEM_QUIT_RE = re.compile(r"<SystemQuit> CSystem::Quit invoked with - cause=(\d+), reason=([^,]*)")
 
 SYSINFO_RES = [
     ("cpu", re.compile(r"Host CPU:\s*(.+)$")),
@@ -94,6 +96,9 @@ VEHICLE_RELEASE_RE = re.compile(
     r"token for '([A-Za-z0-9_]+?)_(\d{9,})' \[(\d+)\]")
 # Ship retrieved at an ASOP terminal (only the entity id; the class shows up in later lines with that id).
 SHIP_SPAWN_RE = re.compile(r"SetVehicleSpawningInformations - VehicleEntityId: \[(\d+)\]")
+# A Fleet Manager (ASOP) terminal loaded your ship list: once each time one is opened (or its list refreshed).
+# Claims and their fees are NOT logged - this only tells the wallet reader (wallet.py) when to look at the screen.
+ASOP_OPEN_RE = re.compile(r"<OnRequestFetchVehicles> Fetching player vehicle list")
 # Client-side quantum travel of the ship you are in.
 QT_RE = re.compile(r"<(Player Selected Quantum Target|Quantum Drive Arrived)[^>]*> .*?\| (?:NOT )?AUTH \| "
                    r"([A-Za-z0-9_]+?)_(\d{9,})\[\d+\]\|")
@@ -200,6 +205,8 @@ LINE_RULES = [
      lambda m: {"type": "carriage", "cat": "esp", "action": m.group(1), "name": m.group(2).strip(), "id": m.group(3)}),
     ("<AccountLoginCharacterStatus_Character>", LOGIN_RE,
      lambda m: {"type": "login", "cat": "session", "geid": m.group(1), "name": m.group(2)}),
+    ("<SystemQuit>", SYSTEM_QUIT_RE,
+     lambda m: {"type": "game_quit", "cat": "session", "reason": m.group(2).strip()}),
     ("<Join PU>", JOIN_PU_RE,
      lambda m: {"type": "join_pu", "cat": "server", "address": m.group(1), "shard": m.group(3)}),
     ("Requesting game mode", GAME_MODE_RE,
@@ -225,6 +232,7 @@ LINE_RULES = [
     ("<Vehicle Control Flow>", VEHICLE_RELEASE_RE,
      lambda m: {"type": "vehicle_release", "cat": "ship", "geid": m.group(1), "vehicle_class": m.group(2),
                 "vehicle_id": m.group(4), "ship": pretty_ship(m.group(2))}),
+    ("<OnRequestFetchVehicles>", ASOP_OPEN_RE, lambda m: {"type": "asop_open", "cat": "economy"}),
     ("SetVehicleSpawningInformations", SHIP_SPAWN_RE,
      lambda m: {"type": "ship_spawn", "cat": "ship", "vehicle_id": m.group(1)}),
     ("Quantum", QT_RE,

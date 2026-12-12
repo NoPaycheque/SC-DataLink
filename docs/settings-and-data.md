@@ -8,6 +8,7 @@
 |---|---|---|
 | `settings.json` | `config.Settings` | Every setting (below). Written atomically, only when a value changes |
 | `contacts.json` | `AppState.set_contact`, auto-hostiles | Friendly and hostile players: `{name: {status, origin, since}}` |
+| `wallet.json` | `WalletLedger` (wallet.py) | Balance readings off the mobiGlas `[{ts, value, opened, first}]` and screens seen `[{ts, last, kind: claim_screen / claim_done / expedite / landing, vehicle, fee, location, prices}]`. Not in any log, so never rebuilt: keep it |
 | `server_history.json` | `ServerHistory.save` | Per-`LogBackups`-file results: visits, errors, players, ships, prices. Dropped when `CACHE_VERSION` or the app version changes |
 | `server_names.json` | `ServerNames` | Shard to pretty name, with source `user` or `screen`. A typed name always wins |
 | `orgs.json` | `OrgLookup` | RSI org lookups, 7-day cache |
@@ -34,6 +35,7 @@
 | `flyer_min_fights`, `flyer_min_days` | 2, 3 | Frequent-flyer thresholds |
 | `screen_capture`, `capture_mode`, `capture_monitor` | true, game, 1 | Death and injury screenshots |
 | `server_name_ocr` | true | Read server names off the connect dialog |
+| `wallet_ocr` | true | Read the balance off the mobiGlas, and claim fees and landing prices off the screen (`WalletReader`) |
 | `window_pos` | null | Control window `[x, y]`, saved on close |
 | `rtss_close_on_exit`, `rtss_prompted` | true, false | RivaTuner |
 | `group_code` | null | Shared-ESP group code. `""` means no group; `null` means never set (copied once from `update_code` on first start) |

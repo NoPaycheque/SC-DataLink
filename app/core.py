@@ -24,6 +24,7 @@ from .players import OrgLookup
 from .rtss_setup import RtssManager
 from .update import Updater, restart_into
 from .screen import ScreenWatcher, ServerNameReader
+from .wallet import WalletLedger, WalletReader
 from .servers import ServerHistory
 from .server import Broadcaster, DashboardServer, static_fingerprint
 from .session_store import SessionStore
@@ -64,6 +65,10 @@ class Companion:
         self.namer = ServerNameReader(self.stop_event, lambda: bool(self.settings.get("server_name_ocr")),
                                       self.state.server_name_read)
         self.state.namer = self.namer
+        self.wallet_ledger = WalletLedger(self.root / "wallet.json")
+        self.wallet = WalletReader(self.stop_event, lambda: bool(self.settings.get("wallet_ocr")),
+                                   self.wallet_ledger, self._mark_dirty)
+        self.state.wallet = self.wallet
         self.party: GroupNet | None = None
         self._party_url = None
         self._party_retry = False
@@ -93,7 +98,8 @@ class Companion:
         self.server = DashboardServer(self, int(self.settings.get("port")))
         self.fps = FrameMonitor(self.stop_event)
         self.rtss = RtssManager(self.settings, self._mark_dirty)
-        self.procmon = ProcessMonitor(self.state.set_game, self._sample, self.stop_event)
+        self.procmon = ProcessMonitor(self._game_status, self._sample, self.stop_event)
+        self._followed_pid = None   # the game process we already matched the followed install to
         self._pusher = threading.Thread(target=self._push_loop, name="StatePusher", daemon=True)
 
     # -------------------------------------------------------------- lifecycle
@@ -104,6 +110,7 @@ class Companion:
         self.orgs.start()
         self.screen.start()
         self.namer.start()
+        self.wallet.start()
         # A crash / forced close can leave our ETW trace session running in Windows: end it. (When the overlay
         # starts on its own, PresentMon's --stop_existing_session replaces the old session instead - running
         # the cleanup then could race with and end the fresh session.)
@@ -340,7 +347,11 @@ class Companion:
             lo, hi, label = 0.0, float("inf"), "all your logs"
         else:
             lo, hi, live_only, label = 0.0, float("inf"), True, "last session"
-        out = summarize(self.servers.economy_chunks(live_only=live_only), lo, hi)
+        # Balance readings aren't in any log: for "last session" take the ones since the live log started.
+        wlo = (ts_epoch(self.servers.live_first_ts) or self.started) if live_only else lo
+        out = summarize(self.servers.economy_chunks(live_only=live_only), lo, hi,
+                        wallet=self.wallet_ledger.between(wlo, hi))
+        out["wallet_status"] = self.wallet.status if self.settings.get("wallet_ocr") else "off"
         out.update(ok=True, label=label, indexing=self.servers.scan_status.startswith("scanning"),
                    scan_status=self.servers.scan_status)
         return out
@@ -464,6 +475,7 @@ class Companion:
             self.broadcaster.send("bootstrap", self.bootstrap())
         elif kind == "log_reset":
             self.parser.reset()
+            self.state.new_game_log()
             self.broadcaster.send("event", {"ts": None, "cat": "session", "kind": "log_reset", "sev": "warn",
                                             "title": "Game restarted - following the new Game.log", "alert": False})
         elif kind == "missing":
@@ -556,6 +568,29 @@ class Companion:
             self.state.clear_samples(fps_only=True)
         self.state.dirty = True
         return {"ok": True, "settings": vals}
+
+    def _game_status(self, running: bool, info: dict):
+        """ProcessMonitor callback. Also follows the install that's actually being played: start the PTU and the
+        app switches to the PTU's Game.log by itself (and back to LIVE next time you play LIVE). Checked once per
+        game launch, so picking another version by hand while the game runs still sticks."""
+        info = dict(info)
+        exe = info.pop("exe", "")
+        self.state.set_game(running, info)
+        if not running or not exe or info.get("pid") == self._followed_pid:
+            return
+        self._followed_pid = info.get("pid")
+        if self.log_override or self.history:
+            return
+        game_dir = os.path.normcase(os.path.dirname(os.path.dirname(exe)))     # ...\StarCitizen\PTU
+        if self.install and os.path.normcase(self.install["path"]) == game_dir:
+            return
+        match = next((i for i in find_installs(self.settings.get("custom_paths"))
+                      if os.path.normcase(i["path"]) == game_dir), None)
+        if match:
+            log.info("game started from %s: following %s", exe, match["version"])
+            self.installs = find_installs(self.settings.get("custom_paths"))
+            threading.Thread(target=self.switch_version, args=(match["version"],), name="FollowInstall",
+                             daemon=True).start()
 
     def switch_version(self, version: str) -> dict:
         if not any(i["version"] == version for i in self.installs):

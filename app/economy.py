@@ -87,13 +87,87 @@ class EconomyBuilder:
         return list(self.events)
 
 
+WALLET_CATS = {
+    "claim": "Insurance claims",
+    "landing": "Landing services (repair, restock, refuel)",
+    "other": "Other costs not in the log (fines, fees...)",
+}
+CLAIM_KINDS = ("claim_screen", "claim_done", "expedite")
+
+
+def _fmt_k(n: int) -> str:
+    return f"{n / 1000:.1f}K" if n >= 1000 else str(n)
+
+
+def wallet_costs(readings: list[dict], sightings: list[dict], buys: list[dict], sells: list[dict],
+                 recv: list[dict]) -> dict:
+    """Money the log can't explain, from balance readings off the mobiGlas (wallet.py).
+
+    Between two readings: unexplained = balance change - (logged sales + money received - logged purchases).
+    Spending is labelled by what was on screen in between: a Fleet Manager claim (its rounded fee decides how much
+    of it was the claim), the Landing page (repair / restock / refuel), or neither ("other" - fines and the like).
+    More money than the log explains is income the log doesn't show (mission rewards, mostly)."""
+    rs = sorted(readings, key=lambda r: r["ts"])
+    money = ([(ts_epoch(e["ts"]), -e["price"]) for e in buys] + [(ts_epoch(e["ts"]), e["price"]) for e in sells]
+             + [(ts_epoch(e["ts"]), e["amount"]) for e in recv])
+    items = []
+    for a, b in zip(rs, rs[1:]):
+        ta, tb = ts_epoch(a["ts"]), ts_epoch(b["ts"])
+        u = round(b["value"] - a["value"] - sum(v for t, v in money if ta < t <= tb))
+        if abs(u) < 1:
+            continue
+        if u > 0:
+            items.append({"ts": b["ts"], "since": a["ts"], "kind": "income", "amount": u,
+                          "note": "more than the log explains - mission rewards or other income"})
+            continue
+        spend = -u
+        seen = [s for s in sightings if ta < ts_epoch(s.get("last") or s["ts"]) and ts_epoch(s["ts"]) <= tb]
+        claims = [s for s in seen if s["kind"] in CLAIM_KINDS]
+        landing = [s for s in seen if s["kind"] == "landing"]
+        if b.get("first") and b.get("opened"):
+            # b is the first reading after the mobiGlas opened, so the change happened while it was closed: the
+            # Landing page seen in this same mobiGlas session can't have caused it.
+            landing = [s for s in landing if ts_epoch(s["ts"]) < ts_epoch(b["opened"]) - 1]
+        fees: dict[str, int] = {}
+        for s in claims:
+            if s["kind"] == "claim_screen" and s.get("fee") is not None:
+                key = s.get("vehicle") or "?"
+                fees[key] = max(fees.get(key, 0), s["fee"])
+        est = sum(fees.values()) if fees else None
+        if claims and not landing:
+            parts = [("claim", spend)] if est is None or spend <= est * 1.1 + 100 else [("claim", est), ("other", spend - est)]
+        elif claims:
+            c = min(spend, est) if est else 0
+            parts = [("claim", c), ("landing", spend - c)]
+        elif landing:
+            parts = [("landing", spend)]
+        else:
+            parts = [("other", spend)]
+        ships = sorted({s["vehicle"] for s in claims if s.get("vehicle")})
+        where = sorted({s["location"] for s in landing if s.get("location")})
+        notes = {"claim": ", ".join(ships) + (f" (the terminal showed {_fmt_k(est)})" if est is not None else ""),
+                 "landing": ", ".join(where), "other": "nothing on screen explained it"}
+        for kind, amount in parts:
+            if amount >= 1:
+                items.append({"ts": b["ts"], "since": a["ts"], "kind": kind, "amount": round(amount),
+                              "note": notes[kind].strip(", ")})
+    totals = defaultdict(int)
+    counts = defaultdict(int)
+    for it in items:
+        totals[it["kind"]] += it["amount"]
+        counts[it["kind"]] += 1
+    return {"items": items, "totals": dict(totals), "counts": dict(counts),
+            "balance": dict(rs[-1]) if rs else None, "readings": len(rs)}
+
+
 def _key(e: dict) -> tuple:
     return (e["k"], e.get("ts"), e.get("item") or e.get("from") or e.get("name"), e.get("price") or e.get("amount"))
 
 
-def summarize(chunks: list[list[dict]], lo: float, hi: float, max_rows: int = 500) -> dict:
+def summarize(chunks: list[list[dict]], lo: float, hi: float, max_rows: int = 500, wallet: dict | None = None) -> dict:
     """Everything the Economy tab shows for [lo, hi) (epochs). Duplicates (the same log read as live and as a
-    backup) are dropped."""
+    backup) are dropped. wallet = WalletLedger.between() for the same range: balance readings and what was on
+    screen, which add the costs the log doesn't record (wallet_costs)."""
     seen, events = set(), []
     for chunk in chunks:
         for e in chunk:
@@ -125,8 +199,21 @@ def summarize(chunks: list[list[dict]], lo: float, hi: float, max_rows: int = 50
         it["qty"] += e["qty"]
         it["times"] += 1
         by_day[datetime.fromtimestamp(ts_epoch(e["ts"])).strftime("%Y-%m-%d")] += e["price"]
+    w = wallet_costs(wallet.get("readings", []), wallet.get("sightings", []), buys, sells, recv) if wallet else None
+    extra = 0
+    if w:
+        for kind, label in WALLET_CATS.items():
+            if w["totals"].get(kind):
+                by_cat[label]["spent"] += w["totals"][kind]
+                by_cat[label]["buys"] += w["counts"][kind]
+                extra += w["totals"][kind]
+        for it in w["items"]:
+            if it["kind"] != "income":
+                by_day[datetime.fromtimestamp(ts_epoch(it["ts"])).strftime("%Y-%m-%d")] += it["amount"]
+    total = spent + extra
     cats = sorted(({"category": k, "spent": round(v["spent"]), "buys": v["buys"],
-                    "share": round(100 * v["spent"] / spent, 1) if spent else 0} for k, v in by_cat.items()),
+                    "from_balance": k in WALLET_CATS.values(),
+                    "share": round(100 * v["spent"] / total, 1) if total else 0} for k, v in by_cat.items()),
                   key=lambda r: -r["spent"])
     items = sorted(by_item.values(), key=lambda r: -r["spent"])
     for r in items:
@@ -137,13 +224,17 @@ def summarize(chunks: list[list[dict]], lo: float, hi: float, max_rows: int = 50
     rows.sort(key=lambda r: r["ts"] or "", reverse=True)
     received = sum(e["amount"] for e in recv)
     sold = sum(e["price"] for e in sells)
+    income = w["totals"].get("income", 0) if w else 0
     return {
-        "spent": round(spent), "sold": round(sold), "received": received,
-        "net": round(sold + received - spent), "purchases_count": len(buys),
+        "spent": round(total), "spent_shops": round(spent), "spent_unlogged": extra, "sold": round(sold),
+        "received": received, "income_unlogged": income,
+        "net": round(sold + received + income - total), "purchases_count": len(buys),
         "contracts_done": len(contracts), "rep": sum(e["rep"] for e in contracts),
         "categories": cats, "top_items": items[:25], "repeat_items": [r for r in items if r["times"] > 1][:25],
         "by_day": [{"day": d, "spent": round(v)} for d, v in sorted(by_day.items())],
         "purchases": rows[:max_rows], "purchases_total": len(rows),
         "transfers": [{"ts": e["ts"], "from": e["from"], "amount": e["amount"]} for e in reversed(recv)][:200],
         "first": events[0]["ts"] if events else None, "last": events[-1]["ts"] if events else None,
+        "wallet": {"balance": w["balance"], "readings": w["readings"],
+                   "items": list(reversed(w["items"]))[:200]} if w else None,
     }

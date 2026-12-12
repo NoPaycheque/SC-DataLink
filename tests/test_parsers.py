@@ -30,7 +30,7 @@ class ParserTests(unittest.TestCase):
     def test_actor_dead_and_collision(self):
         evs = parse(
             "<2026-05-28T02:08:28.316Z> [Notice] <FatalCollision> Fatal Collision occured for vehicle ORIG_m80_342488165307 [Part: body, Pos: x: -771841.919607, y: -321104.397022, z: -357768.774544, Zone: OOC_Stanton_3_ArcCorp, PlayerPilot: 1] after hitting entity: UNKNOWN [Zone: UNKNOWN State: ]. Hit Pos: x: 0.0",
-            "<2026-05-28T02:08:28.471Z> [Notice] <[ActorState] Dead> [ACTOR STATE][CSCActorControlStateDead::PrePhysicsUpdate] Actor 'PartialLaugh' [204821709438] ejected from zone 'ORIG_m80_342488165307' [342488165307] to zone 'OOC_Stanton_3_ArcCorp' [309009953142] due to previous zone being in a destroyed vehicle with detached interior. [Team_ActorFeatures][Actor]")
+            "<2026-05-28T02:08:28.471Z> [Notice] <[ActorState] Dead> [ACTOR STATE][CSCActorControlStateDead::PrePhysicsUpdate] Actor 'PartialLaugh' [100000000001] ejected from zone 'ORIG_m80_342488165307' [342488165307] to zone 'OOC_Stanton_3_ArcCorp' [309009953142] due to previous zone being in a destroyed vehicle with detached interior. [Team_ActorFeatures][Actor]")
         self.assertEqual([e["type"] for e in evs], ["fatal_collision", "actor_dead"])
         self.assertTrue(evs[0]["player_pilot"])
         self.assertEqual(evs[0]["vehicle_id"], "342488165307")
@@ -39,9 +39,9 @@ class ParserTests(unittest.TestCase):
 
     def test_login_and_shard(self):
         evs = parse(
-            "<2026-06-02T02:39:27.076Z> [Notice] <AccountLoginCharacterStatus_Character> Character: createdAt 1778768165112 - updatedAt 1779054906144 - geid 204821709438 - accountId 1234567 - name PartialLaugh - state STATE_CURRENT [Team_GameServices][Login]",
+            "<2026-06-02T02:39:27.076Z> [Notice] <AccountLoginCharacterStatus_Character> Character: createdAt 1778768165112 - updatedAt 1779054906144 - geid 100000000001 - accountId 1234567 - name PartialLaugh - state STATE_CURRENT [Team_GameServices][Login]",
             "<2026-06-02T02:39:42.766Z> [Notice] <Join PU> address[34.181.214.30] port[64365] shard[pub_use1b_11890775_160] locationId[562954248454145] [Team_GameServices][GIM][Matchmaking]")
-        self.assertEqual(evs[0], {**evs[0], "type": "login", "name": "PartialLaugh", "geid": "204821709438"})
+        self.assertEqual(evs[0], {**evs[0], "type": "login", "name": "PartialLaugh", "geid": "100000000001"})
         self.assertEqual(evs[1]["shard"], "pub_use1b_11890775_160")
 
     def test_multiline_friend_party_crew(self):
@@ -76,8 +76,8 @@ class ParserTests(unittest.TestCase):
 
     def test_shop(self):
         evs = parse(
-            "<2026-06-04T01:36:45.853Z> [Notice] <CEntityComponentShopUIProvider::SendShopBuyRequest> Sending SShopBuyRequest - playerId[204821709438] shopId[378544018980] shopName[SCShop_ShipWeapons_UtilStation] kioskId[378544018983] client_price[144280.000000] itemClassGUID[bbfbb4b5-c26e-4bee-9d41-9679e102e860] itemName[BEHR_BallisticRepeater_S3] quantity[4]  [Team_CoreGameplayFeatures][Shops][UI]",
-            "<2026-06-04T01:36:46.805Z> [Notice] <CEntityComponentShopUIProvider::RmShopFlowResponse> Received ShopFlowResponse - playerId[204821709438] shopId[378544018980] shopName[SCShop_ShipWeapons_UtilStation] kioskId[378544018983] kioskState[BuyRequestProcessing] result[Success] type[Buying] [Team_CoreGameplayFeatures][Shops][UI]")
+            "<2026-06-04T01:36:45.853Z> [Notice] <CEntityComponentShopUIProvider::SendShopBuyRequest> Sending SShopBuyRequest - playerId[100000000001] shopId[378544018980] shopName[SCShop_ShipWeapons_UtilStation] kioskId[378544018983] client_price[144280.000000] itemClassGUID[bbfbb4b5-c26e-4bee-9d41-9679e102e860] itemName[BEHR_BallisticRepeater_S3] quantity[4]  [Team_CoreGameplayFeatures][Shops][UI]",
+            "<2026-06-04T01:36:46.805Z> [Notice] <CEntityComponentShopUIProvider::RmShopFlowResponse> Received ShopFlowResponse - playerId[100000000001] shopId[378544018980] shopName[SCShop_ShipWeapons_UtilStation] kioskId[378544018983] kioskState[BuyRequestProcessing] result[Success] type[Buying] [Team_CoreGameplayFeatures][Shops][UI]")
         self.assertEqual([e["type"] for e in evs], ["shop_request", "shop_response"])
         self.assertEqual((evs[0]["price"], evs[0]["quantity"], evs[0]["item"]), (144280.0, 4, "BEHR_BallisticRepeater_S3"))
 
@@ -192,6 +192,93 @@ class ServerTests(StateTests):
         self.assertEqual(region_of("pub_apse2a_13165946_090")["label"], "Australia")
         self.assertEqual(region_of("pub_ape1a_13165946_020")["label"], "Asia")
         self.assertEqual(region_of("pub_euw1b_13165946_100")["label"], "EU West")
+
+    def test_leaving_the_server(self):
+        # Real order from 2026-12-12: joined, back to the main menu, then quit the game. Before 0.16.0 the app
+        # kept showing that server as the current one.
+        menu = "<2026-12-12T17:05:52.848Z> Requesting game mode Frontend_Main/SC_Frontend"
+        quit_ = "<2026-12-12T17:06:15.358Z> [Notice] <SystemQuit> CSystem::Quit invoked with - cause=30016, reason=Quit via console command, exitCode=0, thread id=7756, main thread id=7756 [Team_Unknown][System]"
+        (ev,) = parse(quit_)
+        self.assertEqual((ev["type"], ev["reason"]), ("game_quit", "Quit via console command"))
+        self.state.set_game(True, {})
+        self.feed(JOIN.format(ts="2026-12-12T16:43:40.869Z", shard="pub_use1b_13165946_440"))
+        self.assertEqual(self.state.snapshot()["servers"]["current"]["shard"], "pub_use1b_13165946_440")
+        self.feed(menu)
+        snap = self.state.snapshot()
+        self.assertIsNone(snap["servers"]["current"])
+        self.assertIsNone(snap["shard"])
+        visit = self.state.servers.live.visits[-1]
+        self.assertEqual((visit["start"], visit["end"]), ("2026-12-12T16:43:40.869Z", "2026-12-12T17:05:52.848Z"))
+        self.feed(quit_)
+        self.assertEqual(len(self.state.servers.live.visits), 1)      # not closed twice
+
+    def test_no_game_no_current_server(self):
+        # A crash writes no menu / quit line: once the game process is gone, no server is shown as current.
+        self.state.set_game(True, {})
+        self.feed(JOIN.format(ts="2026-12-12T16:43:40.869Z", shard="pub_use1b_13165946_440"))
+        self.state.set_game(False, {})
+        self.assertIsNone(self.state.snapshot()["servers"]["current"])
+        self.state.set_game(True, {})
+        self.assertIsNotNone(self.state.snapshot()["servers"]["current"])
+
+    def test_ptu_server(self):
+        # Real PTU (5.0) join, 2026-12-12. DisconnectLight is the local main-menu connection closing - not an error.
+        r = region_of("ptu_use1b_13416434_010")
+        self.assertEqual((r["label"], r["short"]), ("US East", "PTU use1b #010"))
+        self.state.set_game(True, {})
+        items = self.feed(
+            "<2026-12-12T17:32:20.764Z> [Notice] <Join PU> address[203.0.113.10] port[64297] shard[ptu_use1b_13416434_010] locationId[562954248454145] [Team_GameServices][GIM][Matchmaking]",
+            '<2026-12-12T17:32:20.779Z> [Notice] <Channel Disconnected> cause=30076 reason="DisconnectLight" frame=13364 isRemote=0 viewState=eCVS_InGame map="megamap" gamerules="SC_Frontend" hostType="Replicant" remoteAddr=<local>:12300 localAddr=<local>:16 connection={1, 0} session=00000000000000000000000000000000',
+            '<2026-12-12T17:32:20.788Z> [Notice] <Channel Process Disconnection> cause=30076 reason="DisconnectLight" frame=13364 isRemote=0 map="megamap" gamerules="SC_Frontend" hostType="Replicant" remoteAddr=<local>:12300 localAddr=<local>:16 connection={1, 0} session=00000000000000000000000000000000',
+            "<2026-12-12T17:32:21.227Z> [Notice] <Update Shard Id> New Shard Id: ptu_use1b_13416434_010. Old Shard Id [Team_OnlineTech][Telemetry][Services]")
+        self.assertFalse(any("Disconnect" in i["title"] for i in items))
+        cur = self.state.snapshot()["servers"]["current"]
+        self.assertEqual((cur["shard"], cur["region_label"], cur["errors"]), ("ptu_use1b_13416434_010", "US East", []))
+        self.assertEqual(len(self.state.servers.live.visits), 0)       # the shard update didn't start a 2nd visit
+        names = self.state.servers.names
+        names.set("pub_use1b_13165946_010", "some_live_name")
+        self.assertIsNone(names.suggest("ptu_use1b_13416434_010"))     # a LIVE name isn't offered for a PTU server
+        names.set("ptu_use1b_13400000_010", "older_ptu_name")
+        self.assertEqual(names.suggest("ptu_use1b_13416434_010")["name"], "older_ptu_name")
+
+    def test_ptu_login_replaces_the_live_character(self):
+        # 2026-12-12: LIVE session, then the game restarted on the PTU (5.0). The 5.0 login line says
+        # STATE_UNSPECIFIED (not read), so the connection line has to switch the character over.
+        self.feed('<2026-12-12T16:43:20.000Z> [Notice] <Expect Incoming Connection> session=x node_id=y nickname="PartialLaugh" playerGEID=100000000001 [Team_Network][Network][Gateway]',
+                  "<2026-12-12T16:50:00.000Z> [Notice] <Notification \"Entered Hurston Dynamics Jurisdiction\" [3]>")
+        self.parser.reset()                 # what core does on a new Game.log (log_reset)
+        self.state.new_game_log()
+        self.assertIsNone(self.state.snapshot()["location"]["jurisdiction"])
+        self.assertEqual(parse("<2026-12-12T17:28:32.134Z> [Notice] <AccountLoginCharacterStatus_Character> Character: createdAt 1700000000000 - updatedAt 1700000000001 - geid 100000000002 - accountId 1 - name PartialLaugh - state STATE_UNSPECIFIED [Team_GameServices][Login]"), [])
+        self.feed('<2026-12-12T17:28:35.289Z> [Notice] <Expect Incoming Connection> session=00000000000000000000000000000000 node_id=00000000-0000-0000-0000-000000000000 nickname="PartialLaugh" playerGEID=100000000002 [Team_Network][Network][Gateway]')
+        self.assertEqual(self.state.snapshot()["me"], {"name": "PartialLaugh", "geid": "100000000002"})
+
+    def test_follows_the_install_being_played(self):
+        # Start the PTU while the app follows LIVE: it switches to the PTU's Game.log by itself, once per launch.
+        from types import SimpleNamespace
+        from unittest import mock
+        from app.core import Companion
+        base = r"C:\Program Files\Roberts Space Industries\StarCitizen"
+        installs = [{"version": v, "path": base + "\\" + v} for v in ("LIVE", "PTU")]
+        switched, seen = [], []
+        app = SimpleNamespace(state=SimpleNamespace(set_game=lambda r, i: seen.append(i)), settings={},
+                              log_override=None, history=None, install=installs[0], _followed_pid=None,
+                              installs=[], switch_version=switched.append)
+
+        class RunNow:
+            def __init__(self, target, args, **_):
+                self.run = lambda: target(*args)
+
+            def start(self):
+                self.run()
+
+        with mock.patch("app.core.find_installs", return_value=installs), mock.patch("app.core.threading.Thread", RunNow):
+            ptu = {"pid": 42, "cpu": 1.0, "ram_mb": 900, "exe": base + r"\PTU\Bin64\StarCitizen.exe"}
+            Companion._game_status(app, True, ptu)
+            Companion._game_status(app, True, ptu)                    # same launch: not again
+            Companion._game_status(app, True, dict(ptu, pid=43, exe=base + r"\LIVE\Bin64\StarCitizen.exe"))
+        self.assertEqual(switched, ["PTU"])        # LIVE is what's followed in this fake, so no switch for pid 43
+        self.assertNotIn("exe", seen[0])            # the path isn't put in the dashboard state
 
     def test_revisit_same_day_and_errors(self):
         items = self.feed(JOIN.format(ts="2026-12-11T18:00:00.000Z", shard="pub_use1b_13165946_350"),
@@ -405,7 +492,7 @@ class IncidentTests(StateTests):
                   TRAM.format(ts="2026-12-11T03:20:00.000Z", name="Stranger_A", id="555"),
                   TRAM.format(ts="2026-12-11T03:26:00.000Z", name="Stranger_B", id="556"))
         self.state.set_contact("Stranger_B", "hostile")
-        self.state.me = {"name": "Me_Pilot", "geid": "204821709438"}
+        self.state.me = {"name": "Me_Pilot", "geid": "100000000001"}
         self.feed(MY_BODY.format(ts="2026-12-11T03:00:00.000Z"))
         items = self.feed(NOTIF.format(ts="2026-12-11T03:27:00.000Z", text="Minor Injury Detected - Left arm - Tier 3 Treatment Required"),
                           CORPSE.format(ts="2026-12-11T03:28:09.241Z", cls="body_01_noMagicPocket"),
@@ -1006,14 +1093,14 @@ class FlyerTests(unittest.TestCase):
 
 
 # Real lines from the user's logs (ids kept, other players' names replaced).
-LOGIN_T = ("<{ts}> [Notice] <AccountLoginCharacterStatus_Character> Character: createdAt 1 - updatedAt 2 - geid 204821709438 "
+LOGIN_T = ("<{ts}> [Notice] <AccountLoginCharacterStatus_Character> Character: createdAt 1 - updatedAt 2 - geid 100000000001 "
          "- accountId 1 - name Me_Pilot - state STATE_CURRENT [Team_GameServices][LOGIN_T]")
 SPAWN = ("<{ts}> [Notice] <CEntityComponentShipListProvider::SetVehicleSpawningInformations> SetVehicleSpawningInformations "
          "- VehicleEntityId: [978989663832], LandingArea: Me_Pilot's")
 QT_SEL = ("<{ts}> [Notice] <Player Selected Quantum Target - Local> [ItemNavigation][CL][13412] | NOT AUTH | "
           "ESPR_Talon_978989663832[978989663832]|CSCItemNavigation::OnPlayerSelectedQuantumTarget|Player has selected point "
           "NavPoint_Dynamic_967271335399 as their destination, routing locally [Team_CGP4][QuantumTravel]")
-RELEASE = ("<{ts}> [Notice] <Vehicle Control Flow> CVehicleMovementBase::ClearDriver: Local client node [204821709438] "
+RELEASE = ("<{ts}> [Notice] <Vehicle Control Flow> CVehicleMovementBase::ClearDriver: Local client node [100000000001] "
            "releasing control token for 'ESPR_Talon_978989663832' [978989663832] [Team_CGP4][Vehicle]")
 DESTROYED = ("<{ts}> [Notice] <Vehicle Destroyed> Vehicle '{cls}_{vid}' [{vid}] class '{cls}' (owner player [{owner}], "
              "driver [0]) destroyed: reason [Combat] level [0] -> [2] flags [4066] killer '{killer}' [{kid}] authority [0] "
@@ -1021,7 +1108,7 @@ DESTROYED = ("<{ts}> [Notice] <Vehicle Destroyed> Vehicle '{cls}_{vid}' [{vid}] 
 TRAM_ID = "<{ts}> [Notice] <Player entered carriage> [TRANSPORT] Player {name}[{id}] entered this carriage, which is NOT authoritative"
 ATTACH = ("<{ts}> [Notice] <AttachmentReceived> Player[Me_Pilot] Attachment[{item}_200000000219, {item}, 200000000219] "
           "Status[persistent] Port[{port}] Elapsed[25.726448] [Team_CoreGameplayFeatures][Inventory]")
-BUY = ("<{ts}> [Notice] <CEntityComponentShopUIProvider::SendShopBuyRequest> Sending SShopBuyRequest - playerId[204821709438] "
+BUY = ("<{ts}> [Notice] <CEntityComponentShopUIProvider::SendShopBuyRequest> Sending SShopBuyRequest - playerId[100000000001] "
        "shopId[7] shopName[SCShop_LiveFire] kioskId[1] client_price[{price}] itemClassGUID[abc] itemName[{item}] quantity[{q}] "
        "[Team_CoreGameplayFeatures][Shops]")
 BUY_OK = ("<{ts}> [Notice] <CEntityComponentShopUIProvider::RmShopFlowResponse> Response - shopId[7] kioskId[1] "
@@ -1046,10 +1133,10 @@ class ShipTests(unittest.TestCase):
             SPAWN.format(ts="2026-12-11T21:51:10.345Z"),
             QT_SEL.format(ts="2026-12-11T21:59:00.291Z"),
             DESTROYED.format(ts="2026-12-11T22:05:00.000Z", cls="DRAK_Cutlass_Black", vid="971000000001",
-                             owner="204000000001", killer="Me_Pilot", kid="204821709438"),
+                             owner="204000000001", killer="Me_Pilot", kid="100000000001"),
             RELEASE.format(ts="2026-12-11T22:11:52.371Z"),
             DESTROYED.format(ts="2026-12-11T23:00:00.000Z", cls="ESPR_Talon", vid="978989663832",
-                             owner="204821709438", killer="Rival_One", kid="204000000002"))
+                             owner="100000000001", killer="Rival_One", kid="204000000002"))
         rows = merge_ships([sb.result()])
         self.assertEqual(len(rows), 1)
         r = rows[0]
@@ -1122,9 +1209,9 @@ class ShipTests(unittest.TestCase):
             "<2026-12-12T02:31:23.141Z> [Notice] <Player Selected Quantum Target - Local> [ItemNavigation][CL][1] | NOT AUTH | "
             "RSI_Polaris_978000000001[978000000001]|CSCItemNavigation::OnPlayerSelectedQuantumTarget|x [Team_CGP4][QuantumTravel]",
             "<2026-12-12T03:24:21.533Z> [Notice] <Vehicle Control Flow> CVehicleMovementBase::ClearDriver: Local client node "
-            "[204821709438] releasing control token for 'DRAK_Pitbull_979679847828' [979679847828] [Team_CGP4][Vehicle]",
+            "[100000000001] releasing control token for 'DRAK_Pitbull_979679847828' [979679847828] [Team_CGP4][Vehicle]",
             DESTROYED.format(ts="2026-12-12T03:34:46.156Z", cls="RSI_Skylark", vid="976932739940", owner="204772563158",
-                             killer="Me_Pilot", kid="204821709438").replace("reason [Combat]", "reason [SelfDestruct]"))
+                             killer="Me_Pilot", kid="100000000001").replace("reason [Combat]", "reason [SelfDestruct]"))
         from app.ships import merge_ships
         rows = {r["ship"]: r for r in merge_ships([sb.result()])}
         self.assertEqual(rows["Drake Pitbull"]["kills"], 1)
@@ -1134,7 +1221,7 @@ class ShipTests(unittest.TestCase):
         sb, _ = self.build(
             LOGIN_T.format(ts="2026-12-12T00:34:00.000Z"),
             "<2026-12-12T01:22:08.852Z> [Notice] <Vehicle Control Flow> CVehicleMovementBase::ClearDriver: Local client node "
-            "[204821709438] releasing control token for 'DRAK_Pitbull_979679273027' [979679273027] [Team_CGP4][Vehicle]",
+            "[100000000001] releasing control token for 'DRAK_Pitbull_979679273027' [979679273027] [Team_CGP4][Vehicle]",
             QT_SEL.format(ts="2026-12-12T02:00:00.000Z"),   # flew the Talon after that
             NOTIF.format(ts="2026-12-12T02:43:31.909Z", text="You have joined channel 'Drake Pitbull : Me_Pilot'."))
         self.assertEqual((sb.current()["ship"], sb.current()["confirmed"]), ("Drake Pitbull", True))
@@ -1380,7 +1467,7 @@ class EconomyTests(unittest.TestCase):
              "quantity[1] currencyType[UEC] [Team_CoreGameplayFeatures][Shops][UI]")
     # real kiosk / dealership confirmation: no shop id, no type
     OK = ("<2026-05-30T06:27:36.500Z> [Notice] <CEntityComponentShoppingProvider::RmShopFlowResponse> Shop Flow Response - "
-          "playerId[204821709438] result[Success] [Team_CoreGameplayFeatures][Shops][UI]")
+          "playerId[100000000001] result[Success] [Team_CoreGameplayFeatures][Shops][UI]")
     TERMINAL_OK = ("<2026-12-12T00:51:43.600Z> [Notice] <CEntityComponentShopUIProvider::RmShopFlowResponse> Response - "
                    "shopId[972398560679] kioskId[972398560684] result[Success] type[Buying] [Team_CoreGameplayFeatures][Shops]")
 
@@ -1438,6 +1525,108 @@ class EconomyTests(unittest.TestCase):
         self.assertEqual(everything["categories"][0]["category"], "Ammo & grenades")
         one_day = summarize([events], ts_epoch("2026-12-02T00:00:00.000Z"), ts_epoch("2026-12-03T00:00:00.000Z"))
         self.assertEqual(one_day["spent"], 4700)
+
+
+class WalletTests(unittest.TestCase):
+    """Balance / claim fee / landing prices read off the screen (app/wallet.py) and the costs worked out from them.
+    The OCR texts are what Windows OCR really returned for 4K screenshots of each screen."""
+
+    def test_asop_open_line(self):
+        (ev,) = parse("<2026-12-12T16:48:22.935Z> [Notice] <OnRequestFetchVehicles> Fetching player vehicle list [Team_GameServices][ASOP][Entitlement][Insurance]")
+        self.assertEqual((ev["type"], ev["ts"]), ("asop_open", "2026-12-12T16:48:22.935Z"))
+        self.assertEqual(parse("<2026-12-12T16:48:23.001Z> [Notice] <OnRequestFetchVehicles> Querying location inventory for player [100000000001] at location [1105811199] [Team_GameServices][ASOP][Entitlement][Insurance]"), [])
+
+    def test_parse_balance(self):
+        from app.wallet import parse_balance
+        self.assertEqual(parse_balance("Ä 1,234,567\nSOMEPLAYER"), 1234567)
+        self.assertEqual(parse_balance("Ä 1.229.720"), 1229720)
+        self.assertEqual(parse_balance("Ä 400"), 400)
+        self.assertIsNone(parse_balance("SOMEPLAYER\nv.2.4.95"))
+        self.assertIsNone(parse_balance("— 1 A1 IGU"))
+
+    def test_parse_fee_and_price(self):
+        from app.wallet import parse_fee, parse_price
+        self.assertEqual(parse_fee("REPLACEMENT FEE: n\n4.8K"), 4800)
+        self.assertEqual(parse_fee(". Ä 4.BH"), 4800)
+        self.assertEqual(parse_fee("4-BH"), 4800)
+        self.assertEqual(parse_fee("REPLACEMENT FEE: ¤ 12,500"), 12500)
+        self.assertIsNone(parse_fee("REPLACEMENT FEE:\nAVAILABLE"))
+        self.assertEqual((parse_price("AUTO O"), parse_price("AUTO 400"), parse_price("MANUAL")), (0, 400, None))
+
+    def test_find_bar(self):
+        from app.wallet import find_bar
+        nav = [(t, 900 + 190 * i, 160, 120, 20) for i, t in enumerate(
+            ["HOME", "HEALTH", "COMMS", "CONTRACTS", "MAPS", "JOURNAL", "ASSETS", "REP", "WALLET", "LANDING", "VEHICLES"])]
+        bar = find_bar([("Ä 1,234,567", 600, 110, 200, 36), ("SOMEPLAYER", 610, 150, 180, 20)] + nav)
+        self.assertEqual(bar["balance_text"], "Ä 1,234,567")
+        self.assertEqual(bar["handle"][0], "SOMEPLAYER")
+        self.assertIsNone(find_bar([("PIT MENU L", 100, 100, 200, 20)]))
+        bar = find_bar([("SOMEPLAYER", 610, 150, 180, 20)] + nav)    # balance missed: re-read above the handle
+        self.assertIsNone(bar["balance_text"])
+        self.assertEqual(bar["handle"][1:3], (610, 150))
+
+    def costs(self, readings, sightings, buys=()):
+        from app.economy import wallet_costs
+        return wallet_costs(readings, sightings, list(buys), [], [])
+
+    def test_claim_session(self):
+        # The real session: balance 1,234,567 on the mobiGlas, Intrepid claimed (terminal showed 4.8K), then the
+        # Landing page opened and showed 1,229,720. Nothing bought in between -> the claim cost exactly 4,847.
+        r = self.costs(
+            [{"ts": "2026-12-12T16:47:30.000Z", "value": 1234567, "opened": "2026-12-12T16:46:50.000Z", "first": True},
+             {"ts": "2026-12-12T16:52:25.000Z", "value": 1229720, "opened": "2026-12-12T16:52:22.000Z", "first": True}],
+            [{"ts": "2026-12-12T16:48:54.000Z", "last": "2026-12-12T16:49:10.000Z", "kind": "claim_screen",
+              "vehicle": "Crusader Intrepid", "fee": 4800, "free_option": True},
+             {"ts": "2026-12-12T16:49:48.000Z", "last": "2026-12-12T16:49:50.000Z", "kind": "claim_done",
+              "vehicle": "Crusader Intrepid"},
+             {"ts": "2026-12-12T16:52:23.000Z", "last": "2026-12-12T16:52:30.000Z", "kind": "landing",
+              "location": "Orison", "prices": {"restock": 400}}])
+        self.assertEqual(r["totals"], {"claim": 4847})
+        self.assertIn("Crusader Intrepid", r["items"][0]["note"])
+        self.assertEqual(r["balance"]["value"], 1229720)
+
+    def test_landing_while_open_other_and_income(self):
+        buy = {"ts": "2026-12-12T18:00:00.000Z", "price": 10000, "item": "x", "qty": 1}
+        r = self.costs(
+            [{"ts": "2026-12-12T17:00:00.000Z", "value": 1000000, "opened": "2026-12-12T16:59:58.000Z", "first": True},
+             {"ts": "2026-12-12T17:00:10.000Z", "value": 999600, "opened": "2026-12-12T16:59:58.000Z", "first": False},
+             {"ts": "2026-12-12T18:30:00.000Z", "value": 989600},     # only the logged 10,000 purchase
+             {"ts": "2026-12-12T19:00:00.000Z", "value": 984600},     # 5,000 gone, nothing on screen: a fine?
+             {"ts": "2026-12-12T20:00:00.000Z", "value": 1034600}],   # 50,000 more: mission rewards
+            [{"ts": "2026-12-12T17:00:03.000Z", "last": "2026-12-12T17:00:09.000Z", "kind": "landing",
+              "location": "Orison", "prices": {"restock": 400}}],
+            buys=[buy])
+        self.assertEqual(r["totals"], {"landing": 400, "other": 5000, "income": 50000})
+
+    def test_claim_fee_bounds_the_claim(self):
+        r = self.costs([{"ts": "2026-12-12T10:00:00.000Z", "value": 100000},
+                        {"ts": "2026-12-12T11:00:00.000Z", "value": 80000}],
+                       [{"ts": "2026-12-12T10:30:00.000Z", "kind": "claim_screen", "vehicle": "Drake Cutlass Black",
+                         "fee": 4800}])
+        self.assertEqual(r["totals"], {"claim": 4800, "other": 15200})
+
+    def test_summary_and_ledger(self):
+        from app.economy import summarize
+        from app.wallet import WalletLedger
+        with tempfile.TemporaryDirectory() as d:
+            led = WalletLedger(Path(d) / "wallet.json")
+            self.assertTrue(led.add_balance(1234567, "2026-12-12T16:47:30.000Z", "2026-12-12T16:46:50.000Z", True))
+            self.assertFalse(led.add_balance(1234567, "2026-12-12T16:47:45.000Z"))   # same value, soon after
+            self.assertTrue(led.add_sighting({"kind": "claim_screen", "vehicle": "Crusader Intrepid", "fee": None},
+                                             "2026-12-12T16:48:54.000Z"))
+            self.assertTrue(led.add_sighting({"kind": "claim_screen", "vehicle": "Crusader Intrepid", "fee": 4800},
+                                             "2026-12-12T16:48:56.000Z"))           # same screen, fee read now
+            self.assertFalse(led.add_sighting({"kind": "claim_screen", "vehicle": "Crusader Intrepid", "fee": 4800},
+                                              "2026-12-12T16:48:58.000Z"))
+            self.assertEqual(len(led.sightings), 1)
+            led.add_balance(1229720, "2026-12-12T16:52:25.000Z", "2026-12-12T16:52:22.000Z", True)
+            again = WalletLedger(Path(d) / "wallet.json")                           # saved to disk
+            self.assertEqual([r["value"] for r in again.readings], [1234567, 1229720])
+            out = summarize([[]], 0, float("inf"), wallet=again.between(0, float("inf")))
+        self.assertEqual((out["spent"], out["spent_unlogged"], out["net"]), (4847, 4847, -4847))
+        cat = out["categories"][0]
+        self.assertEqual((cat["category"], cat["spent"], cat["from_balance"]), ("Insurance claims", 4847, True))
+        self.assertEqual(out["wallet"]["balance"]["value"], 1229720)
 
 
 if __name__ == "__main__":

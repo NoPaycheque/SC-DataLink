@@ -31,9 +31,13 @@ Check `Get-Process SCDataLink, VerseLedger` first. If it's running, test with un
 - **The FPS counter died.** A test copy's startup ran `end_trace_session()`, which killed the running copy's PresentMon ETW session, so the user's FPS counter stopped mid-game.
 - **The user's app was closed.** A window-automation test closed the user's control window.
 
-If you ever must restart the user's app:
+**Restarting the user's own app is fine, any time, even mid-game.** The owner live-tests every change, so after a build, restart it straight away without asking:
 - find its window **by process id**, never by title, because every copy has the same title;
-- close it with `WM_CLOSE`, so the window position and settings get saved.
+- close it with `WM_CLOSE`, so the window position and settings get saved;
+- start the new `dist\SCDataLink.exe`.
+
+## Testing screen reading (OCR) without the game
+Feed screenshots through the same functions the reader uses: crop the reader's region (`wallet.BAR`, `wallet.CENTER`) out of the screenshot with `wallet.region_of` and `wallet.crop`, then call `read_bar` / `read_center` with an `OcrReader`. Loading a PNG needs Pillow, which the app doesn't ship: install it into a scratch folder (`pip install --target <folder> pillow`) rather than the venv. Screenshots show the player's handle and balance, so they stay out of the repo; tests use the OCR text instead.
 
 ## Dashboard JS
 There are no JS tests. At least run `node --check app/static/app.js` if Node is installed. Watch out for `let`/`const` used before their declaration: `setTheme()` runs at load time, so anything it touches must be declared above it.

@@ -23,8 +23,11 @@ Don't build features that assume these exist; we have looked:
 | Marker | Meaning | Rule |
 |---|---|---|
 | `<AccountLoginCharacterStatus_Character> ... geid <id> ... name <Handle> - state STATE_CURRENT` | Who you are (handle and account id) | `login` |
-| `Requesting game mode Frontend_Main/SC_Frontend` | You're at the main menu | `game_mode` (`frontend=True`) |
-| `<Join PU> address[..] port[..] shard[pub_use1b_11890775_160] ...` | Joined a server. Shard = `pub_<region+zone>_<build>_<server no.>` | `join_pu` |
+| `Requesting game mode Frontend_Main/SC_Frontend` | You're at the main menu. **Ends the current server visit** (since 0.16.0) | `game_mode` (`frontend=True`) |
+| `<SystemQuit> CSystem::Quit invoked with - cause=30016, reason=Quit via console command, ...` | The game is closing (a normal quit; in 111 of 120 old logs, and a crash doesn't write it). Ends the visit too. A crash is covered by the process monitor: no `StarCitizen.exe` = no current server | `game_quit` |
+| `<Join PU> address[..] port[..] shard[pub_use1b_11890775_160] ...` | Joined a server. Shard = `<env>_<region+zone>_<build>_<server no.>`; env is `pub` on LIVE and `ptu` on the PTU (`ptu_use1b_13416434_010`, 5.0) | `join_pu` |
+| `<Channel Disconnected> cause=30076 reason="DisconnectLight" ... isRemote=0 ... gamerules="SC_Frontend" ... remoteAddr=<local>` | **5.0+**: the local main-menu connection closing as you join a server. Normal, not a server error (`NORMAL_DISCONNECT`) | `disconnect` |
+| `<AccountLoginCharacterStatus_Character> ... - state STATE_UNSPECIFIED` | **5.0+**: the login line no longer says `STATE_CURRENT`, so it isn't read. The character comes from the connection line (`nickname="X" playerGEID=N`), which always wins | (not read) |
 | `<Update Shard Id> New Shard Id: X. Old Shard Id` | Server transfer | `shard_update` |
 | `<Error Popup Opened> errorCode=N`, `<Channel Disconnected>` / `<Channel Process Disconnection> cause=N reason="..."` | Server errors and disconnects. Normal quits are filtered out with `NORMAL_DISCONNECT` | servers.py |
 | `Exception EXCEPTION_xxx(` | Game crash | `crash` |
@@ -85,11 +88,20 @@ RSI handles have no spaces, so a "name" with whitespace is a ship or object (e.g
 | `<EquipItem> ... Class[..] ... Port[..]`, `<StoreItem> ... Class[..]` | loadout changes |
 | Shop terminals: `<CEntityComponentShopUIProvider::SendShopBuyRequest> ... shopId[S] ... client_price[P] ... itemName[<class>] quantity[Q]`, confirmed by `<...ShopUIProvider::RmShopFlowResponse> Response - shopId[S] ... result[Success] type[Buying]` | purchases (and sales: `Sell`). `client_price` is the **total**, so `P / Q` is the unit price (`PriceBook`) |
 | Kiosks and dealerships (cargo offices, ship dealers): `<CEntityComponentShoppingProvider::SendStandardItemBuyRequest> ...` (same fields), confirmed by `<...ShoppingProvider::RmShopFlowResponse> Shop Flow Response - playerId[..] result[Success]`, **with no shop id**. The confirmation answers the request just before it (`common.take_shop_request`). Before 0.15.1 these were missed, including every ship purchase | purchases |
-| **Not logged:** ship claim / insurance / expedite fees, fines, refuel and repair costs, wallet balance. The only claim line seen is `<Claim Failed>` (ASOP errors) | |
+| `<OnRequestFetchVehicles> Fetching player vehicle list [Team_GameServices][ASOP]...` | a Fleet Manager (ASOP) terminal loaded your ship list: once per terminal open (and on refresh). Seen in logs since July 2026 (52 of 121 then). Only tells `WalletReader` (wallet.py) to read the terminal's screen for 2 minutes; the other `OnRequestFetchVehicles` lines (`Querying ...`) are ignored |
+| **Not logged:** ship claim / insurance / expedite fees, fines, repair / restock / refuel costs, mission payouts, wallet balance. A successful claim leaves **no** line (checked on a real claim on 2026-12-12: only the terminal-open line above, then `SetVehicleSpawningInformations` when the ship is retrieved). The only claim line seen is `<Claim Failed>` (ASOP errors). These now come from the screen instead: see "Read off the screen" below | |
 | Notifications `Contract Accepted:`, `Contract Complete: <name> <EM4>[100 Rep] [BP]*</EM4>`, `New Objective:`, `Objective Complete:` | contracts and reputation. The payout isn't logged; the user can type it in |
 | `<EndMission> ... CompletionType[Fail]` | failed contract |
 | Notification `Received Blueprint: <name>: ` | blueprints, linked to the last contract |
 | `Entered <X> Jurisdiction`, `Entering/Leaving Armistice Zone`, `Entered Monitored Space` | location context |
+
+### Read off the screen instead (wallet.py)
+What the log lacks about money is read with Windows OCR (checked on 4K screenshots of each screen):
+- **Balance:** the mobiGlas bottom bar shows `¤ 1,234,567` above the handle on **every** mobiGlas page. The bar is found by its app buttons (HOME, HEALTH, COMMS, ...). The OCR reads `¤` as `Ä`, `n`, ...
+- **Claim fee:** the Fleet Manager's `CLAIM VEHICLE INSURANCE` page shows `REPLACEMENT FEE: ¤ 4.8K`. It's **rounded** (the real fee was 4,847) and the page doesn't say which button you pressed ("Claim insured loadout" or the free "Claim default loadout"). `VEHICLE DELIVERY REQUEST` / `THE VEHICLE HAS BEEN DELIVERED` follows a claim.
+- **Landing services:** mobiGlas -> Landing shows `Welcome to <place>. Please choose a service:` and `AUTO ¤ <price>` for Repair, Restock, Refuel Quantum and Refuel Hydrogen. Opening that page logs nothing.
+- **The font:** the game's fonts are thin and stylised (`V` reads as `U`, `8` as `B`, `K` as `H`, `0` as `O`), and a big read often skips a number entirely. So numbers are re-read from a tight crop with a few contrast settings (`wallet.prep`).
+- **Exact amounts** come from the balance: the change between two readings, minus what the log explains (`economy.wallet_costs`).
 | `Entity : 'MineableRock_<kind>_<Rock>_<size>_<id> - Class(...)'` | rocks streamed in near you (Mining tab) |
 
 ## Notifications span lines

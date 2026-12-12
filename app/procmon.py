@@ -24,6 +24,7 @@ class ProcessMonitor(threading.Thread):
         self.stop_event = stop
         self.interval = interval
         self._proc = None
+        self._exe: tuple[int, str] | None = None   # (pid, full path of StarCitizen.exe) - read once per process
 
     def _find(self):
         if self._proc is not None:
@@ -40,6 +41,15 @@ class ProcessMonitor(threading.Thread):
                 return p
         return None
 
+    def _exe_of(self, p) -> str:
+        """Full path of StarCitizen.exe (e.g. StarCitizen/PTU/Bin64/StarCitizen.exe): which install is being played."""
+        if not self._exe or self._exe[0] != p.pid:
+            try:
+                self._exe = (p.pid, p.exe())
+            except psutil.Error:
+                self._exe = (p.pid, "")
+        return self._exe[1]
+
     def run(self):
         ncpu = (psutil.cpu_count() if psutil else 1) or 1
         while not self.stop_event.is_set():
@@ -50,7 +60,7 @@ class ProcessMonitor(threading.Thread):
                         with p.oneshot():
                             cpu = p.cpu_percent(None) / ncpu
                             rss = p.memory_info().rss / (1024 * 1024)
-                        info = {"pid": p.pid, "cpu": round(cpu, 1), "ram_mb": round(rss)}
+                        info = {"pid": p.pid, "cpu": round(cpu, 1), "ram_mb": round(rss), "exe": self._exe_of(p)}
                         self.on_status(True, info)
                         self.on_sample({"t": time.time(), "cpu": round(cpu, 1), "ram_mb": round(rss)})
                     else:

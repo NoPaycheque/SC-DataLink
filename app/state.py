@@ -14,7 +14,7 @@ from .nostr import DEFAULT_RELAYS as DEFAULT_NOSTR_RELAYS
 from .parsers.common import (entity_killer, is_kill, is_npc, pretty_item, pretty_ship, remember_shop_request,
                              take_shop_request, ts_epoch)
 from .players import OrgLookup, flyer_rows, merge_players
-from .servers import ServerHistory, region_of
+from .servers import ServerHistory, is_shard, region_of
 from .session_store import SessionStore
 from .ships import Loadout, gear_value, merge_prices
 
@@ -44,6 +44,7 @@ class AppState:
         self.orgs = orgs
         self.screen = None          # ScreenWatcher, set by core when available
         self.namer = None           # ServerNameReader, set by core
+        self.wallet = None          # WalletReader, set by core
         self.party_status = lambda: {}  # set by core: shared-ESP link status for the snapshot
         self.update_info = lambda: {}   # set by core: updater status
         self._outbox: list[dict] = []   # things to share with linked party members
@@ -263,13 +264,33 @@ class AppState:
         return [self._feed(ev, f"Logged in as {ev['name']}", "good")]
 
     def _on_nickname(self, ev, replay):
-        if not self.me["name"]:
+        # The connection line names the character actually playing. It wins over an older one: after the game
+        # restarts on another install (LIVE -> PTU) the character id differs, and since 5.0 the login line says
+        # STATE_UNSPECIFIED instead of STATE_CURRENT, so it isn't read at all.
+        if self.me.get("geid") != ev["geid"]:
             self.me = {"name": ev["name"], "geid": ev["geid"]}
+            self.ids[ev["geid"]] = ev["name"]
+
+    def new_game_log(self):
+        """The game restarted and wrote a new Game.log: where you were and which server you were on are gone."""
+        with self.lock:
+            self.shard = None
+            self.at_menu = False
+            self.location = {"jurisdiction": None, "armistice": None, "monitored": None, "ship": None}
+            self.dirty = True
 
     def _on_game_mode(self, ev, replay):
         self.at_menu = bool(ev.get("frontend"))
+        if self.at_menu:
+            self.shard = None     # back at the main menu: not on a server any more
         if self.namer is not None:
             self.namer.menu(self.at_menu)
+
+    def _on_game_quit(self, ev, replay):
+        self.shard = None
+        self.at_menu = False
+        if self.namer is not None:
+            self.namer.menu(False)
 
     def _on_join_pu(self, ev, replay):
         self.shard = ev["shard"]
@@ -328,7 +349,7 @@ class AppState:
                                                   title, "good", shard=shard))
 
     def _on_shard_update(self, ev, replay):
-        if ev["shard"].startswith("pub_"):
+        if is_shard(ev["shard"]):
             self.shard = ev["shard"]
 
     def _on_system_info(self, ev, replay):
@@ -797,6 +818,11 @@ class AppState:
                             replay), self._feed(ev, f"{ev['name']} is QT-ing to your location", "info")]
 
     # economy ------------------------------------------------------------------
+    def _on_asop_open(self, ev, replay):
+        """A Fleet Manager terminal opened: the wallet reader watches the screen for a claim and its fee."""
+        if not replay and self.wallet is not None:
+            self.wallet.asop_opened()
+
     def _on_uec_request(self, ev, replay):
         return [self._sight(ev["name"], ev["ts"], "money", f"offered you {ev['amount']:,} aUEC", FRIENDLY, False,
                             replay)]
@@ -961,6 +987,7 @@ class AppState:
             if running != self.game_running:
                 self.dirty = True   # CPU/RAM changes alone travel with the sample event
             self.game_running, self.game_proc = running, proc
+            self.servers.game_running = running   # no game = no current server, even if the log never said so
 
     # ------------------------------------------------------------- flyers
     def _flyers(self) -> dict:

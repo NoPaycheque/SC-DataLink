@@ -601,16 +601,20 @@ function renderEconomyRange() {
   const d = ecoData; if (!d) return;
   $("#eco-label").textContent = `${d.label}${d.indexing ? ` · still indexing old logs (${d.scan_status})` : ""}`;
   const session = !ecoRange.from && ecoRange.range === "session";
+  const wal = d.wallet;
   html("#eco-tiles", [
-    tile("Spent", fmtN(d.spent), `${fmtN(d.purchases_count)} purchases`),
+    wal && wal.balance ? tile("Balance", fmtN(wal.balance.value), `read from your mobiGlas ${session ? tLocal(wal.balance.ts) : dLocal(wal.balance.ts)}`) : "",
+    tile("Spent", fmtN(d.spent), d.spent_unlogged ? `${fmtN(d.purchases_count)} purchases + ${fmtN(d.spent_unlogged)} from your balance`
+      : `${fmtN(d.purchases_count)} purchases`),
     tile("Sold", fmtN(d.sold), "shop sales"),
     tile("Received", fmtN(d.received), "sent to you by players"),
+    d.income_unlogged ? tile("Other income", fmtN(d.income_unlogged), "from your balance (mission rewards...)") : "",
     session ? tile("Contract payouts", fmtN(S.economy.payouts), "entered by you") : "",
     tile("Net", (d.net >= 0 ? "+" : "") + fmtN(d.net), `aUEC · ${d.label}`),
     tile("Contracts done", fmtN(d.contracts_done), `+${fmtN(d.rep)} rep`),
   ].join(""));
   table("#eco-cats", ["Category", "Spent#", "Share", "Buys#"], d.categories.map((c) =>
-    `<tr><td>${esc(c.category)}</td><td class="num">${fmtN(c.spent)}</td><td>${bar(c.share)} <span class="small muted">${c.share}%</span></td>
+    `<tr><td>${esc(c.category)}${c.from_balance ? ' <span class="tag" title="worked out from your balance">balance</span>' : ""}</td><td class="num">${fmtN(c.spent)}</td><td>${bar(c.share)} <span class="small muted">${c.share}%</span></td>
      <td class="num">${c.buys}</td></tr>`), "No purchases in this range.");
   table("#eco-top", ["Item", "Category", "Qty#", "Spent#"], d.top_items.map((i) =>
     `<tr><td title="${esc(i.item)}">${esc(i.name)}</td><td class="small muted">${esc(i.category)}</td><td class="num">${fmtN(i.qty)}</td>
@@ -626,6 +630,14 @@ function renderEconomyRange() {
     d.purchases.map((p) => `<tr><td class="small">${session ? tLocal(p.ts) : dLocal(p.ts)}</td><td title="${esc(p.item)}">${esc(p.name)}${p.kind === "sell" ? ' <span class="tag good">sold</span>' : ""}
       <span class="small muted">${esc(p.category)}</span></td><td class="num">${p.quantity}</td>
       <td class="num">${fmtN(p.price)}</td><td class="small muted">${esc(p.shop)}</td></tr>`), "No purchases in this range.");
+  $("#eco-wallet-status").textContent = wal ? `${fmtN(wal.readings)} balance reading${wal.readings === 1 ? "" : "s"} · reader: ${d.wallet_status}`
+    : `reader: ${d.wallet_status}`;
+  const kindName = { claim: "Insurance claim", landing: "Landing services", other: "Other cost", income: "Income" };
+  table("#eco-wallet", ["When", "What", "Amount#", ""],
+    ((wal && wal.items) || []).map((it) => `<tr><td class="small">${session ? tLocal(it.ts) : dLocal(it.ts)}</td>
+      <td>${esc(kindName[it.kind] || it.kind)}${it.kind === "income" ? ' <span class="tag good">in</span>' : ""}</td>
+      <td class="num">${it.kind === "income" ? "+" : "-"}${fmtN(it.amount)}</td><td class="small muted">${esc(it.note || "")}</td></tr>`),
+    "Nothing yet. Open your mobiGlas before and after a claim, a repair or a refuel - the change in your balance shows up here.");
   table("#transfers", ["When", "From", "Amount#"],
     d.transfers.map((t) => `<tr><td class="small">${session ? tLocal(t.ts) : dLocal(t.ts)}</td><td>${esc(t.from)}</td><td class="num">${fmtN(t.amount)}</td></tr>`),
     "No money received in this range.");
@@ -808,6 +820,7 @@ function renderSettings() {
     + (U.available && U.can_install ? " - use 'Update now' in the control window" : "");
   $("#set-capture").checked = !!st.screen_capture;
   $("#set-namer").checked = st.server_name_ocr !== false;
+  $("#set-wallet").checked = st.wallet_ocr !== false;
   $("#set-rtss-close").checked = st.rtss_close_on_exit !== false;
   $("#set-capture-mode").value = st.capture_mode || "game";
   $("#set-ov-corner").value = st.overlay_corner || "top-left";
@@ -862,6 +875,7 @@ $("#hist-live").onclick = backToLive;
 $("#history-live").onclick = backToLive;
 $("#set-capture").onchange = (e) => saveSettings({ screen_capture: e.target.checked });
 $("#set-namer").onchange = (e) => saveSettings({ server_name_ocr: e.target.checked });
+$("#set-wallet").onchange = (e) => saveSettings({ wallet_ocr: e.target.checked });
 $("#set-rtss-close").onchange = (e) => saveSettings({ rtss_close_on_exit: e.target.checked });
 $("#set-ov-corner").onchange = (e) => saveSettings({ overlay_corner: e.target.value });
 $("#set-ov-size").onchange = (e) => saveSettings({ overlay_size: Math.min(40, Math.max(9, Number(e.target.value) || 16)) });

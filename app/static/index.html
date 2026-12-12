@@ -282,9 +282,11 @@
     </div>
     <div class="tiles" id="eco-tiles"></div>
     <div class="note small">Built from your shop purchases and sales, money other players sent you, and completed contracts
-      - in all your logs. <b>Not in the game log:</b> ship claim / insurance / expedite fees, fines, refuel and repair costs,
-      and your wallet balance. What re-equipping after a claim costs <i>is</i> here - it's the gear you buy afterwards
-      (see "Bought again and again").</div>
+      - in all your logs. <b>Not in the game log:</b> ship claim fees, fines, repair / restock / refuel costs, mission
+      payouts and your balance. Those are worked out from your <b>balance</b>, read off the bottom of your mobiGlas
+      whenever you open it: whatever the balance changed by that the log can't explain. A Fleet Manager claim screen or
+      the mobiGlas Landing page seen in between says what it was. Open your mobiGlas now and then (before and after a
+      claim or a repair) to keep it accurate.</div>
     <div class="grid2">
       <div class="card"><div class="card-head"><h2>Where the money went</h2></div><table class="tbl" id="eco-cats"></table></div>
       <div class="card"><div class="card-head"><h2>Biggest purchases</h2><span class="muted small">by total spent</span></div>
@@ -295,6 +297,10 @@
         <span class="muted small">restocking ammo, meds and gear you keep losing</span></div>
         <table class="tbl" id="eco-repeat"></table></div>
       <div class="card"><div class="card-head"><h2>Spending per day</h2></div><table class="tbl" id="eco-days"></table></div>
+    </div>
+    <div class="card" id="eco-wallet-card">
+      <div class="card-head"><h2>Costs and income from your balance</h2><span class="muted small" id="eco-wallet-status"></span></div>
+      <table class="tbl" id="eco-wallet"></table>
     </div>
     <div class="grid2">
       <div class="card"><div class="card-head"><h2>Purchases</h2><span class="muted small" id="eco-pcount"></span></div>
@@ -399,6 +405,7 @@
           <div class="row"><button id="update-check">Check for updates</button><span class="muted small" id="update-status"></span></div>
           <label class="toggle"><input type="checkbox" id="set-capture"> screenshot + read the screen when I'm downed, injured or killed (saved locally in the session folder)</label>
           <label class="toggle"><input type="checkbox" id="set-rtss-close"> close RivaTuner when SC DataLink closes (untick if you use RivaTuner for other games too)</label>
+          <label class="toggle"><input type="checkbox" id="set-wallet"> read my aUEC balance off the mobiGlas, and claim fees and landing prices off the screen (works out the costs the game log doesn't record)</label>
           <label class="toggle"><input type="checkbox" id="set-namer"> read the server name from the "Connecting to …" screen when I join (main menu only; a name you type yourself always wins)</label>
           <label>FPS overlay corner <select id="set-ov-corner">
               <option value="top-left">Top left</option><option value="top-right">Top right</option>

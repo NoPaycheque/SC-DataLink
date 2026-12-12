@@ -4,6 +4,34 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.16.0] - 2026-12-12
+### Added
+- **Your balance, read off the mobiGlas.** Whenever you open the mobiGlas, SC DataLink reads the aUEC balance at the bottom (it's on every mobiGlas page) and shows it in the Economy tab.
+- **The costs the game log never records:**
+  - Between two balance readings, whatever changed that the log can't explain (purchases, sales and money sent to you are subtracted) is worked out and labelled by what you had on screen:
+    - **Insurance claims:** a Fleet Manager claim screen. Its replacement fee is read too, but it's rounded ("4.8K"), so the exact amount comes from your balance.
+    - **Landing services** (repair, restock, refuel): the mobiGlas Landing page.
+    - **Other costs** (fines and the like): nothing on screen explained it.
+  - They appear in "Where the money went" (marked *balance*), in Spent and Net, and in the new "Costs and income from your balance" table.
+  - Money you gained that the log doesn't show, mostly mission rewards, is counted as **Other income**.
+- **Why:** the game writes no line for a claim, its fee, repairs, refuels, fines or mission payouts, and never your balance. A real claim (Crusader Intrepid, fee shown as 4.8K) cost exactly 4,847 aUEC by the balance, and none of it was in the log.
+- **How it stays light:**
+  - a small read of the bottom of the screen every 1.5 s, only while Star Citizen is the window in front;
+  - a bigger read only while the mobiGlas is open, or for 2 minutes after a Fleet Manager terminal opens (the log does record that);
+  - a balance only counts once two reads agree.
+- **Setting:** Settings -> "read my aUEC balance off the mobiGlas..." (on by default). Everything stays on your PC, in `wallet.json`.
+- **Tip:** open your mobiGlas before and after a claim or a repair to keep it accurate.
+- **Follows the game you're playing.** Start the PTU (or LIVE, EPTU, ...) and SC DataLink switches to that install's Game.log by itself; before, it stayed on the version picked in Settings until you changed it. It checks once per game launch, so choosing a version by hand while the game runs still sticks.
+
+### Fixed
+- **The app kept saying you were on a server after you'd left it.**
+  - A visit only ended when the server reported a "Player requested" disconnect. Going back to the main menu or quitting the game didn't end it.
+  - Now each of these ends it: the main menu, the game quitting (its `SystemQuit` line), or the game no longer running, which also covers crashes.
+  - Old logs are re-read once, so past visits end at the right time too.
+- **PTU servers** (`ptu_...` ids) now show their region and number, like "PTU use1b #010" (US East), instead of "Unknown". Server-name suggestions stay within LIVE or the PTU, so a LIVE server's name is never offered for a PTU server.
+- **A false "Disconnect 30076" error on every PTU join.** Star Citizen 5.0 closes its local main-menu connection when you join a server ("DisconnectLight"). That's normal, and it's no longer counted as a server error.
+- **Switching between LIVE and the PTU kept the old character.** Star Citizen 5.0 (PTU) no longer marks the current character in its login line, and the app never replaced a character it already knew. Your own deaths and ship losses would then have been matched to the wrong character id. Now the character in the connection line always wins, and a new Game.log (the game restarted) also clears the old location and server.
+
 ## [0.15.1] - 2026-12-12
 ### Added
 - **The Economy tab has its own date range:** Last session, Today, 7 days, 30 days, All, or your own dates. It's separate from Settings → History. For any range it shows:

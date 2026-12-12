@@ -2,7 +2,7 @@
 which ones threw errors. Built from the live Game.log plus every LogBackups file
 (scanned once, cached in server_history.json).
 
-Shard ids look like  pub_use1b_13165946_350
+Shard ids look like  pub_use1b_13165946_350   (PTU: ptu_use1b_13416434_010 - same shape, another prefix)
                          ^^^^^ region+zone   ^^^ server number   (13165946 = game build)
 The log has NO player count, so "activity" = other players and ship destructions the
 log mentions while you were on that server.
@@ -24,15 +24,16 @@ from .economy import EconomyBuilder
 from .players import EncounterBuilder
 from .ships import PriceBook, ShipBuilder, merge_prices, merge_ships
 
-SHARD_RE = re.compile(r"^pub_([a-z]+)(\d+)([a-z]?)_(\d+)_(\d+)$")
+SHARD_RE = re.compile(r"^([a-z]+)_([a-z]+)(\d+)([a-z]?)_(\d+)_(\d+)$")   # <env>_<region><zone>_<build>_<server>
 # Longest prefix first. Codes follow cloud-region naming; labels are approximate.
 REGIONS = [("apse", "Australia"), ("apne", "Asia NE"), ("aps", "Asia South"), ("ape", "Asia"),
            ("usw", "US West"), ("use", "US East"), ("usc", "US Central"),
            ("euw", "EU West"), ("euc", "EU Central"), ("eun", "EU North"), ("sae", "South America")]
 
 # Disconnects that are normal (you quit / changed server), not server problems.
-NORMAL_DISCONNECT = re.compile(r"Player requested disconnect|ExitToMenu|Nub destroyed", re.I)
-CACHE_VERSION = 8  # bump whenever parsing changes so old logs are re-indexed (8: economy index + kiosk purchases)
+# DisconnectLight (5.0+): the local main-menu connection closing as you join a server.
+NORMAL_DISCONNECT = re.compile(r"Player requested disconnect|ExitToMenu|Nub destroyed|DisconnectLight", re.I)
+CACHE_VERSION = 9  # bump whenever parsing changes so old logs are re-indexed (9: visits end at the menu / on quit)
 SESSION_GAP = 4 * 3600   # s - a break this long between server visits starts a new gaming session
 
 
@@ -42,10 +43,16 @@ def region_of(shard: str | None) -> dict:
     m = SHARD_RE.match(shard)
     if not m:
         return {"code": None, "label": "Unknown", "short": shard}
-    prefix, num, zone, _build, server = m.groups()
+    env, prefix, num, zone, _build, server = m.groups()
     code = f"{prefix}{num}"
     label = next((lbl for p, lbl in REGIONS if prefix.startswith(p)), prefix.upper())
-    return {"code": code, "label": label, "short": f"{code}{zone} #{server}", "server": server}
+    short = f"{code}{zone} #{server}" if env == "pub" else f"{env.upper()} {code}{zone} #{server}"
+    return {"code": code, "label": label, "short": short, "server": server}
+
+
+def is_shard(s: str | None) -> bool:
+    """A game server id (LIVE pub_..., PTU ptu_..., ...), not the empty / placeholder ids some lines carry."""
+    return bool(s and SHARD_RE.match(s))
 
 
 class ServerNames:
@@ -69,10 +76,10 @@ class ServerNames:
         m = SHARD_RE.match(shard or "")
         if not m or self.get(shard):
             return None
-        prefix, num, zone, build, server = m.groups()
+        env, prefix, num, zone, build, server = m.groups()
         for sid, e in self.names.items():
-            o = SHARD_RE.match(sid)
-            if o and o.group(1, 2, 3, 5) == (prefix, num, zone, server) and o.group(4) != build:
+            o = SHARD_RE.match(sid)    # same environment (LIVE / PTU), region, zone and server number
+            if o and o.group(1, 2, 3, 4, 6) == (env, prefix, num, zone, server) and o.group(5) != build:
                 return {"name": e["name"], "from": sid}
         return None
 
@@ -158,8 +165,13 @@ class VisitBuilder:
         if t == "join_pu":
             self._start(ev, ev["shard"], ev.get("address"))
             return None
-        if t == "shard_update" and ev["shard"].startswith("pub_") and (not self.cur or self.cur["shard"] != ev["shard"]):
+        if t == "shard_update" and is_shard(ev["shard"]) and (not self.cur or self.cur["shard"] != ev["shard"]):
             self._start(ev, ev["shard"])
+            return None
+        if (t == "game_mode" and ev.get("frontend")) or t == "game_quit":
+            # Back at the main menu, or the game closing: you've left the server. (Before 0.16.0 only a remote
+            # "Player requested" disconnect ended a visit, so the app kept showing the server after you'd left.)
+            self._close(ev.get("ts"))
             return None
         if self.cur and ev.get("ts") and ts_epoch(ev["ts"]) > ts_epoch(self.cur["end"]):
             self.cur["end"] = ev["ts"]
@@ -222,6 +234,8 @@ class ServerHistory:
         self.live_ships = ShipBuilder()
         self.live_prices = PriceBook()
         self.live_economy = EconomyBuilder()
+        self.live_first_ts: str | None = None   # first timestamp in the live log (the "last session" start)
+        self.game_running = True   # set by AppState.set_game: no game process = not on any server (covers crashes)
         self.view_range: tuple[float, float] | None = None   # (from, to) epochs while a history range is shown
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
@@ -284,9 +298,12 @@ class ServerHistory:
             self.live_ships = ShipBuilder()
             self.live_prices = PriceBook()
             self.live_economy = EconomyBuilder()
+            self.live_first_ts = None
 
     def feed_live(self, ev) -> dict | None:
         with self.lock:
+            if self.live_first_ts is None and ev.get("ts"):
+                self.live_first_ts = ev["ts"]
             err = self.live.feed(ev)
             self.live_players.feed(ev, self.live.cur["short"] if self.live.cur else None)
             self.live_ships.feed(ev)
@@ -374,7 +391,7 @@ class ServerHistory:
 
     def current_info(self) -> dict | None:
         with self.lock:
-            cur = self.live.current()
+            cur = self.live.current() if self.game_running else None
             if not cur:
                 return None
             prev = self.earlier_today(cur["shard"], cur["start"])

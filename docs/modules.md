@@ -26,7 +26,7 @@ Every file, what it owns, and its main entry points. Each file also has a module
 |---|---|---|
 | `app/state.py` | `AppState`: everything for this session, including tallies, ESP roster, deaths and incidents, economy, contracts, the party outbox and perf samples | `apply(ev, replay)` dispatches to `_on_<type>`. `snapshot()` builds the dashboard's full view. Hold `self.lock` |
 | `app/servers.py` | `ServerHistory` (scans and caches backups, server visits and errors), `ServerNames` (pretty names typed in or read off the screen), `VisitBuilder` | `CACHE_VERSION`: bump it when parsing of old logs changes. The cache is also dropped on every app version change |
-| `app/economy.py` | `EconomyBuilder` (per-file confirmed buys/sells, money received, completed contracts; indexed with the backups), `category()` (spending categories from item class names), `summarize()` (any date range, de-duplicated) | Feeds the Economy tab's own range (`/api/economy`) |
+| `app/economy.py` | `EconomyBuilder` (per-file confirmed buys/sells, money received, completed contracts; indexed with the backups), `category()` (spending categories from item class names), `summarize()` (any date range, de-duplicated), `wallet_costs()` (costs and income the log can't explain, from balance readings: claims, landing services, other) | Feeds the Economy tab's own range (`/api/economy`) |
 | `app/players.py` | `EncounterBuilder` (per-file player facts), `merge_players`, `flyer_rows` (Frequent Flyers), `OrgLookup` (RSI org scraping, cached) | Owner ids are resolved to names using ids seen elsewhere |
 | `app/ships.py` | `ShipBuilder` (your ships: time, QT jumps, retrievals, kills, losses), `Loadout` (live gear), `PriceBook` (your purchase prices), `gear_value` | "Flying now" is a best guess. See [game-log.md](game-log.md#ships) |
 | `app/session_store.py` | This run's `sessions/<time>/*.jsonl`, and `blueprints.jsonl` (kept across runs) | Files stay open in append mode and are flushed every 5 s |
@@ -48,7 +48,8 @@ Every file, what it owns, and its main entry points. Each file also has a module
 | `app/overlay.py` | `FpsOverlay`: the click-through Tk window over the game, and sending the same text to RTSS |
 | `app/rtss.py` | `RtssOsd`: writes our line into RivaTuner's shared memory |
 | `app/rtss_setup.py` | `RtssManager`: installs, updates, starts and stops RivaTuner through winget (only after the user agrees) |
-| `app/screen.py` | Finds the game window (DPI-aware), captures it with `mss`, and reads it with Windows OCR (`winrt`). Contains `ScreenWatcher` (death screenshots) and `ServerNameReader` (connect dialog) |
+| `app/screen.py` | Finds the game window (DPI-aware), captures it with `mss`, and reads it with Windows OCR (`winrt`; `OcrReader.lines_bgra` also gives each line's box). Contains `ScreenWatcher` (death screenshots) and `ServerNameReader` (connect dialog) |
+| `app/wallet.py` | Reads money off the screen: `read_bar` (mobiGlas balance), `read_center` (Fleet Manager claim fee, mobiGlas Landing prices), text parsers (`parse_balance`, `parse_fee`, `parse_price`), pure-Python image prep (`crop`, `prep`). `WalletReader` (thread) and `WalletLedger` (`wallet.json`) | Started by core; `AppState._on_asop_open` wakes it; `economy.wallet_costs` uses the ledger |
 
 ## Sharing and updates
 | File | Owns |
