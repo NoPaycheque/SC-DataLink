@@ -4,6 +4,14 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.17.1] - 2026-12-12
+### Added
+- **Choose which old logs count** (Settings -> History -> "Use old logs"):
+  - all of them, the newest 50, 20, 10 or 5, only this patch (e.g. every 4.10 build), or only this exact build (the micro-patch you're on);
+  - Frequent Flyers, Servers and the Economy tab's ranges then use just those, plus the current Game.log;
+  - nothing is deleted, so switching back to "All" brings everything back straight away.
+- **Why:** stats from months-old patches drown out what's true for the game you're playing now.
+
 ## [0.17.0] - 2026-12-12
 ### Removed
 - **The Ships tab.**

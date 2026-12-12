@@ -353,7 +353,17 @@
       <div class="note small" style="margin-top:0">The stats normally show your <b>last session</b> - the Game.log in your
         Star Citizen folder - and follow it live while you play. To look back further, pick dates and load your old logs
         (from LogBackups). Overview, Combat, ESP, Servers and Economy then show that range; live updates pause until you go
-        back. Frequent Flyers, Ships and Blueprints always cover all your logs.</div>
+        back. Frequent Flyers, Servers and the Economy tab's ranges use your old logs, chosen below.</div>
+      <div class="row hist-row">
+        <label>Use old logs <select id="set-log-scope">
+          <option value="all">All</option>
+          <option value="50">Newest 50</option><option value="20">Newest 20</option>
+          <option value="10">Newest 10</option><option value="5">Newest 5</option>
+          <option value="patch">This patch only</option>
+          <option value="build">This build only (micro-patch)</option>
+        </select></label>
+        <span class="muted small" id="log-scope-info"></span>
+      </div>
       <div class="row hist-row">
         <label>From <input type="date" id="hist-from"></label>
         <label>To <input type="date" id="hist-to"></label>

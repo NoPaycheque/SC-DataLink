@@ -26,7 +26,7 @@ from .rtss_setup import RtssManager
 from .update import Updater, restart_into
 from .screen import ScreenWatcher, ServerNameReader
 from .wallet import WalletLedger, WalletReader
-from .servers import ServerHistory
+from .servers import LOG_SCOPES, ServerHistory
 from .server import Broadcaster, DashboardServer, static_fingerprint
 from .session_store import SessionStore
 from .state import AppState
@@ -156,6 +156,9 @@ class Companion:
         with self._lock:
             self.installs = find_installs(self.settings.get("custom_paths"))
             self.install = pick_install(self.installs, self.settings.get("version"))
+            b = (self.install or {}).get("build") or {}
+            self.servers.current_build = {"build": b.get("build"), "branch": b.get("branch")}
+            self.servers.scope = self._log_scope()
             if self.log_override:  # dev/testing: follow an arbitrary file
                 real_backups = self.install.get("backups") if self.install else None
                 self.install = {"version": "FILE", "path": os.path.dirname(self.log_override),
@@ -557,12 +560,16 @@ class Companion:
             lines = v.split() if isinstance(v, str) else (v or [])
             urls = [u.strip() for u in lines if str(u).strip().startswith(("wss://", "ws://"))]
             changes["nostr_relays"] = urls or None
+        if "log_scope" in changes and str(changes["log_scope"]) not in LOG_SCOPES:
+            changes.pop("log_scope")
         if "relay_url" in changes:
             changes["relay_url"] = (changes["relay_url"] or "").strip()
         if "fps_overlay" in changes:
             # The control window owns the overlay (Tk thread): it picks this up on its next refresh (~1 s).
             self.overlay_request = bool(changes.pop("fps_overlay"))
         vals = self.settings.update(changes)
+        if "log_scope" in changes:
+            self.servers.scope = self._log_scope()   # merged views notice it via ServerHistory.files_key()
         if changes.get("perf_live") is False:
             self.state.clear_samples()
         elif changes.get("perf_log_fps") is False:
@@ -592,6 +599,10 @@ class Companion:
             self.installs = find_installs(self.settings.get("custom_paths"))
             threading.Thread(target=self.switch_version, args=(match["version"],), name="FollowInstall",
                              daemon=True).start()
+
+    def _log_scope(self) -> str:
+        v = str(self.settings.get("log_scope") or "all")
+        return v if v in LOG_SCOPES else "all"
 
     def switch_version(self, version: str) -> dict:
         if not any(i["version"] == version for i in self.installs):

@@ -34,7 +34,15 @@ REGIONS = [("apse", "Australia"), ("apne", "Asia NE"), ("aps", "Asia South"), ("
 # Disconnects that are normal (you quit / changed server), not server problems.
 # DisconnectLight (5.0+): the local main-menu connection closing as you join a server.
 NORMAL_DISCONNECT = re.compile(r"Player requested disconnect|ExitToMenu|Nub destroyed|DisconnectLight", re.I)
-CACHE_VERSION = 10  # bump whenever parsing changes so old logs are re-indexed (10: your ship losses in the economy index)
+CACHE_VERSION = 11  # bump whenever parsing changes so old logs are re-indexed (11: build / patch / time of each log)
+BUILD_IN_NAME = re.compile(r"Build\((\d+)\)")   # LogBackups names: 'Game Build(13220821) 11 Dec 26 (18 33 54).log'
+LOG_SCOPES = ("all", "50", "20", "10", "5", "patch", "build")
+
+
+def patch_of(branch: str | None) -> str | None:
+    """'sc-alpha-4.10.0' -> '4.10' (the 'Branch:' line near the top of every Game.log)."""
+    m = re.search(r"(\d+)\.(\d+)", branch or "")
+    return f"{m.group(1)}.{m.group(2)}" if m else None
 SESSION_GAP = 4 * 3600   # s - a break this long between server visits starts a new gaming session
 
 
@@ -229,6 +237,8 @@ class ServerHistory:
         self.names = names or ServerNames(path.with_name("server_names.json"))
         self.lock = threading.RLock()
         self.files: dict[str, dict] = {}
+        self.scope = "all"                        # settings "log_scope": which old logs the stats use (used_files)
+        self.current_build: dict = {}             # the followed install's {"build", "branch"} (for patch / build)
         self.scan_status = "not started"
         self.live = VisitBuilder("live")
         self.live_players = EncounterBuilder()
@@ -262,10 +272,13 @@ class ServerHistory:
             eb = EncounterBuilder()
             sb, pb, mb = ShipBuilder(), PriceBook(), EconomyBuilder()
             parser = LineParser()
+            branch = None
             try:
                 with open(p, encoding="utf-8", errors="replace") as f:
                     for line in chain(f, [None]):      # None = end of file: flush a waiting event
                         for ev in parser.feed_end(line):
+                            if ev["type"] == "system_info" and ev["key"] == "branch":
+                                branch = ev["value"]
                             vb.feed(ev)
                             eb.feed(ev, vb.cur["short"] if vb.cur else None)
                             sb.feed(ev)
@@ -275,7 +288,10 @@ class ServerHistory:
                 continue
             vb.finish()
             with self.lock:
-                self.files[p.name] = {"size": p.stat().st_size, "visits": vb.visits, "orphan_errors": vb.orphan_errors,
+                bm = BUILD_IN_NAME.search(p.name)
+                self.files[p.name] = {"size": p.stat().st_size, "mtime": p.stat().st_mtime,
+                                      "build": bm.group(1) if bm else None, "branch": branch,
+                                      "visits": vb.visits, "orphan_errors": vb.orphan_errors,
                                       "players": eb.result(), "ships": sb.result(), "prices": pb.result(),
                                       "economy": mb.result()}
             if i % 10 == 9:
@@ -312,15 +328,41 @@ class ServerHistory:
             self.live_economy.feed(ev)
             return err
 
+    # ------------------------------------------------------------ which old logs count
+    def used_files(self) -> list[dict]:
+        """The indexed old logs the stats use, per settings "log_scope": all of them, the newest N, or only those
+        of the patch (4.10) or the exact build you're playing now. The live Game.log always counts. Nothing is
+        deleted: changing the setting back brings the others back instantly."""
+        with self.lock:
+            files = list(self.files.values())
+            sc = self.scope
+            if sc.isdigit():
+                return sorted(files, key=lambda f: f.get("mtime") or 0, reverse=True)[:int(sc)]
+            if sc == "build" and self.current_build.get("build"):
+                return [f for f in files if f.get("build") == str(self.current_build["build"])]
+            if sc == "patch" and patch_of(self.current_build.get("branch")):
+                want = patch_of(self.current_build.get("branch"))
+                return [f for f in files if patch_of(f.get("branch")) == want]
+            return files
+
+    def files_key(self) -> tuple:
+        """Changes whenever the set of used old logs may have changed (cache key for merged views)."""
+        return (self.scope, str(self.current_build), len(self.files), self.scan_status)
+
+    def scope_info(self) -> dict:
+        used = self.used_files()
+        return {"scope": self.scope, "used": len(used), "total": len(self.files),
+                "build": self.current_build.get("build"), "patch": patch_of(self.current_build.get("branch"))}
+
     def economy_chunks(self, live_only: bool = False) -> list[list[dict]]:
         """Money events per log: every indexed LogBackups file plus the live log (economy.summarize merges them)."""
         with self.lock:
             live = [self.live_economy.result()]
-            return live if live_only else [f.get("economy", []) for f in self.files.values()] + live
+            return live if live_only else [f.get("economy", []) for f in self.used_files()] + live
 
     def ship_rows(self) -> list[dict]:
         with self.lock:
-            return merge_ships([f.get("ships", []) for f in self.files.values()] + [self.live_ships.result()])
+            return merge_ships([f.get("ships", []) for f in self.used_files()] + [self.live_ships.result()])
 
     def prices(self) -> dict[str, float]:
         with self.lock:
@@ -329,12 +371,12 @@ class ServerHistory:
     def player_chunks(self) -> list[dict]:
         """Per-file player stats from old logs + the live log (for merge_players)."""
         with self.lock:
-            return [f.get("players", {}) for f in self.files.values()] + [self.live_players.result()]
+            return [f.get("players", {}) for f in self.used_files()] + [self.live_players.result()]
 
     # ------------------------------------------------------------ queries
     def _all_visits(self) -> list[dict]:
         out = []
-        for f in self.files.values():
+        for f in self.used_files():
             out.extend(f["visits"])
         out.extend(self.live.visits)
         cur = self.live.current()
@@ -351,7 +393,7 @@ class ServerHistory:
 
     def _all_errors(self) -> list[dict]:
         errs = []
-        for f in self.files.values():
+        for f in self.used_files():
             errs.extend(f.get("orphan_errors", []))
         errs.extend(self.live.orphan_errors)
         for v in self._all_visits():

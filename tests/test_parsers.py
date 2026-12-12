@@ -1559,6 +1559,45 @@ class EconomyTests(unittest.TestCase):
         self.assertEqual(one_day["spent"], 4700)
 
 
+class LogScopeTests(unittest.TestCase):
+    """Settings -> "Use old logs": all / newest N / this patch / this build. Nothing is deleted."""
+
+    def test_scopes(self):
+        import os
+        from app.servers import ServerHistory, patch_of
+        self.assertEqual((patch_of("sc-alpha-4.10.0"), patch_of("sc-alpha-5.0.0"), patch_of(None)), ("4.10", "5.0", None))
+        with tempfile.TemporaryDirectory() as d:
+            backups = Path(d) / "LogBackups"
+            backups.mkdir()
+            logs = [("Game Build(13000000) 01 Nov 26 (10 00 00).log", "sc-alpha-4.9.0", 1),
+                    ("Game Build(13220821) 10 Dec 26 (10 00 00).log", "sc-alpha-4.10.0", 2),
+                    ("Game Build(13220821) 11 Dec 26 (10 00 00).log", "sc-alpha-4.10.0", 3),
+                    ("Game Build(13210000) 05 Dec 26 (10 00 00).log", "sc-alpha-4.10.0", 4)]
+            for name, branch, n in logs:
+                f = backups / name
+                lines = [f"<2026-12-0{n}T10:00:00.000Z> Branch: {branch}",
+                         JOIN.format(ts=f"2026-12-0{n}T10:01:00.000Z", shard=f"pub_use1b_13220821_{n:03d}")]
+                f.write_text("\n".join(lines) + "\n", encoding="utf-8")
+                os.utime(f, (1_700_000_000 + n * 1000, 1_700_000_000 + n * 1000))   # file n=4 is the newest
+            sh = ServerHistory(Path(d) / "server_history.json")
+            sh.scan_backups(str(backups), threading.Event())
+            sh.current_build = {"build": "13220821", "branch": "sc-alpha-4.10.0"}
+            used = lambda: sorted(f["visits"][0]["shard"][-3:] for f in sh.used_files())
+            self.assertEqual(used(), ["001", "002", "003", "004"])
+            sh.scope = "patch"                                  # 4.10 only
+            self.assertEqual(used(), ["002", "003", "004"])
+            sh.scope = "build"                                  # build 13220821 only
+            self.assertEqual(used(), ["002", "003"])
+            sh.scope = "5"
+            self.assertEqual(len(used()), 4)
+            key = sh.files_key()
+            sh.scope = "2"                                      # newest by file time, not by name or date in it
+            self.assertEqual(used(), ["003", "004"])
+            self.assertNotEqual(sh.files_key(), key)            # merged views are rebuilt on a change
+            sh.scope = "all"
+            self.assertEqual(sh.scope_info(), {"scope": "all", "used": 4, "total": 4, "build": "13220821", "patch": "4.10"})
+
+
 class ShipCostTests(unittest.TestCase):
     """Economy tab "Your ships": losses from the log + claim costs from the balance, per ship."""
 

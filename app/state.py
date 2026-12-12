@@ -979,9 +979,9 @@ class AppState:
     def _flyers(self) -> dict:
         srv = self.servers
         with srv.lock:
-            key = (len(srv.files), srv.scan_status)
-            if key != self._flyer_base_key:  # old-log part only changes when the scan adds files
-                self._flyer_base = merge_players([f.get("players", {}) for f in srv.files.values()])
+            key = srv.files_key()
+            if key != self._flyer_base_key:  # old-log part only changes when the scan adds files / the scope changes
+                self._flyer_base = merge_players([f.get("players", {}) for f in srv.used_files()])
                 self._flyer_base_key = key
             live = srv.live_players.result()
         merged = merge_players([self._flyer_base, live])
@@ -1064,6 +1064,7 @@ class AppState:
                 "perf": {"system": self.system, "levels": list(self.levels)[::-1]},   # samples: bootstrap + "sample" events
                 "mining": {"rocks": self.rocks.most_common(), "recent": list(self.rock_recent)[::-1]},
                 "servers": self.servers.summary(),
+                "logs": self.servers.scope_info(),
                 "flyers": flyers,
                 "party": self.party_status(),
                 "update": self.update_info(),

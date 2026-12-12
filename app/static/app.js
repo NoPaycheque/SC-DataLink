@@ -797,6 +797,11 @@ function renderSettings() {
   $("#set-wallet").checked = st.wallet_ocr !== false;
   $("#set-rtss-close").checked = st.rtss_close_on_exit !== false;
   $("#set-capture-mode").value = st.capture_mode || "game";
+  $("#set-log-scope").value = st.log_scope || "all";
+  const LG = S.logs || {};
+  $("#log-scope-info").textContent = `using ${fmtN(LG.used)} of ${fmtN(LG.total)} old logs`
+    + (LG.scope === "patch" && LG.patch ? ` (patch ${LG.patch})` : LG.scope === "build" && LG.build ? ` (build ${LG.build})` : "")
+    + " + the current Game.log · nothing is deleted";
   $("#set-ov-corner").value = st.overlay_corner || "top-left";
   if (document.activeElement !== $("#set-ov-size")) $("#set-ov-size").value = st.overlay_size || 16;
   $("#set-ov-mode").value = st.overlay_mode || "auto";
@@ -856,6 +861,7 @@ $("#set-ov-size").onchange = (e) => saveSettings({ overlay_size: Math.min(40, Ma
 $("#set-ov-mode").onchange = (e) => saveSettings({ overlay_mode: e.target.value });
 $("#set-ov-color").onchange = (e) => saveSettings({ overlay_color: e.target.value.toUpperCase() });
 $("#set-capture-mode").onchange =(e) => saveSettings({ capture_mode: e.target.value });
+$("#set-log-scope").onchange = (e) => { saveSettings({ log_scope: e.target.value }); ecoData = null; };
 $("#set-monitor").onchange =(e) => saveSettings({ capture_monitor: Number(e.target.value) || 1 });
 $("#set-fl-fights").onchange = (e) => saveSettings({ flyer_min_fights: Number(e.target.value) || 2 });
 $("#set-fl-days").onchange = (e) => saveSettings({ flyer_min_days: Number(e.target.value) || 3 });
