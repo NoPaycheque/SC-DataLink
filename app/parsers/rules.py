@@ -57,6 +57,12 @@ ACTOR_DEATH_RE = re.compile(
     r"<Actor Death> CActor::Kill: '([^']+)' \[(\d+)\] in zone '([^']+)' killed by '([^']+)' \[(\d+)\] using '([^']+)' "
     r"\[Class ([^\]]+)\] with damage type '([^']+)'", re.I)
 CARRIAGE_RE = re.compile(r"<Player (entered|exited) carriage> \[TRANSPORT\] Player ([^\[\]]+)\[(\d+)\]")
+# The line right after names the car: in every log so far (901 lines) it's a station / spaceport ELEVATOR - Orison,
+# Area18 and GrimHex spaceport hangars, Levski - never a tram. "NOT authoritative" = your game only mirrors it: it's
+# anyone using an elevator of the same transport system (the whole spaceport), not necessarily your car.
+CARRIAGE_INFO_RE = re.compile(
+    r"class SCTransportCarriage entity StreamingSOC_transport_carriage_([a-z0-9]+)_([a-z]+)\w*?\[(\d+)\]\) "
+    r"on manager \(([^)]*)\)")
 
 # ---------------------------------------------------------- players near you ---
 # Entity clean-up lines name the players whose character moved between zones or was removed near you (walked

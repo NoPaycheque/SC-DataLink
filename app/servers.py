@@ -13,6 +13,7 @@ import json
 import os
 import re
 import threading
+from itertools import chain
 import time
 from datetime import datetime
 from pathlib import Path
@@ -263,8 +264,8 @@ class ServerHistory:
             parser = LineParser()
             try:
                 with open(p, encoding="utf-8", errors="replace") as f:
-                    for line in f:
-                        for ev in parser.feed(line.rstrip("\n")):
+                    for line in chain(f, [None]):      # None = end of file: flush a waiting event
+                        for ev in parser.feed_end(line):
                             vb.feed(ev)
                             eb.feed(ev, vb.cur["short"] if vb.cur else None)
                             sb.feed(ev)

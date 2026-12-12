@@ -63,6 +63,7 @@ class AppState:
         with self.lock:
             self.me = {"name": None, "geid": None}
             self.shard = None
+            self._my_car = None        # the elevator car you're in (from your own carriage lines)
             self.location = {"jurisdiction": None, "armistice": None, "monitored": None, "ship": None}
             self.feed: deque = deque(maxlen=600)
             self.counts = Counter()
@@ -712,9 +713,20 @@ class AppState:
 
     # esp ----------------------------------------------------------------------
     def _on_carriage(self, ev, replay):
-        items = self._learn_id(ev["id"], ev["name"].strip())
+        """Someone stepped into / out of an elevator car the game has loaded: one in the same station or spaceport
+        (all its hangar elevators), so nearby - but only "with you" when you were in that very car."""
+        name = ev["name"].strip()
+        items = self._learn_id(ev["id"], name)
+        if self._is_me(name):
+            self._my_car = ev.get("car") if ev["action"] == "entered" else None
+            return items
         if ev["action"] == "entered":
-            items.append(self._sight(ev["name"], ev["ts"], "tram", "rode the same tram/train car", replay=replay))
+            kind, place = ev.get("kind") or "elevator", ev.get("place")
+            if ev.get("car") and ev.get("car") == self._my_car:
+                detail = f"rode the same {kind} as you" + (f" ({place})" if place else "")
+            else:
+                detail = f"used an {kind} at {place}" if place else f"used an {kind} nearby"
+            items.append(self._sight(name, ev["ts"], "lift", detail, replay=replay))
         return items
 
     def _on_party_join(self, ev, replay):

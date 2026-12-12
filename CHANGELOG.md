@@ -4,6 +4,13 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.16.1] - 2026-12-12
+### Fixed
+- **ESP said people "rode the same tram/train car" while you stood in your hangar.**
+  - That log line is about elevators. In every log checked (901 lines) it was a station or spaceport elevator: Orison, the Area18 and GrimHex spaceport hangars, Levski. It was never a tram.
+  - It also covers anyone using *any* elevator in that spaceport, not just yours.
+  - ESP now says "used an elevator at Area18 spaceport hangars" (or wherever it was). Only when you were in that same elevator car does it say "rode the same elevator as you".
+
 ## [0.16.0] - 2026-12-12
 ### Added
 - **Your balance, read off the mobiGlas.** Whenever you open the mobiGlas, SC DataLink reads the aUEC balance at the bottom (it's on every mobiGlas page) and shows it in the Economy tab.

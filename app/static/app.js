@@ -264,7 +264,7 @@ function renderEspBadge() {
   const n = S.esp.filter((p) => p.active && p.status === "hostile").length;
   $("#esp-badge").textContent = n ? String(n) : "";
 }
-const SRC_LABEL = { nearby: "nearby", "ship lost": "lost ship", shared: "shared", "ship kill": "kill", party: "party", friend: "friend", crew: "crew", quantum: "QT", money: "money", tram: "tram", death: "death", kill: "kill", killed: "killed" };
+const SRC_LABEL = { nearby: "nearby", "ship lost": "lost ship", shared: "shared", "ship kill": "kill", party: "party", friend: "friend", crew: "crew", quantum: "QT", money: "money", lift: "elevator", tram: "elevator", death: "death", kill: "kill", killed: "killed" };
 function memberChips(P) {
   const members = P.members || [];
   return P.state !== "on" ? `<div class="muted small">${esc(P.state || "")}</div>`

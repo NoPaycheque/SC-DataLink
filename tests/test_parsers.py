@@ -16,6 +16,7 @@ def parse(*lines):
     out = []
     for l in lines:
         out.extend(p.feed(l))
+    out.extend(p.flush())
     return [e for e in out if e["type"] != "notification"]
 
 
@@ -122,6 +123,8 @@ class StateTests(unittest.TestCase):
         for l in lines:
             for ev in self.parser.feed(l):
                 items.extend(self.state.apply(ev, replay))
+        for ev in self.parser.flush():
+            items.extend(self.state.apply(ev, replay))
         return items
 
     def test_release_notes_come_from_the_changelog_section(self):
@@ -220,6 +223,33 @@ class ServerTests(StateTests):
         self.assertIsNone(self.state.snapshot()["servers"]["current"])
         self.state.set_game(True, {})
         self.assertIsNotNone(self.state.snapshot()["servers"]["current"])
+
+    def test_elevators_are_not_trams(self):
+        # Real lines (names replaced). Every "carriage" line in the user's logs is a station / spaceport elevator.
+        def car(ts, who, action, car_id):
+            verb = "entered" if action == "entered" else "left"
+            return [f"<{ts}> [Notice] <Player {action} carriage> [TRANSPORT] Player {who}[100000000009] {verb} this carriage, which is NOT authoritative",
+                    f"<{ts}> LOGGER: on (class SCTransportCarriage entity StreamingSOC_transport_carriage_a18_elev_default[{car_id}]) on manager (TransportManager_Area18_Spaceport_Hangars)[899826647682] [Team_CGP5][Code][TransportSystem]",
+                    f"<{ts}>    Class: [SCTransportCarriage]"]
+        (ev,) = parse(*car("2026-12-12T17:33:24.409Z", "SomePilot", "entered", "899831738542"))
+        self.assertEqual((ev["type"], ev["kind"], ev["place"], ev["car"]),
+                         ("carriage", "elevator", "Area18 spaceport hangars", "899831738542"))
+        self.feed('<2026-12-12T17:28:35.289Z> [Notice] <Expect Incoming Connection> session=x node_id=y nickname="MePlayer" playerGEID=100000000002 [Team_Network][Network][Gateway]',
+                  *car("2026-12-12T17:33:20.000Z", "OtherGuy", "entered", "899831738543"),
+                  *car("2026-12-12T17:33:24.000Z", "MePlayer", "entered", "899831738542"),
+                  *car("2026-12-12T17:33:25.000Z", "SomePilot", "entered", "899831738542"))
+        esp = {p["name"]: p for p in self.state.snapshot()["esp"]["players"]} if "players" in self.state.snapshot()["esp"] else None
+        details = {e["name"]: e for e in self.state.esp.values()} if esp is None else esp
+        text = str(details)
+        self.assertIn("used an elevator at Area18 spaceport hangars", text)
+        self.assertIn("rode the same elevator as you (Area18 spaceport hangars)", text)
+        self.assertNotIn("tram", text)
+        self.assertNotIn("MePlayer", details)
+        # The line after an elevator entry isn't swallowed when it's something else.
+        evs = parse(car("2026-12-12T17:33:24.409Z", "SomePilot", "entered", "1")[0],
+                    "<2026-12-12T17:32:20.764Z> [Notice] <Join PU> address[203.0.113.10] port[64297] shard[ptu_use1b_13416434_010] locationId[562954248454145] [Team_GameServices][GIM][Matchmaking]")
+        self.assertEqual([e["type"] for e in evs], ["carriage", "join_pu"])
+        self.assertNotIn("place", evs[0])
 
     def test_ptu_server(self):
         # Real PTU (5.0) join, 2026-12-12. DisconnectLight is the local main-menu connection closing - not an error.
@@ -1124,6 +1154,9 @@ class ShipTests(unittest.TestCase):
             for ev in p.feed(l):
                 sb.feed(ev)
                 eb.feed(ev)
+        for ev in p.flush():
+            sb.feed(ev)
+            eb.feed(ev)
         return sb, eb
 
     def test_my_ship_time_qt_kills_and_losses(self):

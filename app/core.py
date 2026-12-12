@@ -7,6 +7,7 @@ import re
 import threading
 import time
 from collections import deque
+from itertools import chain
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -297,9 +298,9 @@ class Companion:
             parser = LineParser()                # each file starts fresh (notifications don't span files)
             try:
                 with open(f["path"], encoding="utf-8", errors="replace") as fh:
-                    for line in fh:
-                        self.history_lines += 1
-                        for ev in parser.feed(line.rstrip("\n")):
+                    for line in chain(fh, [None]):      # None = end of file: flush a waiting event
+                        self.history_lines += line is not None
+                        for ev in parser.feed_end(line):
                             ts = ts_epoch(ev.get("ts")) if ev.get("ts") else None
                             # who you are counts from any line; everything else only inside the range
                             if ev["type"] not in ("login", "nickname") and (ts is None or not lo <= ts < hi):
