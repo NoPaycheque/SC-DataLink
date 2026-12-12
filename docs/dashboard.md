@@ -1,6 +1,6 @@
 # Dashboard (local web UI)
 
-The dashboard is served by `app/server.py` on `http://127.0.0.1:3111/`. If that port is busy it uses the first free one up to 3120, so a second copy of the app silently ends up on 3112. Static files are `app/static/{index.html,app.js,style.css}`, bundled in the exe. There's no build step and no framework: plain JS with template strings.
+The dashboard is served by `app/server.py` on `http://127.0.0.1:3970/`. If that port is busy it uses the first free one up to 3979, so a second copy of the app silently ends up on 3971. Static files are `app/static/{index.html,app.js,style.css}`, bundled in the exe. There's no build step and no framework: plain JS with template strings.
 
 ## Routes
 | Route | What |
@@ -19,7 +19,8 @@ The dashboard is served by `app/server.py` on `http://127.0.0.1:3111/`. If that 
 | `POST /api/version` | Switch LIVE, PTU and the rest |
 | `POST /api/update_check`, `/api/update_install` | Updater |
 | `POST /api/party_forget` | Trust a group member's new key |
-| `POST /api/group` | `{action: create\|join\|leave, code?}`, handled by `Companion.group_action` |
+| `POST /api/group` | `{action: create\|join\|leave\|retry, code?, relay?}`, handled by `Companion.group_action` |
+| `GET /api/economy` | The Economy tab's own range: `?range=session\|today\|7\|30\|all` or `?from=YYYY-MM-DD&to=YYYY-MM-DD`. Handled by `Companion.economy`, which runs `economy.summarize` over the indexed logs. It's separate from the History range |
 | `POST /api/history` | `{from, to}` (local `YYYY-MM-DD`, inclusive) loads that range from the old logs; `{live: true}` goes back to the last session. See *History range* below |
 | `POST /api/test_capture` | One test screenshot plus OCR |
 | `POST /api/open_folder` | Open the session or data folder in Explorer |

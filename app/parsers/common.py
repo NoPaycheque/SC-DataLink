@@ -82,6 +82,19 @@ def is_kill(ev: dict) -> bool:
             and ev.get("killer_id") not in (None, "", "0", ev.get("owner_id")) and not is_npc(ev.get("killer")))
 
 
+def remember_shop_request(pending: dict, ev: dict):
+    """Keep a purchase/sale request until its confirmation arrives (newest last)."""
+    pending.pop(ev["shop_id"], None)
+    pending[ev["shop_id"]] = ev
+
+
+def take_shop_request(pending: dict, shop_id: str | None) -> dict | None:
+    """The request a confirmation answers: by shop id, or - kiosk confirmations carry none - the latest open one."""
+    if shop_id:
+        return pending.pop(shop_id, None)
+    return pending.pop(next(reversed(pending)), None) if pending else None
+
+
 def strip_entity_id(name: str) -> str:
     return ID_SUFFIX_RE.sub("", name or "")
 

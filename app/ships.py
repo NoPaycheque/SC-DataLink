@@ -264,7 +264,8 @@ class PriceBook:
         elif ev["type"] == "shop_response":
             req = getattr(self, "_pending", None)
             self._pending = None
-            if req and req["shop_id"] == ev["shop_id"] and ev["result"].lower() == "success":
+            # kiosk confirmations carry no shop id: they answer the request just before them
+            if req and ev["shop_id"] in (req["shop_id"], None) and ev["result"].lower() == "success":
                 self.add(req["item"], req["price"] / max(1, req["quantity"]), req.get("ts"))
 
     def add(self, item: str, unit: float, ts: str | None):

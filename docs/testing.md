@@ -24,7 +24,7 @@ from app.parsers import LineParser
 
 ## Running the app itself
 - **From source:** `.venv\Scripts\python.exe run.py --no-browser --log <file>` follows any file.
-- **A throwaway copy:** set `LOCALAPPDATA` to a temp folder so it gets its own settings and data. It will take port 3112 if 3111 is in use.
+- **A throwaway copy:** set `LOCALAPPDATA` to a temp folder so it gets its own settings and data. It will take port 3971 if 3970 is in use.
 
 ### ⚠ Never start a second copy while the user's app is running
 Check `Get-Process SCDataLink, VerseLedger` first. If it's running, test with unit tests and replays only, or ask the user. This went wrong once:

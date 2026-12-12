@@ -1373,5 +1373,72 @@ class GroupTests(unittest.TestCase):
                          "E907831F80848D1069A5371B402410364BDF1C5F8307B0084C55F1CE2DCA821525F66A4A85EA8B71E482A74F382D2CE5EBEEE8FDB2172F477DF4900D310536C0")
 
 
+class EconomyTests(unittest.TestCase):
+    KIOSK = ("<2026-05-30T06:27:36.099Z> [Notice] <CEntityComponentShoppingProvider::SendStandardItemBuyRequest> Sending "
+             "SShopBuyRequest - playerId[204698785456] shopId[349002979939] shopName[SCShop_Cargo_Office] kioskId[0] "
+             "client_price[450.000000] itemClassGUID[03b3db91-0063-4da2-99f7-16b20ede4209] itemName[grin_multitool_01_tractorbeam] "
+             "quantity[1] currencyType[UEC] [Team_CoreGameplayFeatures][Shops][UI]")
+    # real kiosk / dealership confirmation: no shop id, no type
+    OK = ("<2026-05-30T06:27:36.500Z> [Notice] <CEntityComponentShoppingProvider::RmShopFlowResponse> Shop Flow Response - "
+          "playerId[204821709438] result[Success] [Team_CoreGameplayFeatures][Shops][UI]")
+    TERMINAL_OK = ("<2026-12-12T00:51:43.600Z> [Notice] <CEntityComponentShopUIProvider::RmShopFlowResponse> Response - "
+                   "shopId[972398560679] kioskId[972398560684] result[Success] type[Buying] [Team_CoreGameplayFeatures][Shops]")
+
+    def test_kiosk_purchases_are_parsed_and_confirmed(self):
+        (req,) = parse(self.KIOSK)
+        self.assertEqual((req["type"], req["kind"], req["item"], req["price"], req["quantity"], req["shop"]),
+                         ("shop_request", "buy", "grin_multitool_01_tractorbeam", 450.0, 1, "Cargo Office"))
+        (resp,) = parse(self.OK)
+        self.assertEqual((resp["type"], resp["result"], resp["shop_id"]), ("shop_response", "Success", None))
+        (resp2,) = parse(self.TERMINAL_OK)
+        self.assertEqual((resp2["shop_id"], resp2["result"], resp2["kind"]), ("972398560679", "Success", "Buying"))
+        # the session view counts it too (it used to wait forever for a shop id)
+        root = Path(tempfile.mkdtemp())
+        store = SessionStore(root)
+        st = AppState(Settings(root / "s.json"), store, JsonFile(root / "c.json"), ServerHistory(root / "h.json"))
+        p = LineParser()
+        for l in (self.KIOSK, self.OK):
+            for ev in p.feed(l):
+                st.apply(ev)
+        self.assertEqual(st.snapshot()["economy"]["spent"], 450.0)
+        store.close()
+
+    def test_categories_from_real_item_names(self):
+        from app.economy import category
+        expect = {"DRAK_Clipper": "Ships", "RSI_Ursa_Medivac": "Ships", "volt_lmg_energy_01_mag": "Ammo & grenades",
+                  "behr_gren_frag_01": "Ammo & grenades", "BEHR_LaserCannon_S4": "Ship weapons & missiles",
+                  "MISL_S01_EM_BEHR_Pioneer": "Ship weapons & missiles", "POWR_ACOM_S01_LumaCore_SCItem": "Ship components",
+                  "RADR_GRNP_S01_V80111": "Ship components", "nvtc_optics_rdot_x1_s1": "Personal weapons & attachments",
+                  "behr_rifle_ballistic_03": "Personal weapons & attachments", "rrs_specialist_heavy_core_01_01_12": "Armor & clothing",
+                  "crlf_consumable_healing_01": "Medical", "grin_tractor_01": "Tools (mining, salvage, tractor)",
+                  "Drink_bottle_cruz_01_lux_a": "Food & drink", "Carryable_TBO_InventoryContainer_4SCU": "Cargo & base building"}
+        self.assertEqual({k: category(k) for k in expect}, expect)
+
+    def test_builder_and_range_summary(self):
+        from app.economy import EconomyBuilder, summarize
+        from app.parsers.common import ts_epoch
+        b = EconomyBuilder()
+        mag = ("<{ts}> [Notice] <CEntityComponentShopUIProvider::SendShopBuyRequest> Sending SShopBuyRequest - playerId[1] "
+               "shopId[7] shopName[SCShop_LiveFire] kioskId[1] client_price[{p}] itemClassGUID[x] itemName[{i}] quantity[{q}] [x]")
+        ok = "<{ts}> [Notice] <CEntityComponentShopUIProvider::RmShopFlowResponse> Response - shopId[7] kioskId[1] result[{r}] type[Buying] [x]"
+        lines = [mag.format(ts="2026-12-01T18:00:00.000Z", p=4700, i="volt_lmg_energy_01_mag", q=5), ok.format(ts="2026-12-01T18:00:01.000Z", r="Success"),
+                 mag.format(ts="2026-12-02T18:00:00.000Z", p=4700, i="volt_lmg_energy_01_mag", q=5), ok.format(ts="2026-12-02T18:00:01.000Z", r="Success"),
+                 mag.format(ts="2026-12-02T19:00:00.000Z", p=99999, i="DRAK_Clipper", q=1), ok.format(ts="2026-12-02T19:00:01.000Z", r="Failed"),
+                 self.KIOSK, self.OK]
+        p = LineParser()
+        for l in lines:
+            for ev in p.feed(l):
+                b.feed(ev)
+        events = b.result()
+        self.assertEqual(len(events), 3)                       # the failed Clipper purchase isn't counted
+        everything = summarize([events, events], 0, float("inf"))   # the same log twice (live + backup): no doubles
+        self.assertEqual((everything["spent"], everything["purchases_count"]), (9850, 3))
+        mags = next(i for i in everything["repeat_items"] if i["item"] == "volt_lmg_energy_01_mag")
+        self.assertEqual((mags["times"], mags["qty"], mags["spent"]), (2, 10, 9400))
+        self.assertEqual(everything["categories"][0]["category"], "Ammo & grenades")
+        one_day = summarize([events], ts_epoch("2026-12-02T00:00:00.000Z"), ts_epoch("2026-12-03T00:00:00.000Z"))
+        self.assertEqual(one_day["spent"], 4700)
+
+
 if __name__ == "__main__":
     unittest.main()

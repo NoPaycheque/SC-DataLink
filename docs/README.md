@@ -21,7 +21,7 @@ These docs are for whoever works on the code next, a person or an LLM. They expl
 - **What it is:** one Windows exe (Python, PyInstaller) that reads Star Citizen's `Game.log` live.
 - **What you see:**
   - a small **Tk control window**; closing it stops everything;
-  - a **local web dashboard** at `http://127.0.0.1:3111`, which gets live updates over Server-Sent Events.
+  - a **local web dashboard** at `http://127.0.0.1:3970`, which gets live updates over Server-Sent Events.
 - **Everything comes from the log**, plus a little screen OCR (server names, death screenshots) and process stats. The game itself is never touched, injected into or read from memory.
 - **Sharing:** players in a group (the same group code, made with "Create group") share ESP sightings through public Nostr relays. A group can also use its own relay. There's no server to run and no port forwarding. Messages are end-to-end encrypted and signed.
 - **Updates** come from the public GitHub releases. They are signed with an Ed25519 key that never leaves the publisher's PC.

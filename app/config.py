@@ -11,7 +11,7 @@ from . import APP_SLUG, OLD_SLUGS
 
 
 DEFAULT_SETTINGS = {
-    "port": 3111,
+    "port": 3970,
     "version": "LIVE",          # LIVE / PTU / EPTU / TECHPREVIEW / HOTFIX / CUSTOM
     "custom_paths": [],         # extra StarCitizen install folders
     "keep_sessions": 10,        # how many per-run session log folders to keep

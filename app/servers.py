@@ -20,6 +20,7 @@ from pathlib import Path
 from . import __version__
 from .parsers import LineParser
 from .parsers.common import is_npc, local_day, ts_epoch
+from .economy import EconomyBuilder
 from .players import EncounterBuilder
 from .ships import PriceBook, ShipBuilder, merge_prices, merge_ships
 
@@ -31,7 +32,7 @@ REGIONS = [("apse", "Australia"), ("apne", "Asia NE"), ("aps", "Asia South"), ("
 
 # Disconnects that are normal (you quit / changed server), not server problems.
 NORMAL_DISCONNECT = re.compile(r"Player requested disconnect|ExitToMenu|Nub destroyed", re.I)
-CACHE_VERSION = 7  # bump whenever parsing changes so old logs are re-indexed
+CACHE_VERSION = 8  # bump whenever parsing changes so old logs are re-indexed (8: economy index + kiosk purchases)
 SESSION_GAP = 4 * 3600   # s - a break this long between server visits starts a new gaming session
 
 
@@ -220,6 +221,7 @@ class ServerHistory:
         self.live_players = EncounterBuilder()
         self.live_ships = ShipBuilder()
         self.live_prices = PriceBook()
+        self.live_economy = EconomyBuilder()
         self.view_range: tuple[float, float] | None = None   # (from, to) epochs while a history range is shown
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
@@ -243,7 +245,7 @@ class ServerHistory:
             self.scan_status = f"scanning old logs {i + 1}/{len(todo)}"
             vb = VisitBuilder(p.name)
             eb = EncounterBuilder()
-            sb, pb = ShipBuilder(), PriceBook()
+            sb, pb, mb = ShipBuilder(), PriceBook(), EconomyBuilder()
             parser = LineParser()
             try:
                 with open(p, encoding="utf-8", errors="replace") as f:
@@ -253,12 +255,14 @@ class ServerHistory:
                             eb.feed(ev, vb.cur["short"] if vb.cur else None)
                             sb.feed(ev)
                             pb.feed(ev)
+                            mb.feed(ev)
             except OSError:
                 continue
             vb.finish()
             with self.lock:
                 self.files[p.name] = {"size": p.stat().st_size, "visits": vb.visits, "orphan_errors": vb.orphan_errors,
-                                      "players": eb.result(), "ships": sb.result(), "prices": pb.result()}
+                                      "players": eb.result(), "ships": sb.result(), "prices": pb.result(),
+                                      "economy": mb.result()}
             if i % 10 == 9:
                 self.save()
         self.save()
@@ -279,6 +283,7 @@ class ServerHistory:
             self.live_players = EncounterBuilder()
             self.live_ships = ShipBuilder()
             self.live_prices = PriceBook()
+            self.live_economy = EconomyBuilder()
 
     def feed_live(self, ev) -> dict | None:
         with self.lock:
@@ -286,7 +291,14 @@ class ServerHistory:
             self.live_players.feed(ev, self.live.cur["short"] if self.live.cur else None)
             self.live_ships.feed(ev)
             self.live_prices.feed(ev)
+            self.live_economy.feed(ev)
             return err
+
+    def economy_chunks(self, live_only: bool = False) -> list[list[dict]]:
+        """Money events per log: every indexed LogBackups file plus the live log (economy.summarize merges them)."""
+        with self.lock:
+            live = [self.live_economy.result()]
+            return live if live_only else [f.get("economy", []) for f in self.files.values()] + live
 
     def ship_rows(self) -> list[dict]:
         with self.lock:

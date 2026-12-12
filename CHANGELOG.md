@@ -4,6 +4,28 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.15.1] - 2026-12-12
+### Added
+- **The Economy tab has its own date range:** Last session, Today, 7 days, 30 days, All, or your own dates. It's separate from Settings → History. For any range it shows:
+  - spent, sold, received and net;
+  - **where the money went**, by category (ships, ship weapons, ship components, ammo, personal weapons, armor, medical, tools, cargo, food);
+  - your biggest purchases;
+  - **what you keep buying again** (restocking ammo, meds and gear after losing it);
+  - spending per day, and every purchase.
+- **Why:** so when you're saving up, you can see where the money is going.
+- **How it stays fast:** purchases from old logs are indexed once in the background, so changing the range is instant.
+
+### Fixed
+- **Purchases at kiosks and dealerships were never counted.** That includes cargo offices and ship dealerships. Their confirmation line has no shop id, so they were never matched to the purchase. On a real set of logs that left out 54 purchases, including every ship bought, about 12 million aUEC. They're counted now, in the session view too.
+- **An open dashboard tab now reloads whenever the app's page changed,** not only when the version number did. A tab left open across a rebuild kept showing the old page, which still had the removed "Reset statistics" option.
+
+### Changed
+- **The dashboard now opens on `http://127.0.0.1:3970`** (was 3111). Installs still on the old default move over by themselves. A port you picked yourself in Settings stays.
+- **Old logs are re-read once after this update** (in the background), so the Economy history and kiosk purchases cover everything.
+
+### Not possible
+- **Ship claim, insurance and expedite fees aren't in the game log,** and neither are fines, refuel and repair costs, or your wallet balance. What re-equipping after a claim costs does show up, as the purchases you make afterwards.
+
 ## [0.15.0] - 2026-12-12
 First public release.
 

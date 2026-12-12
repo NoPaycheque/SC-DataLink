@@ -11,7 +11,8 @@ from collections import Counter, deque
 
 from .config import JsonFile, Settings
 from .nostr import DEFAULT_RELAYS as DEFAULT_NOSTR_RELAYS
-from .parsers.common import entity_killer, is_kill, is_npc, pretty_item, pretty_ship, ts_epoch
+from .parsers.common import (entity_killer, is_kill, is_npc, pretty_item, pretty_ship, remember_shop_request,
+                             take_shop_request, ts_epoch)
 from .players import OrgLookup, flyer_rows, merge_players
 from .servers import ServerHistory, region_of
 from .session_store import SessionStore
@@ -807,10 +808,10 @@ class AppState:
                 self._feed(ev, f"Received {ev['amount']:,} aUEC from {ev['name']}", "good")]
 
     def _on_shop_request(self, ev, replay):
-        self._pending_shop[ev["shop_id"]] = ev
+        remember_shop_request(self._pending_shop, ev)
 
     def _on_shop_response(self, ev, replay):
-        req = self._pending_shop.pop(ev["shop_id"], None)
+        req = take_shop_request(self._pending_shop, ev["shop_id"])
         if not req:
             return None
         ok = ev["result"].lower() == "success"

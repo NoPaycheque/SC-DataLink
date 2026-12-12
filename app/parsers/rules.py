@@ -105,11 +105,16 @@ EQUIP_RE = re.compile(r"<EquipItem> Request\[\d+\] equip from .*?Class\[([^\]]+)
 STORE_RE = re.compile(r"<StoreItem> Request\[\d+\] store '[^']*' \[\d+\] by '([^']+)' \[(\d+)\].*?Class\[([^\]]+)\]")
 
 # ---------------------------------------------------------------- economy ---
+# Two shop flows: ShopUIProvider::SendShopBuyRequest (shop terminals) and ShoppingProvider::SendStandardItemBuyRequest
+# (kiosks, e.g. cargo offices). client_price is the total for the quantity.
 SHOP_BUY_RE = re.compile(
-    r"<CEntityComponentShopUIProvider::Send\w*?(Buy|Sell)Request> .*?shopId\[(\d+)\] shopName\[([^\]]*)\].*?"
+    r"<CEntityComponentShop(?:UI|ping)Provider::Send\w*?(Buy|Sell)Request> .*?shopId\[(\d+)\] shopName\[([^\]]*)\].*?"
     r"client_price\[([\d.]+)\].*?itemName\[([^\]]*)\] quantity\[(\d+)\]")
+# The confirmation. Shop terminals: "Response - shopId[..] kioskId[..] result[Success] type[Buying]".
+# Kiosks / dealerships: "Shop Flow Response - playerId[..] result[Success]" - no shop id (it answers the request just
+# before it; the pairing code falls back to the latest open request).
 SHOP_RESP_RE = re.compile(
-    r"<CEntityComponentShop\w*Provider::RmShopFlowResponse> .*?shopId\[(\d+)\].*?result\[(\w+)\] type\[(\w+)\]")
+    r"<CEntityComponentShop\w*Provider::RmShopFlowResponse>(?:.*?shopId\[(\d+)\])?.*?result\[(\w+)\](?:\s*type\[(\w+)\])?")
 
 # ---------------------------------------------------------------- mission ---
 END_MISSION_RE = re.compile(

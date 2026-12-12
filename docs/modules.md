@@ -26,6 +26,7 @@ Every file, what it owns, and its main entry points. Each file also has a module
 |---|---|---|
 | `app/state.py` | `AppState`: everything for this session, including tallies, ESP roster, deaths and incidents, economy, contracts, the party outbox and perf samples | `apply(ev, replay)` dispatches to `_on_<type>`. `snapshot()` builds the dashboard's full view. Hold `self.lock` |
 | `app/servers.py` | `ServerHistory` (scans and caches backups, server visits and errors), `ServerNames` (pretty names typed in or read off the screen), `VisitBuilder` | `CACHE_VERSION`: bump it when parsing of old logs changes. The cache is also dropped on every app version change |
+| `app/economy.py` | `EconomyBuilder` (per-file confirmed buys/sells, money received, completed contracts; indexed with the backups), `category()` (spending categories from item class names), `summarize()` (any date range, de-duplicated) | Feeds the Economy tab's own range (`/api/economy`) |
 | `app/players.py` | `EncounterBuilder` (per-file player facts), `merge_players`, `flyer_rows` (Frequent Flyers), `OrgLookup` (RSI org scraping, cached) | Owner ids are resolved to names using ids seen elsewhere |
 | `app/ships.py` | `ShipBuilder` (your ships: time, QT jumps, retrievals, kills, losses), `Loadout` (live gear), `PriceBook` (your purchase prices), `gear_value` | "Flying now" is a best guess. See [game-log.md](game-log.md#ships) |
 | `app/session_store.py` | This run's `sessions/<time>/*.jsonl`, and `blueprints.jsonl` (kept across runs) | Files stay open in append mode and are flushed every 5 s |
@@ -33,7 +34,7 @@ Every file, what it owns, and its main entry points. Each file also has a module
 ## Dashboard
 | File | Owns | Notes |
 |---|---|---|
-| `app/server.py` | `DashboardServer` (stdlib, binds 127.0.0.1 on the first free port from 3111 to 3120), `Broadcaster` (one queue per SSE client), routes | Routes are listed in [dashboard.md](dashboard.md) |
+| `app/server.py` | `DashboardServer` (stdlib, binds 127.0.0.1 on the first free port from 3970 to 3979), `Broadcaster` (one queue per SSE client), routes | Routes are listed in [dashboard.md](dashboard.md) |
 | `app/static/index.html` | Every tab's markup | |
 | `app/static/app.js` | All UI logic: SSE handling, one `render<Tab>()` per tab, settings | See the performance rules in [dashboard.md](dashboard.md) |
 | `app/static/style.css` | Dark and light themes | |

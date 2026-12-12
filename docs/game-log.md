@@ -83,7 +83,9 @@ RSI handles have no spaces, so a "name" with whitespace is a ship or object (e.g
 |---|---|
 | `<AttachmentReceived> Player[X] Attachment[full_id, class, id] Status[..] Port[..]` | full loadout at spawn |
 | `<EquipItem> ... Class[..] ... Port[..]`, `<StoreItem> ... Class[..]` | loadout changes |
-| `<CEntityComponentShopUIProvider::SendShopBuyRequest> ... client_price[P] ... itemName[<class>] quantity[Q]`, then `RmShopFlowResponse result[Success]` | purchases. `itemName` is the class name, so `P / Q` is that item's price (`PriceBook`) |
+| Shop terminals: `<CEntityComponentShopUIProvider::SendShopBuyRequest> ... shopId[S] ... client_price[P] ... itemName[<class>] quantity[Q]`, confirmed by `<...ShopUIProvider::RmShopFlowResponse> Response - shopId[S] ... result[Success] type[Buying]` | purchases (and sales: `Sell`). `client_price` is the **total**, so `P / Q` is the unit price (`PriceBook`) |
+| Kiosks and dealerships (cargo offices, ship dealers): `<CEntityComponentShoppingProvider::SendStandardItemBuyRequest> ...` (same fields), confirmed by `<...ShoppingProvider::RmShopFlowResponse> Shop Flow Response - playerId[..] result[Success]`, **with no shop id**. The confirmation answers the request just before it (`common.take_shop_request`). Before 0.15.1 these were missed, including every ship purchase | purchases |
+| **Not logged:** ship claim / insurance / expedite fees, fines, refuel and repair costs, wallet balance. The only claim line seen is `<Claim Failed>` (ASOP errors) | |
 | Notifications `Contract Accepted:`, `Contract Complete: <name> <EM4>[100 Rep] [BP]*</EM4>`, `New Objective:`, `Objective Complete:` | contracts and reputation. The payout isn't logged; the user can type it in |
 | `<EndMission> ... CompletionType[Fail]` | failed contract |
 | Notification `Received Blueprint: <name>: ` | blueprints, linked to the last contract |

@@ -15,6 +15,7 @@ from .config import JsonFile, Settings, data_dir
 from .game_paths import find_installs, pick_install
 from .parsers import LineParser
 from .parsers.common import parse_ts, ts_epoch
+from .economy import summarize
 from .procmon import ProcessMonitor
 from .fps import FrameMonitor, end_trace_session
 from .party import (AVAILABLE as PARTY_AVAILABLE, GroupNet, ShareQueue, make_invite, new_code, normalize_code,
@@ -24,7 +25,7 @@ from .rtss_setup import RtssManager
 from .update import Updater, restart_into
 from .screen import ScreenWatcher, ServerNameReader
 from .servers import ServerHistory
-from .server import Broadcaster, DashboardServer
+from .server import Broadcaster, DashboardServer, static_fingerprint
 from .session_store import SessionStore
 from .state import AppState
 from .tailer import LogTailer
@@ -66,6 +67,9 @@ class Companion:
         self.party: GroupNet | None = None
         self._party_url = None
         self._party_retry = False
+        if self.settings.get("port") == 3111:
+            # One-time move: the dashboard's default port was 3111 before 0.15.1 (a port someone picked stays).
+            self.settings.update({"port": 3970})
         if self.settings.get("group_code") is None:
             # One-time move from versions before 0.14, which used the update code as the group code.
             self.settings.update({"group_code": normalize_code(self.settings.get("update_code") or "")})
@@ -78,6 +82,7 @@ class Companion:
         self.broadcaster = Broadcaster()
         self.raw: deque = deque(maxlen=1500)
         self.events_read = 0   # useful lines (events) in the log being followed - the control window shows it
+        self._build_id = static_fingerprint()   # open dashboard tabs reload when the page itself changed
         self.overlay_request: bool | None = None   # FPS counter on/off asked for from the dashboard
         self.replaying = True
         self.tailer: LogTailer | None = None
@@ -312,6 +317,34 @@ class Companion:
         self._start_tailer()
         return {"ok": True}
 
+    def economy(self, range_: str = "", date_from: str = "", date_to: str = "") -> dict:
+        """GET /api/economy: the Economy tab's own date range, separate from Settings -> History.
+        range_ 'session' (default) = the last session (current Game.log); 'today', '7', '30' = days back; 'all';
+        or local dates date_from..date_to (inclusive)."""
+        now = datetime.now()
+        midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        live_only, label = False, ""
+        if date_from:
+            try:
+                d0 = datetime.strptime(date_from, "%Y-%m-%d")
+                d1 = datetime.strptime(date_to or date_from, "%Y-%m-%d")
+            except ValueError:
+                return {"ok": False, "error": "pick a start and an end date"}
+            d0, d1 = min(d0, d1), max(d0, d1)
+            lo, hi, label = d0.timestamp(), (d1 + timedelta(days=1)).timestamp(), f"{d0:%Y-%m-%d} – {d1:%Y-%m-%d}"
+        elif range_ in ("today", "7", "30"):
+            days = 1 if range_ == "today" else int(range_)
+            lo, hi = (midnight - timedelta(days=days - 1)).timestamp(), float("inf")
+            label = "today" if days == 1 else f"last {days} days"
+        elif range_ == "all":
+            lo, hi, label = 0.0, float("inf"), "all your logs"
+        else:
+            lo, hi, live_only, label = 0.0, float("inf"), True, "last session"
+        out = summarize(self.servers.economy_chunks(live_only=live_only), lo, hi)
+        out.update(ok=True, label=label, indexing=self.servers.scan_status.startswith("scanning"),
+                   scan_status=self.servers.scan_status)
+        return out
+
     def _party_loop(self):
         """Shared group ESP. Traffic is kept minimal (public relays are shared, own relays run on free plans):
         one connection per relay, each message sent once (relays fan it out), sightings the group already has
@@ -459,7 +492,7 @@ class Companion:
     def bootstrap(self) -> dict:
         """Everything a freshly opened dashboard tab needs (sent on connect and after replay / version switch).
         Bulky histories (feed, raw lines, perf samples) only travel here; later they're appended by small events."""
-        return {"app": {"name": APP_NAME, "version": __version__}, "state": self.state.snapshot(),
+        return {"app": {"name": APP_NAME, "version": __version__, "build": self._build_id}, "state": self.state.snapshot(),
                 "feed": self.state.feed_list(), "raw": list(self.raw)[-800:], "samples": self.state.sample_list(), "health": self.health(),
                 "installs": self.installs_info()}
 

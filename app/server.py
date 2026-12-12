@@ -8,7 +8,7 @@ import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import TYPE_CHECKING
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from .config import resource_path
 
@@ -16,6 +16,19 @@ if TYPE_CHECKING:
     from .core import Companion
 
 STATIC_DIR = resource_path("app", "static")
+
+
+def static_fingerprint() -> str:
+    """A short hash of the dashboard's files. An open tab reloads itself when this changes - not only when the
+    version number does (two builds can share a version while testing, and a tab would keep the old page)."""
+    import hashlib
+    h = hashlib.sha256()
+    for name in ("index.html", "app.js", "style.css"):
+        try:
+            h.update((STATIC_DIR / name).read_bytes())
+        except OSError:
+            pass
+    return h.hexdigest()[:12]
 
 
 class Broadcaster:
@@ -143,6 +156,9 @@ def make_handler(app: "Companion"):
                 return self._json(app.bootstrap())
             if path == "/api/installs":
                 return self._json(app.installs_info())
+            if path == "/api/economy":                     # ?range=session|today|7|30|all  or  ?from=&to=
+                q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+                return self._json(app.economy(q.get("range", ""), q.get("from", ""), q.get("to", "")))
             self.send_error(404)
 
         def do_POST(self):
@@ -213,7 +229,7 @@ def make_handler(app: "Companion"):
 
 class DashboardServer:
     """Local-only HTTP server (127.0.0.1). Takes the first free port from `port` to port+9, so a second
-    copy of the app silently lands on 3112. Routes: make_handler / docs/dashboard.md."""
+    copy of the app silently lands on 3971. Routes: make_handler / docs/dashboard.md."""
 
     def __init__(self, app: "Companion", port: int):
         self.app = app

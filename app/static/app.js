@@ -56,8 +56,10 @@ function connect() {
   const es = new EventSource("/events");
   es.addEventListener("bootstrap", (e) => {
     const b = JSON.parse(e.data);
-    // Reconnected to a newer SC DataLink (e.g. after an update)? Reload to get the new dashboard.
-    if (loadedVersion && b.app.version !== loadedVersion) { location.reload(); return; }
+    // Reconnected to a different SC DataLink (an update, or a rebuild with the same version)? Reload to get its page.
+    const build = `${b.app.version}/${b.app.build || ""}`;
+    if (loadedBuild && build !== loadedBuild) { location.reload(); return; }
+    loadedBuild = build;
     loadedVersion = b.app.version;
     applyBootstrap(b);
   });
@@ -88,6 +90,7 @@ function connect() {
   es.onopen = () => setConn(true);
 }
 let loadedVersion = null;
+let loadedBuild = null;
 const verLess = (a, b) => { const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number);
   for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); } return false; };
 function applyBootstrap(b) {
@@ -578,16 +581,73 @@ $("#srv-named").addEventListener("click", (e) => {
 });
 
 // --------------------------------------------------------------- economy
+// The Economy tab has its own range (separate from Settings -> History). It asks /api/economy, which answers from
+// the indexed logs; "Last session" and ranges reaching today refresh as new purchases come in (at most every 5 s).
+let ecoRange = { range: "session" }, ecoData = null, ecoAt = 0, ecoBusy = false;
+async function fetchEconomy(force = false) {
+  if (ecoBusy || (!force && Date.now() - ecoAt < 5000)) return;
+  ecoBusy = true;
+  try {
+    const q = new URLSearchParams(ecoRange.from ? { from: ecoRange.from, to: ecoRange.to } : { range: ecoRange.range });
+    const r = await fetch("/api/economy?" + q);
+    const d = await r.json();
+    if (!d.ok) { toast(d.error, "bad"); return; }
+    ecoData = d; ecoAt = Date.now();
+    if (activeTab === "economy") renderEconomyRange();
+  } catch (_) { /* reconnecting */ } finally { ecoBusy = false; }
+}
+const bar = (pct) => `<span class="eco-bar"><span style="width:${Math.max(1, Math.min(100, pct))}%"></span></span>`;
+function renderEconomyRange() {
+  const d = ecoData; if (!d) return;
+  $("#eco-label").textContent = `${d.label}${d.indexing ? ` · still indexing old logs (${d.scan_status})` : ""}`;
+  const session = !ecoRange.from && ecoRange.range === "session";
+  html("#eco-tiles", [
+    tile("Spent", fmtN(d.spent), `${fmtN(d.purchases_count)} purchases`),
+    tile("Sold", fmtN(d.sold), "shop sales"),
+    tile("Received", fmtN(d.received), "sent to you by players"),
+    session ? tile("Contract payouts", fmtN(S.economy.payouts), "entered by you") : "",
+    tile("Net", (d.net >= 0 ? "+" : "") + fmtN(d.net), `aUEC · ${d.label}`),
+    tile("Contracts done", fmtN(d.contracts_done), `+${fmtN(d.rep)} rep`),
+  ].join(""));
+  table("#eco-cats", ["Category", "Spent#", "Share", "Buys#"], d.categories.map((c) =>
+    `<tr><td>${esc(c.category)}</td><td class="num">${fmtN(c.spent)}</td><td>${bar(c.share)} <span class="small muted">${c.share}%</span></td>
+     <td class="num">${c.buys}</td></tr>`), "No purchases in this range.");
+  table("#eco-top", ["Item", "Category", "Qty#", "Spent#"], d.top_items.map((i) =>
+    `<tr><td title="${esc(i.item)}">${esc(i.name)}</td><td class="small muted">${esc(i.category)}</td><td class="num">${fmtN(i.qty)}</td>
+     <td class="num">${fmtN(i.spent)}</td></tr>`), "No purchases in this range.");
+  table("#eco-repeat", ["Item", "Times bought#", "Qty#", "Spent#"], d.repeat_items.map((i) =>
+    `<tr><td title="${esc(i.item)}">${esc(i.name)} <span class="small muted">${esc(i.category)}</span></td><td class="num">${i.times}</td>
+     <td class="num">${fmtN(i.qty)}</td><td class="num">${fmtN(i.spent)}</td></tr>`), "Nothing bought more than once in this range.");
+  const maxDay = Math.max(1, ...d.by_day.map((x) => x.spent));
+  table("#eco-days", ["Day", "Spent#", ""], d.by_day.slice().reverse().map((x) =>
+    `<tr><td>${esc(x.day)}</td><td class="num">${fmtN(x.spent)}</td><td>${bar(100 * x.spent / maxDay)}</td></tr>`), "No purchases in this range.");
+  $("#eco-pcount").textContent = d.purchases_total > d.purchases.length ? `newest ${d.purchases.length} of ${fmtN(d.purchases_total)}` : "";
+  table("#purchases", ["When", "Item", "Qty#", "Price#", "Shop"],
+    d.purchases.map((p) => `<tr><td class="small">${session ? tLocal(p.ts) : dLocal(p.ts)}</td><td title="${esc(p.item)}">${esc(p.name)}${p.kind === "sell" ? ' <span class="tag good">sold</span>' : ""}
+      <span class="small muted">${esc(p.category)}</span></td><td class="num">${p.quantity}</td>
+      <td class="num">${fmtN(p.price)}</td><td class="small muted">${esc(p.shop)}</td></tr>`), "No purchases in this range.");
+  table("#transfers", ["When", "From", "Amount#"],
+    d.transfers.map((t) => `<tr><td class="small">${session ? tLocal(t.ts) : dLocal(t.ts)}</td><td>${esc(t.from)}</td><td class="num">${fmtN(t.amount)}</td></tr>`),
+    "No money received in this range.");
+}
+function setEcoRange(r) {
+  ecoRange = r;
+  $$(".eco-quick button").forEach((b) => b.classList.toggle("on", !r.from && b.dataset.range === r.range));
+  ecoData = null; $("#eco-label").textContent = "loading…";
+  fetchEconomy(true);
+}
+$$(".eco-quick button").forEach((b) => b.onclick = () => setEcoRange({ range: b.dataset.range }));
+$("#eco-apply").onclick = () => {
+  const from = $("#eco-from").value, to = $("#eco-to").value || from;
+  if (!from) { toast("Pick a From date", "warn"); return; }
+  setEcoRange({ from, to });
+};
 function renderEconomy() {
   const e = S.economy;
-  html("#eco-tiles", [
-    tile("Spent", fmtN(e.spent), "shop purchases"),
-    tile("Sold", fmtN(e.sold), "shop sales"),
-    tile("Received", fmtN(e.received), "player transfers"),
-    tile("Contract payouts", fmtN(e.payouts), "entered by you"),
-    tile("Net", (e.net >= 0 ? "+" : "") + fmtN(e.net), "aUEC this session"),
-    tile("Rep earned", fmtN(e.rep), `${fmtN(e.contracts_done)} contracts done`),
-  ].join(""));
+  // ranges that reach "now" keep up with new purchases; fixed date ranges in the past only load once
+  const live = !ecoRange.from && ["session", "today", "7", "30", "all"].includes(ecoRange.range);
+  if (!ecoData || live) fetchEconomy(!ecoData);
+  if (ecoData) renderEconomyRange();
   const focused = document.activeElement && document.activeElement.classList.contains("payout");
   if (!focused) {
     table("#contracts", ["Accepted", "Contract", "Status", "Rep#", "Blueprints", "Payout (aUEC)"],
@@ -597,11 +657,6 @@ function renderEconomy() {
         <td><input class="payout" type="number" min="0" data-key="${esc(c.key)}" value="${c.payout ?? ""}" placeholder="-" style="width:120px"></td></tr>`),
       "No contracts this session.");
   }
-  table("#purchases", ["Time", "Item", "Qty#", "Price#", "Shop"],
-    e.purchases.map((p) => `<tr><td>${tLocal(p.ts)}</td><td>${esc(p.item)}${p.kind === "sell" ? ' <span class="tag good">sold</span>' : ""}</td><td class="num">${p.quantity}</td>
-      <td class="num">${fmtN(p.price)}</td><td class="small muted">${esc(p.shop)}</td></tr>`), "No purchases this session.");
-  table("#transfers", ["Time", "From", "Amount#"],
-    e.transfers.map((t) => `<tr><td>${tLocal(t.ts)}</td><td>${esc(t.from)}</td><td class="num">${fmtN(t.amount)}</td></tr>`), "No transfers this session.");
 }
 $("#contracts").addEventListener("change", (e) => {
   const i = e.target.closest("input.payout"); if (!i) return;
@@ -770,7 +825,7 @@ function renderSettings() {
 const saveSettings = (o) => post("/api/settings", o);
 $("#set-esp").onchange = (e) => saveSettings({ esp_active_minutes: Number(e.target.value) || 15 });
 $("#set-keep").onchange = (e) => saveSettings({ keep_sessions: Number(e.target.value) || 10 });
-$("#set-port").onchange = (e) => saveSettings({ port: Number(e.target.value) || 3111 });
+$("#set-port").onchange = (e) => saveSettings({ port: Number(e.target.value) || 3970 });
 $("#set-sound").onchange = (e) => { saveSettings({ alert_sound: e.target.checked }); if (e.target.checked) beep(false); };
 $("#set-orgs").onchange = (e) => saveSettings({ org_lookup: e.target.checked });
 $("#test-capture").onclick = async () => {

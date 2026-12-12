@@ -24,7 +24,7 @@
 
 | Key | Default | Meaning |
 |---|---|---|
-| `port` | 3111 | Dashboard port. The next free one is used if it's busy |
+| `port` | 3970 | Dashboard port. The next free one is used if it's busy |
 | `version`, `custom_paths` | `LIVE`, [] | Which install to follow; extra install folders |
 | `keep_sessions` | 10 | Session log folders to keep |
 | `esp_active_minutes` | 15 | How long a player counts as "nearby now" |

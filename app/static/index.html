@@ -267,15 +267,44 @@
 
   <!-- ECONOMY -->
   <section id="tab-economy" class="tab">
+    <div class="card eco-range">
+      <div class="row hist-row">
+        <b>Show</b>
+        <span class="eco-quick">
+          <button data-range="session" class="on">Last session</button><button data-range="today">Today</button>
+          <button data-range="7">7 days</button><button data-range="30">30 days</button><button data-range="all">All</button>
+        </span>
+        <label>From <input type="date" id="eco-from"></label>
+        <label>To <input type="date" id="eco-to"></label>
+        <button id="eco-apply">Apply</button>
+        <span class="muted small" id="eco-label"></span>
+      </div>
+    </div>
     <div class="tiles" id="eco-tiles"></div>
-    <div class="card">
-      <div class="card-head"><h2>Contracts</h2></div>
-      <div class="note small">The game log does not record contract payouts - type the aUEC you got in the box (saved to your economy log).</div>
-      <table class="tbl" id="contracts"></table>
+    <div class="note small">Built from your shop purchases and sales, money other players sent you, and completed contracts
+      - in all your logs. <b>Not in the game log:</b> ship claim / insurance / expedite fees, fines, refuel and repair costs,
+      and your wallet balance. What re-equipping after a claim costs <i>is</i> here - it's the gear you buy afterwards
+      (see "Bought again and again").</div>
+    <div class="grid2">
+      <div class="card"><div class="card-head"><h2>Where the money went</h2></div><table class="tbl" id="eco-cats"></table></div>
+      <div class="card"><div class="card-head"><h2>Biggest purchases</h2><span class="muted small">by total spent</span></div>
+        <table class="tbl" id="eco-top"></table></div>
     </div>
     <div class="grid2">
-      <div class="card"><div class="card-head"><h2>Purchases</h2></div><table class="tbl" id="purchases"></table></div>
+      <div class="card"><div class="card-head"><h2>Bought again and again</h2>
+        <span class="muted small">restocking ammo, meds and gear you keep losing</span></div>
+        <table class="tbl" id="eco-repeat"></table></div>
+      <div class="card"><div class="card-head"><h2>Spending per day</h2></div><table class="tbl" id="eco-days"></table></div>
+    </div>
+    <div class="grid2">
+      <div class="card"><div class="card-head"><h2>Purchases</h2><span class="muted small" id="eco-pcount"></span></div>
+        <table class="tbl" id="purchases"></table></div>
       <div class="card"><div class="card-head"><h2>Money received</h2></div><table class="tbl" id="transfers"></table></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Contracts this session</h2></div>
+      <div class="note small">The game log does not record contract payouts - type the aUEC you got in the box (saved to your economy log).</div>
+      <table class="tbl" id="contracts"></table>
     </div>
   </section>
 
