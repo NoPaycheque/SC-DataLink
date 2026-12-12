@@ -41,6 +41,20 @@ jobs:
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"   # no FUSE on the build machine
         run: bash packaging/linux/build_appimage.sh
+      - name: Start it (virtual screen) and check the dashboard answers
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          sudo apt-get install -y -qq xvfb > /dev/null
+          xvfb-run -a dist/SCDataLink-x86_64.AppImage --no-browser > smoke.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fs http://127.0.0.1:3970/api/health > health.json; then break; fi
+            sleep 1
+          done
+          cat health.json || { echo "dashboard never answered"; cat smoke.log; exit 1; }
+          python -c "import json; h = json.load(open('health.json')); assert h['ok'], h; print('started OK:', h['log_status'])"
+          curl -fs http://127.0.0.1:3970/ | grep -q "SC DataLink" || { echo "dashboard page missing"; exit 1; }
+          pkill -f SCDataLink || true
       - uses: actions/upload-artifact@v4
         with:
           name: SCDataLink-x86_64.AppImage
