@@ -27,8 +27,20 @@ DEFAULT_SETTINGS = {
     "window_pos": None,         # [x, y] of the control window, restored on start (and after updates)
     "rtss_close_on_exit": True, # end RivaTuner when SC DataLink closes (untick if you use RTSS for other games)
     "server_name_ocr": True,    # read the server name off the 'Connecting to <name>.' dialog (main menu only)
+    "clips_on": False,          # keep OBS's replay buffer running for clips (clips.py; needs OBS with WebSocket on)
+    "clip_seconds": 60,         # clip length = how much OBS keeps in its replay buffer
+    "clip_quality": "Small",    # OBS Simple output: Stream / Small / HQ / Lossless (Advanced mode: set in OBS)
+    "clip_hotkey": "alt+f10",   # system-wide hotkey that saves a clip (Windows)
+    "clip_on_death": True,      # save a clip automatically when you die or lose a ship...
+    "clip_on_kill": True,       # ...or destroy someone's ship
+    "clip_delay": 12,           # s to wait after that event before saving (so the aftermath is in the clip)
     "browser": "",              # exe path of the browser that opens the dashboard; "" = Windows' default (browsers.py)
     "log_scope": "all",         # which old logs (LogBackups) feed the stats: all / 50 / 20 / 10 / 5 newest / patch / build
+    "auto_close_minutes": 60,   # close SC DataLink after this long without Star Citizen running (0 = never)
+    "mining_ocr": True,         # read mining signatures, rock scans and cargo off the screen (mining.py)
+    "mining_place": "auto",
+    "mining_hq_quality": 700,   # a mined rock with an ore of this quality or better goes in the group's rock log
+    "mining_tally_since": "",   # start of the group mining tally (UTC ISO); "" = the last 12 hours     # where you mine: "auto" = where your last quantum jump went, or a location slug
     "wallet_ocr": True,         # read your aUEC balance off the mobiGlas, and claim fees / landing prices (wallet.py)
     "update_code": "",          # (earlier versions: private update code; only read once to seed group_code)
     "group_code": None,         # shared-ESP group code ("" = no group; None = not set yet -> taken from update_code once)

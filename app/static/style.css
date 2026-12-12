@@ -198,3 +198,25 @@ button.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 5
 .lo-group h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-2); margin: 10px 0 4px; }
 .lo-group .tbl td { padding-top: 3px; padding-bottom: 3px; }
 .lo-total { margin-top: 10px; }
+
+/* Mining tab */
+#tab-mining .big { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#tab-mining tr.muted td { opacity: .55; }
+#tab-mining td.muted { opacity: .5; }
+
+/* Settings sub-tabs (General / History / Performance / Raw log) */
+.subtabs { display: flex; gap: 6px; margin: 0 0 14px; flex-wrap: wrap; }
+.subtabs button { background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 5px 14px;
+  color: var(--text-2); }
+.subtabs button.active { color: var(--text); border-color: var(--accent); }
+.subtab { display: none; } .subtab.active { display: block; }
+/* top bar: Save clip (only while OBS's replay buffer runs) */
+#top-clip { padding: 3px 10px; font-size: 12px; }
+#top-clip[hidden] { display: none; }
+.mine-q-row { margin: 6px 0; align-items: center; gap: 10px; }
+
+#ucfg tr.ucfg-cat td { padding-top: 14px; border-bottom: 1px solid var(--border); color: var(--accent); }
+/* Group tab: the online-member count is information, not an alert */
+.badge.count { background: transparent; color: var(--accent); border: 1px solid var(--accent); font-weight: 600;
+  padding: 0 5px; line-height: 15px; }
+.badge.attn { background: var(--warn); color: var(--on-accent); }

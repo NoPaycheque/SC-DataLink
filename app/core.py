@@ -27,12 +27,16 @@ from .rtss_setup import RtssManager
 from .update import Updater, restart_into
 from .screen import ScreenWatcher, ServerNameReader
 from .wallet import WalletLedger, WalletReader
+from .mining import MiningData, MiningLedger, MiningReader, clean_record
+from .usercfg import UserCfg
+from .clips import Clips, Hotkey, parse_hotkey
 from .servers import LOG_SCOPES, ServerHistory
 from .server import Broadcaster, DashboardServer, static_fingerprint
 from .session_store import SessionStore
 from .state import AppState
 from .tailer import LogTailer
 
+MINING_RESEND_S = 1800      # re-send our own mining records every 30 min (and when a member comes online)
 log = logging.getLogger("scdatalink")
 
 
@@ -97,6 +101,19 @@ class Companion:
         self.wallet = WalletReader(self.stop_event, lambda: bool(self.settings.get("wallet_ocr")),
                                    self.wallet_ledger, self._mark_dirty)
         self.state.wallet = self.wallet
+        self.mining_data = MiningData(self.root / "mining_data.json")
+        self.mining_ledger = MiningLedger(self.root / "mining.json")
+        self.mining = MiningReader(self.stop_event, lambda: bool(self.settings.get("mining_ocr")), self.mining_data,
+                                   self.mining_ledger, self.mining_place, self._mark_dirty,
+                                   player=lambda: self.state.me.get("name"), share=self.state.share_mining,
+                                   ship=self._current_ship_class)
+        self.state.mining_view = self.mining_info
+        self.state.mining_remote = self.mining_remote
+        self.usercfg = UserCfg(self.root / "usercfg_backups")
+        self.clips = Clips(self.settings, self.stop_event, self._mark_dirty)
+        self.state.clips = self.clips
+        self.state.clips_view = self.clips_info
+        self._hotkey: Hotkey | None = None
         self.party: GroupNet | None = None
         self._party_url = None
         self._party_retry = False
@@ -110,6 +127,7 @@ class Companion:
         self._party_thread = threading.Thread(target=self._party_loop, name="PartyLoop", daemon=True)
         self.updater = Updater(self.root, self.stop_event, self._mark_dirty, auto_install=self.update_install)
         self.quit_requested = False  # set after an update is installed; the control window then closes
+        self._game_seen = time.time()  # the game was last running (or the app started): see auto_close_in()
         self.state.update_info = self.updater.info
         self.parser = LineParser()
         self.broadcaster = Broadcaster()
@@ -139,6 +157,9 @@ class Companion:
         self.screen.start()
         self.namer.start()
         self.wallet.start()
+        self.mining.start()
+        self.clips.start()
+        self._sync_hotkey()
         # A crash / forced close can leave our ETW trace session running in Windows: end it. (When the overlay
         # starts on its own, PresentMon's --stop_existing_session replaces the old session instead - running
         # the cleanup then could race with and end the fresh session.)
@@ -394,6 +415,7 @@ class Companion:
         are never re-sent (including ones someone else shared first), and what's left is bundled into at most
         one message every ~5 s."""
         queue = ShareQueue()
+        mining_sent = 0.0          # when our mining records were last re-sent (see docs/mining.md)
 
         def on_message(sender, item):
             queue.note_remote(item)                 # someone already shared it -> we won't repeat it
@@ -424,11 +446,21 @@ class Companion:
                 for msg in outbox:
                     queue.add(msg)
                 if self.party.state != "connected":
-                    queue.pending.clear()  # can't send right now: don't build up a backlog
+                    # can't send right now: don't build up a backlog - except mining records (they're records)
+                    queue.pending = [p for p in queue.pending if p.get("k") == "mine"][-300:]
                     continue
+                if self.state.mining_resend or time.time() - mining_sent > MINING_RESEND_S:
+                    # Re-send our own mining records of the last 12 h, so members who were offline, joined
+                    # late or missed a message end up with the same tally (they drop ones they already have).
+                    self.state.mining_resend = False
+                    mining_sent = time.time()
+                    me_name = self.state.me.get("name") or "you"
+                    since = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(time.time() - 12 * 3600))
+                    for r in self.mining_ledger.own_group(me_name, since):
+                        queue.add({"k": "mine", **{k: v for k, v in r.items() if k != "player"}})
                 items = queue.due()
-                if items:
-                    self.party.broadcast({"k": "batch", "items": items})
+                for i in range(0, len(items), 40):        # keep each message well under relay size limits
+                    self.party.broadcast({"k": "batch", "items": items[i:i + 40]})
             except Exception:
                 log.exception("party loop")
 
@@ -531,6 +563,11 @@ class Companion:
             if time.time() - last_flush > 5:
                 self.store.flush()
                 last_flush = time.time()
+            left = self.auto_close_in()
+            if left is not None and left <= 0 and not self.quit_requested:
+                log.info("Star Citizen hasn't run for %s min: closing (setting auto_close_minutes)",
+                         self.settings.get("auto_close_minutes"))
+                self.quit_requested = True   # the control window closes everything, like after an update
 
     # -------------------------------------------------------------------- api
     def bootstrap(self) -> dict:
@@ -539,6 +576,18 @@ class Companion:
         return {"app": {"name": APP_NAME, "version": __version__, "build": self._build_id}, "state": self.state.snapshot(),
                 "feed": self.state.feed_list(), "raw": list(self.raw)[-800:], "samples": self.state.sample_list(), "health": self.health(),
                 "installs": self.installs_info()}
+
+    def auto_close_in(self) -> float | None:
+        """Seconds until SC DataLink closes itself because Star Citizen hasn't run for auto_close_minutes (so a
+        forgotten copy doesn't keep showing its player as online to the group). None = it won't (game running,
+        or the setting is 0)."""
+        try:
+            mins = float(self.settings.get("auto_close_minutes") or 0)
+        except (TypeError, ValueError):
+            mins = 0
+        if mins <= 0 or self.state.game_running:
+            return None
+        return self._game_seen + mins * 60 - time.time()
 
     def health(self) -> dict:
         """Cheap status summary for the control window (every second) and /api/health."""
@@ -553,6 +602,7 @@ class Companion:
                 "log_status": status, "history": dict(h) if h else None,
                 "lines": self.history_lines if h else (t.lines_read if t else 0), "events": self.events_read,
                 "game_running": self.state.game_running, "game": self.state.game_proc,
+                "auto_close_in": self.auto_close_in(),
                 "player": self.state.me.get("name"), "shard": self.state.shard,
                 "server": self._server_brief(),
                 "screen": self.screen.status if self.settings.get("screen_capture") else "off",
@@ -594,14 +644,39 @@ class Companion:
                 changes.pop("browser")          # only a browser Windows lists as installed (or "" = default)
             else:
                 changes["browser"] = b
+        if "clip_hotkey" in changes and not parse_hotkey(str(changes["clip_hotkey"] or "")):
+            return {"ok": False, "error": "hotkey: use something like alt+f10, ctrl+shift+s or f9"}
+        if "clip_quality" in changes and changes["clip_quality"] not in ("Stream", "Small", "HQ", "Lossless"):
+            changes.pop("clip_quality")
+        for k, lo, hi in (("clip_seconds", 10, 600), ("clip_delay", 5, 30)):
+            if k in changes:
+                try:
+                    changes[k] = max(lo, min(hi, int(changes[k])))
+                except (TypeError, ValueError):
+                    changes.pop(k)
         if "log_scope" in changes and str(changes["log_scope"]) not in LOG_SCOPES:
             changes.pop("log_scope")
+        if "auto_close_minutes" in changes:
+            try:
+                changes["auto_close_minutes"] = max(0, min(1440, int(changes["auto_close_minutes"])))
+            except (TypeError, ValueError):
+                changes.pop("auto_close_minutes")
+        if "mining_hq_quality" in changes:
+            try:
+                changes["mining_hq_quality"] = max(0, min(1000, int(changes["mining_hq_quality"])))
+            except (TypeError, ValueError):
+                changes.pop("mining_hq_quality")
+        if "mining_place" in changes:
+            mp = str(changes["mining_place"] or "auto")
+            changes["mining_place"] = mp if mp == "auto" or mp in self.mining_data.locations else "auto"
         if "relay_url" in changes:
             changes["relay_url"] = (changes["relay_url"] or "").strip()
         if "fps_overlay" in changes:
             # The control window owns the overlay (Tk thread): it picks this up on its next refresh (~1 s).
             self.overlay_request = bool(changes.pop("fps_overlay"))
         vals = self.settings.update(changes)
+        if "clips_on" in changes or "clip_hotkey" in changes:
+            self._sync_hotkey()
         if "log_scope" in changes:
             self.servers.scope = self._log_scope()   # merged views notice it via ServerHistory.files_key()
         if changes.get("perf_live") is False:
@@ -618,6 +693,8 @@ class Companion:
         info = dict(info)
         exe = info.pop("exe", "")
         self.state.set_game(running, info)
+        if running:
+            self._game_seen = time.time()
         if not running or not exe or info.get("pid") == self._followed_pid:
             return
         self._followed_pid = info.get("pid")
@@ -633,6 +710,134 @@ class Companion:
             self.installs = find_installs(self.settings.get("custom_paths"))
             threading.Thread(target=self.switch_version, args=(match["version"],), name="FollowInstall",
                              daemon=True).start()
+
+    # ---------------------------------------------------------------- clips (OBS)
+    def _sync_hotkey(self):
+        """The clip hotkey is registered while clips are on (Windows); re-registered when it changes."""
+        want = (self.settings.get("clip_hotkey") or "") if (IS_WINDOWS and self.settings.get("clips_on")) else ""
+        if self._hotkey and self._hotkey.text == want:
+            return
+        if self._hotkey:
+            self._hotkey.stop()
+            self._hotkey = None
+        if want:
+            self._hotkey = Hotkey(want, lambda: self.clips.save("Clip"))
+            self._hotkey.start()
+
+    def clip_save(self) -> dict:
+        """POST /api/clip_save: save the last N seconds now (the dashboard's button)."""
+        if not self.clips.buffer_on:
+            return {"ok": False, "error": f"no replay buffer running ({self.clips.status})"}
+        self.clips.save("Clip")
+        return {"ok": True}
+
+    def clips_info(self) -> dict:
+        i = self.clips.info()
+        hk = self._hotkey
+        i["hotkey"] = {"text": self.settings.get("clip_hotkey"), "ok": None if hk is None else hk.ok,
+                       "presses": hk.presses if hk else 0,
+                       "last": datetime.fromtimestamp(hk.last_press).isoformat(timespec="seconds")
+                       if hk and hk.last_press else None}
+        return i
+
+    def usercfg_info(self) -> dict:
+        """GET /api/usercfg: our USER.cfg settings for the install being followed, and what the game made of them."""
+        return self.usercfg.info(self.install, bool(self.state.game_running))
+
+    def usercfg_save(self, values: dict, custom: str | None = None) -> dict:
+        """POST /api/usercfg {values: {cvar: value | null}, custom: "name = value" lines}: write them to USER.cfg
+        (the game reads it at its next start)."""
+        r = self.usercfg.save(self.install, values if isinstance(values, dict) else {},
+                              custom if isinstance(custom, str) else None)
+        if r.get("ok"):
+            r["info"] = self.usercfg_info()
+        return r
+
+    def _current_ship_class(self) -> str | None:
+        """The ship you're in (or last flew) from the live log, e.g. MISC_Prospector - for the mining reader."""
+        try:
+            with self.servers.lock:
+                cur = self.servers.live_ships.current()
+        except Exception:  # noqa: BLE001
+            return None
+        return (cur or {}).get("class")
+
+    def mining_place(self) -> str | None:
+        """Where you're mining: the location picked on the Mining tab, or where your last quantum jump went."""
+        picked = str(self.settings.get("mining_place") or "")
+        if picked and picked != "auto" and picked in self.mining_data.locations:
+            return picked
+        return self.mining_data.place_for(self.state.location.get("arrived"))
+
+    def mining_info(self) -> dict:
+        """The Mining tab (kept small: the location's chart and the last readings, not the whole data file)."""
+        d, r = self.mining_data, self.mining
+        place = self.mining_place()
+        info = d.place_info(place)
+        sig = dict(r.signature) if r.signature else None
+        if sig:
+            sig.pop("t", None)
+            sig["decoded"] = d.decode(sig["value"], sig.get("place") or place)[:8]
+            sig["place_name"] = (d.place_info(sig.get("place")) or {}).get("name")
+        return {"status": r.status if self.settings.get("mining_ocr") else "off",
+                "data_version": d.version, "place": place, "place_name": info and info["name"],
+                "place_system": info and info["system"],
+                "auto_place": d.place_for(self.state.location.get("arrived")),
+                "picked": self.settings.get("mining_place") or "auto",
+                "chart": d.chart(place), "signature": sig, "results": r.results, "cargo": r.cargo,
+                "scans": self.mining_ledger.recent(15), "tally": self.mining_ledger.tally(place),
+                "group": self.mining_ledger.group_tally(self.mining_since(), self.mining_min_q()),
+                "sharing": bool(self.party and self.settings.get("party_share"))}
+
+    def mining_min_q(self) -> int:
+        """The quality cutoff for a "quality rock" (the Mining tab's slider, setting mining_hq_quality)."""
+        try:
+            return max(0, min(1000, int(self.settings.get("mining_hq_quality"))))
+        except (TypeError, ValueError):
+            return 700
+
+    def mining_since(self) -> str:
+        """Start of the group mining tally: when someone pressed "Start a new tally", or the last 12 hours."""
+        picked = str(self.settings.get("mining_tally_since") or "")
+        if picked:
+            return picked
+        t = time.time() - 12 * 3600
+        return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t)) + ".000Z"
+
+    def mining_remote(self, peer: str, payload: dict) -> dict | None:
+        """A group member's mining record (decrypted, signature checked): stored if new."""
+        rec = clean_record(payload, peer)
+        if rec and self.mining_ledger.add_group(rec):
+            self._mark_dirty()
+            return rec
+        return None
+
+    def mining_tally(self, action: str) -> dict:
+        """POST /api/mining_tally {action: "reset" | "12h"}: start a new running tally now, or go back to 12 h."""
+        if action == "reset":
+            t = time.time()
+            self.settings.update({"mining_tally_since": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t)) + ".000Z"})
+        elif action == "12h":
+            self.settings.update({"mining_tally_since": ""})
+        self.state.dirty = True
+        return {"ok": True, "since": self.mining_since()}
+
+    def mining_csv(self) -> str:
+        """GET /api/mining_csv: the group mining log of the current tally, for your records."""
+        return self.mining_ledger.group_csv(self.mining_since(), self.mining_min_q())
+
+    def mining_places(self) -> dict:
+        """GET /api/mining_places: every location with mining data (the Mining tab's location picker)."""
+        return {"places": self.mining_data.place_list(), "data_version": self.mining_data.version}
+
+    def mining_decode(self, value: str, place: str = "") -> dict:
+        """GET /api/mining_decode?sig=8000[&place=cru-l1]: decode a signature typed in by hand."""
+        try:
+            v = int(re.sub(r"[^\d]", "", value or ""))
+        except ValueError:
+            return {"ok": False, "error": "type a signature number, e.g. 8000"}
+        place = place if place in self.mining_data.locations else self.mining_place()
+        return {"ok": True, "value": v, "place": place, "decoded": self.mining_data.decode(v, place)[:12]}
 
     def browsers_info(self) -> dict:
         """GET /api/browsers: the installed browsers for Settings, and the one chosen."""

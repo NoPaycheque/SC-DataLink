@@ -73,7 +73,7 @@ RSI handles have no spaces, so a "name" with whitespace is a ship or object (e.g
 ## Ships
 - **`<Vehicle Control Flow> CVehicleMovementBase::ClearDriver: Local client node [<your geid>] releasing control token for 'ESPR_Talon_978989663832' [978989663832]`**: you **left** the pilot seat of that ship. This is the most reliable "you flew this" marker.
 - **`SetVehicleSpawningInformations - VehicleEntityId: [id]`**: a ship was retrieved at a terminal. The class isn't on this line.
-- **`<Player Selected Quantum Target - Local> ... | NOT AUTH | ESPR_Talon_978989663832[978989663832]|...`** and **`<Quantum Drive Arrived ...>`**: quantum travel in that ship. This means you are in it.
+- **`<Player Selected Quantum Target - Local> ... | NOT AUTH | ESPR_Talon_978989663832[978989663832]|...`** and **`<Quantum Drive Arrived ...>`**: quantum travel in that ship. This means you are in it. The select line also names the destination: `Player has selected point LOC_RR_S2_L1 as their destination` (`QT_DEST_RE`). Where you arrive is the Mining tab's location (`LOC_RR_S2_L1` = CRU-L1). **Mining itself (pings, scans, fracturing, ore) is not logged at all.**
 - **Sitting down isn't logged.** "Flying now" is therefore a best guess, set by any of:
   - a QT jump;
   - boarding your own ship's channel;
@@ -102,7 +102,7 @@ What the log lacks about money is read with Windows OCR (checked on 4K screensho
 - **Landing services:** mobiGlas -> Landing shows `Welcome to <place>. Please choose a service:` and `AUTO ¤ <price>` for Repair, Restock, Refuel Quantum and Refuel Hydrogen. Opening that page logs nothing.
 - **The font:** the game's fonts are thin and stylised (`V` reads as `U`, `8` as `B`, `K` as `H`, `0` as `O`), and a big read often skips a number entirely. So numbers are re-read from a tight crop with a few contrast settings (`wallet.prep`).
 - **Exact amounts** come from the balance: the change between two readings, minus what the log explains (`economy.wallet_costs`).
-| `Entity : 'MineableRock_<kind>_<Rock>_<size>_<id> - Class(...)'` | rocks streamed in near you (Mining tab) |
+| `Entity : 'MineableRock_<kind>_<Rock>_<size>_<id> - Class(...)'` | rocks streamed in near you. **Rare and unreliable:** a few lines in some sessions, none during a whole mining session on 2026-12-12 (4.10.3). Parsed but no longer shown; the Mining tab reads the screen instead ([mining.md](mining.md)) |
 
 ## Notifications span lines
 `<SHUDEvent_OnNotification> Added notification "...text..." [N] to queue` can carry newlines inside the quotes. `LineParser` collects lines until the closing `" [N] to queue` and only then calls `parse_notification`.

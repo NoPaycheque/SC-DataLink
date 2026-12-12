@@ -8,6 +8,9 @@
 |---|---|---|
 | `settings.json` | `config.Settings` | Every setting (below). Written atomically, only when a value changes |
 | `contacts.json` | `AppState.set_contact`, auto-hostiles | Friendly and hostile players: `{name: {status, origin, since}}` |
+| `usercfg_backups/` | `UserCfg.save` (usercfg.py) | A copy of the game's USER.cfg before each change from Settings → Game settings (the newest 20) |
+| `mining.json` | `MiningLedger` (mining.py) | Rocks you scanned `{scans: [...]}` (newest 2000), and the group mining log `{group: [...]}` (yours and your group's found / mined records, newest 5000). Not in any log: keep it |
+| `mining_data.json` | `MiningData.refresh` | The latest spawn data from GitHub (`app/data/mining.json`), at most a day old. Used when newer than the bundled copy; safe to delete |
 | `wallet.json` | `WalletLedger` (wallet.py) | Balance readings off the mobiGlas `[{ts, value, opened, first}]` and screens seen `[{ts, last, kind: claim_screen / claim_done / expedite / landing, vehicle, fee, location, prices}]`. Not in any log, so never rebuilt: keep it |
 | `server_history.json` | `ServerHistory.save` | Per-`LogBackups`-file results: visits, errors, players, ships, prices. Dropped when `CACHE_VERSION` or the app version changes |
 | `server_names.json` | `ServerNames` | Shard to pretty name, with source `user` or `screen`. A typed name always wins |
@@ -35,8 +38,13 @@
 | `flyer_min_fights`, `flyer_min_days` | 2, 3 | Frequent-flyer thresholds |
 | `screen_capture`, `capture_mode`, `capture_monitor` | true, game, 1 | Death and injury screenshots |
 | `server_name_ocr` | true | Read server names off the connect dialog |
+| `clips_on`, `clip_seconds`, `clip_quality`, `clip_hotkey`, `clip_on_death`, `clip_on_kill`, `clip_delay` | off, 60, "Small", "alt+f10", on, on, 12 | Clips through OBS ([clips.md](clips.md)). The hotkey is checked by `parse_hotkey`; length 10-600 s, delay 5-30 s |
 | `browser` | "" | Exe path of the browser that opens the dashboard (one of `browsers.installed()`); "" = Windows' default. Anything else is refused by `update_settings` |
 | `log_scope` | "all" | Which old logs (LogBackups) feed Frequent Flyers, Servers and the Economy ranges: `all`, the newest `50`/`20`/`10`/`5` (by file time), `patch` (same `Branch:` major.minor as the followed install, e.g. 4.10) or `build` (same build number as in the file name). `ServerHistory.used_files()`; nothing is deleted |
+| `auto_close_minutes` | 60 | Close SC DataLink after this long without Star Citizen running (0 = never), so a forgotten copy doesn't keep its player "online" to the group. Counted from the app's start or the game's last run (`Companion.auto_close_in`); closes like after an update (`quit_requested`) |
+| `mining_hq_quality` | 700 | A mined rock with an ore of this quality or better is a "quality rock" in the group's log, CSV and feed (0-1000; the Mining tab's slider) |
+| `mining_tally_since` | "" | Start of the group mining tally (UTC ISO), set by "Start a new tally"; "" = the last 12 hours |
+| `mining_ocr`, `mining_place` | true, "auto" | Read mining pings, rock scans and cargo off the screen; where you mine ("auto" = your last quantum jump, or a location slug) ([mining.md](mining.md)) |
 | `wallet_ocr` | true | Read the balance off the mobiGlas, and claim fees and landing prices off the screen (`WalletReader`) |
 | `window_pos` | null | Control window `[x, y]`, saved on close |
 | `rtss_close_on_exit`, `rtss_prompted` | true, false | RivaTuner |

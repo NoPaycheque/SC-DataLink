@@ -499,7 +499,9 @@ class ControlWindow:
                 extra = f"  CPU {g.get('cpu', '?')}%  RAM {g.get('ram_mb', 0) / 1024:.1f} GB" if g else ""
                 self._set("game", "running" + extra, GOOD)
             else:
-                self._set("game", "not running", MUTED)
+                left = h.get("auto_close_in")
+                self._set("game", "not running" + (f"  ·  SC DataLink closes in {max(0, int(left // 60))} min"
+                                                   if left is not None else ""), MUTED)
             self._set("player", h["player"] or "-", ACCENT if h["player"] else MUTED)
             self._render_server(h.get("server"))
             if self.overlay is not None:

@@ -1,0 +1,443 @@
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
+"""Game clips through OBS's replay buffer (docs/clips.md).
+
+OBS keeps the last N seconds in memory (its "replay buffer"); saving writes them to a file. SC DataLink drives that
+over OBS WebSocket (built into OBS 28+, protocol v5):
+  * turns the replay buffer on/off and sets its length and quality (OBS "Simple" output mode; in "Advanced" mode
+    quality stays as set in OBS);
+  * saves a clip on the hotkey (default Alt+F10, Windows), the dashboard button, or automatically ~12 s after you
+    die, lose a ship or destroy one - so the clip holds the lead-up and the aftermath. Events close together become
+    one clip;
+  * renames each clip after what happened: "2026-12-12 13-05-41 Killed by SomePirate.mp4".
+The WebSocket port and password are read from OBS's own settings (plugin_config/obs-websocket/config.json), so
+nothing has to be typed in; only "Enable WebSocket server" must be ticked in OBS (Tools -> WebSocket Server Settings).
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import logging
+import os
+import queue
+import re
+import threading
+import time
+import uuid
+from datetime import datetime
+from pathlib import Path
+
+from .osinfo import IS_WINDOWS
+
+try:
+    import websocket  # websocket-client (already used for group sharing)
+except ImportError:  # pragma: no cover
+    websocket = None
+
+log = logging.getLogger("scdatalink.clips")
+
+QUALITIES = {"Stream": "Same as stream", "Small": "High (smaller files)", "HQ": "Very high (big files)",
+             "Lossless": "Lossless (huge files)"}
+EVENT_OUTPUTS = 1 << 6      # obs-websocket EventSubscription.Outputs (ReplayBufferSaved, ReplayBufferStateChanged)
+MAX_DEFER = 40.0            # s - a fight keeps pushing the auto-save back, but never this far past its first event
+
+
+# ------------------------------------------------------------------ OBS's own settings
+def obs_config_path() -> Path:
+    base = Path(os.environ.get("APPDATA") or Path.home()) if IS_WINDOWS else \
+        Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    return base / "obs-studio" / "plugin_config" / "obs-websocket" / "config.json"
+
+
+_obs_cache: tuple[float, dict] = (0.0, {})
+
+
+def obs_settings(max_age: float = 5.0) -> dict:
+    """{'enabled', 'port', 'password'} from OBS's WebSocket settings; {} if OBS never ran here. Cached briefly
+    (the dashboard asks for the status a few times a second)."""
+    global _obs_cache
+    if time.time() - _obs_cache[0] < max_age:
+        return _obs_cache[1]
+    _obs_cache = (time.time(), _read_obs_settings())
+    return _obs_cache[1]
+
+
+def _read_obs_settings() -> dict:
+    try:
+        c = json.loads(obs_config_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {"enabled": bool(c.get("server_enabled")), "port": int(c.get("server_port") or 4455),
+            "password": c.get("server_password") or "" if c.get("auth_required", True) else ""}
+
+
+def auth_string(password: str, salt: str, challenge: str) -> str:
+    """obs-websocket v5: base64(sha256(base64(sha256(password + salt)) + challenge))."""
+    secret = base64.b64encode(hashlib.sha256((password + salt).encode()).digest()).decode()
+    return base64.b64encode(hashlib.sha256((secret + challenge).encode()).digest()).decode()
+
+
+def clip_name(reason: str, when: datetime, ext: str) -> str:
+    safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", reason).strip()[:90] or "Clip"
+    return f"{when:%Y-%m-%d %H-%M-%S} {safe}{ext}"
+
+
+class ObsError(Exception):
+    pass
+
+
+class ObsConnection:
+    """One WebSocket connection to OBS. Not thread-safe: only the Clips thread uses it."""
+
+    def __init__(self, port: int, password: str, on_event):
+        self.port, self.password, self.on_event = port, password, on_event
+        self.ws = None
+
+    def connect(self):
+        ws = websocket.create_connection(f"ws://127.0.0.1:{self.port}", timeout=3,
+                                         subprotocols=["obswebsocket.json"])
+        hello = json.loads(ws.recv())
+        if hello.get("op") != 0:
+            raise ObsError("OBS didn't say hello")
+        ident = {"rpcVersion": 1, "eventSubscriptions": EVENT_OUTPUTS}
+        a = (hello.get("d") or {}).get("authentication")
+        if a:
+            if not self.password:
+                raise ObsError("OBS asks for a password, but none was found in its settings")
+            ident["authentication"] = auth_string(self.password, a["salt"], a["challenge"])
+        ws.send(json.dumps({"op": 1, "d": ident}))
+        msg = json.loads(ws.recv())          # op 2 Identified; a wrong password closes the connection instead
+        if msg.get("op") != 2:
+            raise ObsError("OBS refused the connection (wrong password?)")
+        self.ws = ws
+
+    def close(self):
+        if self.ws:
+            try:
+                self.ws.close()
+            except Exception:
+                pass
+        self.ws = None
+
+    def request(self, rtype: str, data: dict | None = None, timeout: float = 5.0) -> dict:
+        rid = uuid.uuid4().hex
+        self.ws.send(json.dumps({"op": 6, "d": {"requestType": rtype, "requestId": rid, "requestData": data or {}}}))
+        end = time.time() + timeout
+        while time.time() < end:
+            msg = self._recv(max(0.1, end - time.time()))
+            if not msg:
+                continue
+            if msg.get("op") == 7 and msg["d"].get("requestId") == rid:
+                st = msg["d"].get("requestStatus") or {}
+                if not st.get("result"):
+                    raise ObsError(f"{rtype}: {st.get('comment') or st.get('code')}")
+                return msg["d"].get("responseData") or {}
+        raise ObsError(f"{rtype}: no answer from OBS")
+
+    def poll(self, wait: float):
+        """Read events (if any) for up to `wait` seconds."""
+        msg = self._recv(wait)
+        while msg:
+            msg = self._recv(0.01)
+
+    def _recv(self, wait: float) -> dict | None:
+        self.ws.settimeout(wait)
+        try:
+            msg = json.loads(self.ws.recv())
+        except websocket.WebSocketTimeoutException:
+            return None
+        if msg.get("op") == 5:
+            self.on_event(msg["d"].get("eventType"), msg["d"].get("eventData") or {})
+            return {"op": 5}
+        return msg
+
+
+# ------------------------------------------------------------------ the clip manager
+class Clips(threading.Thread):
+    """Keeps OBS's replay buffer in the state the settings ask for, and saves / renames clips."""
+
+    RETRY = 10.0    # s between connection attempts while OBS isn't reachable
+
+    def __init__(self, settings, stop: threading.Event, on_change):
+        super().__init__(name="Clips", daemon=True)
+        self.settings, self.stop_event, self.on_change = settings, stop, on_change
+        self.q: queue.Queue = queue.Queue()
+        self.status = "off"
+        self.connected = False
+        self.buffer_on = False
+        self.output_mode = None
+        self.recent: list[dict] = []          # clips saved this run, newest first
+        self._pending_names: list[str] = []   # reasons of saves we asked for, oldest first
+        self._auto: dict | None = None        # {"due", "first", "reasons"} - a scheduled automatic save
+        self._applied: tuple | None = None    # (seconds, quality) last written to OBS
+        self._checked = 0.0                   # last time the replay buffer's state was checked
+        self._lock = threading.Lock()
+
+    # ----- called from other threads
+    def save(self, reason: str = "Clip"):
+        self.q.put(("save", reason))
+
+    def auto(self, kind: str, reason: str):
+        """A death / ship loss / kill from the log: save a little later so the aftermath is in the clip."""
+        if not self.settings.get("clips_on") or not self.settings.get(
+                {"death": "clip_on_death", "ship_lost": "clip_on_death", "kill": "clip_on_kill"}[kind]):
+            return
+        delay = max(5.0, min(30.0, float(self.settings.get("clip_delay") or 12)))
+        now = time.time()
+        with self._lock:
+            if self._auto is None:
+                self._auto = {"first": now, "due": now + delay, "reasons": [reason]}
+            else:   # same fight: one clip, saved after the last event (within what the buffer still holds)
+                self._auto["due"] = min(now + delay, self._auto["first"] + MAX_DEFER)
+                if reason not in self._auto["reasons"]:
+                    self._auto["reasons"].append(reason)
+
+    def info(self) -> dict:
+        o = obs_settings()
+        return {"status": self.status, "connected": self.connected, "buffer_on": self.buffer_on,
+                "output_mode": self.output_mode, "obs_found": bool(o), "obs_server_enabled": o.get("enabled", False),
+                "recent": self.recent[:20], "auto_pending": bool(self._auto),
+                "hotkey_supported": IS_WINDOWS}
+
+    # ----- the thread
+    def run(self):
+        if websocket is None:
+            self.status = "websocket-client missing"
+            return
+        conn, next_try = None, 0.0
+        while not self.stop_event.is_set():
+            want = bool(self.settings.get("clips_on"))
+            if not want:
+                if conn:
+                    self._stop_buffer(conn)
+                    conn.close()
+                    conn = None
+                self._set(False, False, "off")
+                self._drain_queue(note="clips are off")
+                self.stop_event.wait(1.0)
+                continue
+            if conn is None:
+                if time.time() < next_try:
+                    self._drain_queue(note=self.status)
+                    self.stop_event.wait(0.5)
+                    continue
+                conn = self._connect()
+                if conn is None:
+                    next_try = time.time() + self.RETRY
+                    continue
+            try:
+                self._ensure_buffer(conn)
+                self._handle_queue(conn)
+                self._handle_auto(conn)
+                conn.poll(0.5)
+            except Exception as e:   # OBS closed, connection lost, request refused
+                log.info("OBS: %s", e)
+                conn.close()
+                conn = None
+                self._set(False, False, f"lost OBS: {e}")
+                next_try = time.time() + 3
+        if conn:
+            conn.close()
+
+    def _connect(self) -> ObsConnection | None:
+        o = obs_settings()
+        if not o:
+            self._set(False, False, "OBS not found - install OBS Studio (free) and start it")
+            return None
+        conn = ObsConnection(o["port"], o["password"], self._on_event)
+        try:
+            conn.connect()
+        except (OSError, ObsError, websocket.WebSocketException) as e:
+            hint = "" if o["enabled"] else " - in OBS: Tools -> WebSocket Server Settings -> Enable WebSocket server"
+            msg = "OBS isn't running" if isinstance(e, ConnectionRefusedError) else str(e)
+            self._set(False, False, f"{msg}{hint}")
+            return None
+        self._applied, self._checked = None, 0.0
+        self._set(True, False, "connected to OBS")
+        return conn
+
+    def _ensure_buffer(self, conn: ObsConnection):
+        seconds = max(10, min(600, int(self.settings.get("clip_seconds") or 60)))
+        quality = self.settings.get("clip_quality") or "Small"
+        if self._applied == (seconds, quality) and time.time() - self._checked < 5.0:
+            return      # checked recently; OBS tells us about changes (ReplayBufferStateChanged) anyway
+        self._checked = time.time()
+        if self._applied != (seconds, quality):
+            mode = conn.request("GetProfileParameter", {"parameterCategory": "Output", "parameterName": "Mode"})
+            self.output_mode = (mode.get("parameterValue") or "Simple")
+            cat = "SimpleOutput" if self.output_mode == "Simple" else "AdvOut"
+            active = conn.request("GetReplayBufferStatus").get("outputActive") if self._replay_available(conn) else False
+            if active:
+                conn.request("StopReplayBuffer")      # new length / quality only apply on a fresh start
+                time.sleep(1.0)
+            for name, value in (("RecRB", "true"), ("RecRBTime", str(seconds))):
+                conn.request("SetProfileParameter", {"parameterCategory": cat, "parameterName": name,
+                                                     "parameterValue": value})
+            if cat == "SimpleOutput" and quality in QUALITIES:
+                conn.request("SetProfileParameter", {"parameterCategory": cat, "parameterName": "RecQuality",
+                                                     "parameterValue": quality})
+            self._applied = (seconds, quality)
+        if not conn.request("GetReplayBufferStatus").get("outputActive"):
+            conn.request("StartReplayBuffer")
+            time.sleep(0.5)
+        on = bool(conn.request("GetReplayBufferStatus").get("outputActive"))
+        note = "" if self.output_mode == "Simple" else " (OBS is in Advanced output mode: quality is set in OBS)"
+        self._set(True, on, (f"recording the last {seconds} s{note}" if on else "OBS didn't start its replay buffer"))
+
+    @staticmethod
+    def _replay_available(conn: ObsConnection) -> bool:
+        try:
+            conn.request("GetReplayBufferStatus")
+            return True
+        except ObsError:
+            return False      # "replay buffer not enabled" until RecRB is set
+
+    def _stop_buffer(self, conn: ObsConnection):
+        try:
+            if conn.request("GetReplayBufferStatus").get("outputActive"):
+                conn.request("StopReplayBuffer")
+        except Exception:
+            pass
+
+    def _handle_queue(self, conn: ObsConnection):
+        while True:
+            try:
+                kind, reason = self.q.get_nowait()
+            except queue.Empty:
+                return
+            if kind == "save":
+                self._save(conn, reason)
+
+    def _drain_queue(self, note: str):
+        while True:
+            try:
+                self.q.get_nowait()
+            except queue.Empty:
+                return
+            log.info("clip not saved: %s", note)
+
+    def _handle_auto(self, conn: ObsConnection):
+        with self._lock:
+            a = self._auto
+            if not a or time.time() < a["due"]:
+                return
+            self._auto = None
+        self._save(conn, " + ".join(a["reasons"]))
+
+    def _save(self, conn: ObsConnection, reason: str):
+        if not self.buffer_on:
+            return
+        self._pending_names.append(reason)
+        conn.request("SaveReplayBuffer")
+
+    def _on_event(self, etype: str, data: dict):
+        if etype == "ReplayBufferStateChanged":
+            self.buffer_on = bool(data.get("outputActive"))
+            self.on_change()
+        elif etype == "ReplayBufferSaved":
+            path = data.get("savedReplayPath") or ""
+            reason = self._pending_names.pop(0) if self._pending_names else "Saved in OBS"
+            final = path
+            if path and reason != "Saved in OBS":
+                p = Path(path)
+                target = p.with_name(clip_name(reason, datetime.now(), p.suffix))
+                for _ in range(10):      # OBS may still hold the file for a moment
+                    try:
+                        os.replace(p, target)
+                        final = str(target)
+                        break
+                    except OSError:
+                        time.sleep(0.3)
+            self.recent.insert(0, {"ts": datetime.now().isoformat(timespec="seconds"), "reason": reason,
+                                   "path": final, "name": Path(final).name if final else ""})
+            del self.recent[50:]
+            log.info("clip saved: %s", final)
+            self.on_change()
+
+    def _set(self, connected: bool, buffer_on: bool, status: str):
+        changed = (connected, buffer_on, status) != (self.connected, self.buffer_on, self.status)
+        self.connected, self.buffer_on, self.status = connected, buffer_on, status
+        if changed:
+            self.on_change()
+
+
+# ------------------------------------------------------------------ global hotkey (Windows)
+MODS = {"alt": 0x1, "ctrl": 0x2, "control": 0x2, "shift": 0x4, "win": 0x8}
+
+
+def parse_hotkey(text: str) -> tuple[int, int] | None:
+    """'alt+f10' -> (MOD_ALT, VK_F10). Keys: F1-F24, A-Z, 0-9, plus alt / ctrl / shift / win."""
+    parts = [p.strip().lower() for p in (text or "").split("+") if p.strip()]
+    if not parts:
+        return None
+    mods = 0
+    for p in parts[:-1]:
+        if p not in MODS:
+            return None
+        mods |= MODS[p]
+    key = parts[-1]
+    if re.fullmatch(r"f([1-9]|1\d|2[0-4])", key):
+        vk = 0x70 + int(key[1:]) - 1
+    elif re.fullmatch(r"[a-z0-9]", key):
+        vk = ord(key.upper())
+    else:
+        return None
+    return mods, vk
+
+
+MOD_KEYS = {0x1: (0x12,), 0x2: (0x11,), 0x4: (0x10,), 0x8: (0x5B, 0x5C)}   # alt, ctrl, shift, win -> virtual keys
+
+
+def combo_down(mods: int, vk: int, is_down) -> bool:
+    """True while the key and every modifier of the combo are held. is_down(vk) -> bool."""
+    if not is_down(vk):
+        return False
+    return all(any(is_down(k) for k in keys) for bit, keys in MOD_KEYS.items() if mods & bit)
+
+
+class Hotkey(threading.Thread):
+    """The clip hotkey, checked by reading the keyboard state every 20 ms (GetAsyncKeyState).
+
+    RegisterHotKey (and OBS's own hotkeys) don't fire inside Star Citizen: the game reads the keyboard through raw
+    input, and it runs as administrator, so a normal-user program like OBS doesn't see keys while it's in front.
+    Reading the key state works in any game (SC DataLink runs as administrator too), and the game still gets the
+    keys. One save per press, and at most one every 2 s."""
+
+    POLL = 0.02
+    GAP = 2.0
+
+    def __init__(self, text: str, on_press):
+        super().__init__(name="ClipHotkey", daemon=True)
+        self.text, self.on_press = text, on_press
+        self._stop = threading.Event()
+        self.ok = None
+        self.presses = 0
+        self.last_press: float | None = None
+
+    def run(self):
+        import ctypes
+        parsed = parse_hotkey(self.text)
+        if not parsed:
+            self.ok = False
+            log.warning("hotkey %r isn't valid", self.text)
+            return
+        self.ok = True
+        mods, vk = parsed
+        get = ctypes.windll.user32.GetAsyncKeyState
+        is_down = lambda k: bool(get(k) & 0x8000)
+        held = False
+        while not self._stop.wait(self.POLL):
+            down = combo_down(mods, vk, is_down)
+            if down and not held and (self.last_press is None or time.time() - self.last_press >= self.GAP):
+                self.presses += 1
+                self.last_press = time.time()
+                log.info("clip hotkey %s pressed", self.text)
+                try:
+                    self.on_press()
+                except Exception:
+                    log.exception("hotkey")
+            held = down
+
+    def stop(self):
+        self._stop.set()

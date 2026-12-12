@@ -4,6 +4,52 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.17.5] - 2026-12-12
+This release also brings **0.17.4, which wasn't published on its own: game clips through OBS Studio's replay buffer** (a hotkey that works inside Star Citizen, and automatic clips when you die, lose a ship or get a kill). See its notes below.
+
+### Added
+- **Mining tab: know what a cluster is before you fly over.**
+  - **Pings decoded:** when you ping your radar, SC DataLink reads the signature number off your screen and lists what it can be at your location, with the odds. The number is base signature x rocks, so 11,565 at CRU-L1 is "3 x Titanium". 8,000 there is 4 pieces of salvage debris, not ore.
+  - **Where you are** comes from your last quantum jump (e.g. CRU-L1, Yela, PYR2-L4). You can also pick it on the tab.
+  - **What spawns here:** a signature chart for the location, with each deposit's odds, the cluster sizes it spawns in, and the number for 1-8 rocks.
+  - **Rock scans:** scan a rock and its RESULTS panel is kept: ore, mass, resistance, instability, difficulty, SCU, and each material's share and quality. The tab counts what the rocks at each location turned out to be.
+  - **Cargo:** what's in your mining ship's hold.
+  - **Decode by hand:** type any signature into the tab.
+- **Group mining tally:** how much each player mined, and who found the good rocks, as a running tally for the night.
+  - **Mined:** each player's app watches their cargo hold. What came in after a rock scan is credited to that rock once they move on.
+  - **Quality rocks only:** a rock goes in the group's rock log only if one of its ores is quality **700 or better** (adjustable with a slider right on the Mining tab), and only after it's mined, with the SCU they actually got, e.g. "Bob mined a quality 784 Titanium rock at CRU L1: 9.0 SCU of it (12.5 SCU in all)". Ordinary rocks still count toward everyone's SCU mined.
+  - **The tally:** per player the quality rocks and the SCU got from them, and all SCU mined per ore, plus the group's totals, counted from "Start a new tally" (or the last 12 hours). "Download CSV" exports the quality rocks for your books, and "Copy summary" copies the totals and the rock list for Discord.
+  - **Sharing:** records go through your group like ESP, end-to-end encrypted. Each app re-sends its own records every 30 minutes, so someone who joins late or drops out still ends up with the same tally. Older versions simply ignore them, and the relay server needs no update.
+- **Where the odds come from:** the Star Citizen Wiki's game data for this build (4.10.3), for 211 locations. It's packed into the app, and the app checks this project's GitHub for a newer copy once a day. A new patch's data arrives without a new release.
+- **Save clip in the top bar:** while OBS's replay buffer is running, a "Save clip" button sits next to "live", so you can grab a replay from any tab.
+- **Why screen reading:** the game writes nothing about mining to its log. Screen reading is Windows only, like the wallet.
+
+- **Game settings (USER.cfg), a new sub-tab under Settings:** sliders, switches and lists for a few of the game's own settings, which take effect the next time you start Star Citizen:
+  - an FPS cap, and an **FPS cap while the game is in the background** (frees your graphics card for a second monitor while you're alt-tabbed);
+  - about 35 settings in six groups: frame rate; renderer (Vulkan or DirectX 11, texture memory, shader quality); view distance and detail (including lights and lit projectiles, which weigh on big fights); image and effects (motion blur, bloom, lens flares, colour grading and more); camera and mouse (on-foot FOV in combat and social areas, mouse acceleration and smoothing); overlays and the console.
+  - **Your own lines:** a box for any other setting you've read about, checked the same way.
+  - **You can see what worked:** CIG only accepts some settings, and the game logs the ones it refuses. After your next launch, each setting shows "accepted" or "ignored by the game", read from your Game.log.
+  - **Your own lines are safe:** SC DataLink only edits its own section at the end of the file, and backs the file up first.
+
+- **Closes itself after an hour without Star Citizen** (Settings → General; any number of minutes, 0 = never). Someone who quits the game but forgets SC DataLink no longer shows as online to the group all evening. The control window counts down while the game isn't running.
+
+### Changed
+- **The Group tab's number is calmer:** a small blue count of members online, shown only when someone besides you is online (it used to look like a red alert).
+- **ESP is now called "Sightings".** It only ever shows what the game log and your own screen showed you; the old name sounded like a wallhack.
+- **A tidier dashboard:**
+  - **Clips** has its own tab now (it was inside Settings).
+  - **Settings has sub-tabs:** General, History & old logs, Game settings, Performance, and Raw log at the end. Performance and Raw log were tabs of their own; few people need them during play.
+
+## [0.17.4] - 2026-12-12
+### Added
+- **Game clips, through OBS Studio's replay buffer** (Settings -> Clips):
+  - **Your choices:** turn the replay buffer on or off from SC DataLink, and pick the clip length (default 60 s) and quality.
+  - **The hotkey** (default **Alt+F10**) saves the last minute whenever something looked good. It works inside Star Citizen, where OBS's own hotkeys don't (the game runs as administrator, so OBS can't see the keys).
+  - **Automatic clips:** saved when you die, lose a ship or destroy one. SC DataLink waits **12 seconds** first (adjustable), so the clip shows the whole fight and its aftermath. A fight with several kills becomes one clip.
+  - **Names:** clips are named after what happened, e.g. "2026-12-12 13-05-41 Killed by SomePirate.mp4".
+  - **Setup:** OBS must be running with its WebSocket server enabled (OBS: Tools -> WebSocket Server Settings). SC DataLink reads the password from OBS itself, so there's nothing to type in.
+- **Why OBS:** it already records very well, with hardware encoding, game and mic sound, and quality settings. SC DataLink adds what OBS can't know: when you died or got a kill, and who it was.
+
 ## [0.17.3] - 2026-12-12
 ### Added
 - **Linux version (new, lightly tested):**

@@ -25,6 +25,7 @@ rm -rf build/linux dist/SCDataLink dist/SCDataLink-x86_64.AppImage
 python -m PyInstaller --noconfirm --clean --onedir --windowed --name SCDataLink \
   --workpath build/linux --distpath build/linux/dist --specpath build/linux \
   --add-data "$ROOT/app/static:app/static" \
+  --add-data "$ROOT/app/data:app/data" \
   --add-data "$ROOT/LICENSE:." --add-data "$ROOT/NOTICE:." --add-data "$ROOT/THIRD-PARTY-NOTICES.md:." \
   --hidden-import psutil --hidden-import mss --hidden-import websocket \
   run.py

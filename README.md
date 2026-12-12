@@ -7,7 +7,8 @@ A companion app for **Star Citizen** on Windows, and now on Linux too (see below
 - who's around you, with **shared ESP for your group**;
 - the server you're on, and whether you've already been there this session;
 - money (including your balance, claims and repairs, read off the screen), your ships' losses and claim costs, contracts, blueprints;
-- a lightweight in-game FPS counter.
+- a lightweight in-game FPS counter;
+- **game clips** through OBS: a hotkey, plus automatic clips when you die or get a kill ([docs/clips.md](docs/clips.md)).
 
 It never touches the game. It only reads the log file Star Citizen writes, so it's safe with Easy Anti-Cheat.
 

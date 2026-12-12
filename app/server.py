@@ -158,6 +158,22 @@ def make_handler(app: "Companion"):
                 return self._json(app.installs_info())
             if path == "/api/browsers":
                 return self._json(app.browsers_info())
+            if path == "/api/mining_csv":
+                data = app.mining_csv().encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/csv; charset=utf-8")
+                self.send_header("Content-Disposition", 'attachment; filename="mining-tally.csv"')
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return None
+            if path == "/api/usercfg":
+                return self._json(app.usercfg_info())
+            if path == "/api/mining_places":
+                return self._json(app.mining_places())
+            if path == "/api/mining_decode":               # ?sig=8000&place=cru-l1
+                q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+                return self._json(app.mining_decode(q.get("sig", ""), q.get("place", "")))
             if path == "/api/economy":                     # ?range=session|today|7|30|all  or  ?from=&to=
                 q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
                 return self._json(app.economy(q.get("range", ""), q.get("from", ""), q.get("to", "")))
@@ -175,6 +191,12 @@ def make_handler(app: "Companion"):
                 return self._json({"ok": app.state.set_payout(str(body.get("key")), amt)})
             if path == "/api/settings":
                 return self._json(app.update_settings(body))
+            if path == "/api/usercfg":
+                return self._json(app.usercfg_save(body.get("values") or {}, body.get("custom")))
+            if path == "/api/mining_tally":
+                return self._json(app.mining_tally(str(body.get("action", ""))))
+            if path == "/api/clip_save":
+                return self._json(app.clip_save())
             if path == "/api/open_dashboard":
                 return self._json(app.open_dashboard())
             if path == "/api/version":

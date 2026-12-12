@@ -33,7 +33,7 @@ Each open tab gets a `Broadcaster` queue of up to 4000 messages; a tab that fall
 | `bootstrap` | On connect, after replay finishes, after a version switch | `{app, state, feed, raw, samples, health, installs}` | Replaces everything. A different `app.version` from the one loaded means the app was updated, so the page reloads |
 | `state` | `StatePusher`, at most every 0.5 s, **only when `AppState.dirty`** | `AppState.snapshot()` | `S = data`, then re-renders the active tab |
 | `event` | Each new feed item (live only) | one feed item `{ts, cat, kind, title, sev, alert, detail?}` | Appends to the feed; toast and beep for alerts |
-| `raw` | Each batch of new log lines (live only) | list of strings | Raw-log tab |
+| `raw` | Each batch of new log lines (live only) | list of strings | Settings → Raw log |
 | `sample` | Every 2 s while the game runs and `perf_live` is on | `{t, cpu, ram_mb, fps?, shown_fps?}` | Appends to `samples` (up to 1800); perf "now" numbers and status pill |
 
 ## Performance rules (important)
@@ -57,7 +57,7 @@ The dashboard usually sits on a second monitor next to the game, and it once cos
 | `contacts` | Players you marked |
 | `economy`, `blueprints` | Money, contracts and blueprints |
 | `perf` | `{system, levels}`. No samples (see above) |
-| `mining` | Rocks streamed in nearby |
+| `mining` | `core.mining_info`: status, location and its signature chart, the last ping decoded, the last rock scanned, cargo, your scans here (bounded). The location list is fetched once from `/api/mining_places` |
 | `servers` | `{current, today, since, scan_status, named}`. Only today / this session (see below) |
 | `flyers` | Built from all history |
 | `party`, `update` | Group status (`state`, `connection`, `members`, `mode`, `relays`), updater status |
@@ -70,7 +70,7 @@ The dashboard usually sits on a second monitor next to the game, and it once cos
 
 A session that runs past midnight still remembers the servers from before midnight. When you're not on a server, the window is seen from the end of your **last** session in the current Game.log, so right after launch the Servers tab still shows it.
 
-## History range (Settings → History)
+## History range (Settings → History & old logs)
 By default the session stats show the **last session**: the current `Game.log`, replayed on start and then followed live. To look further back:
 - **Load:** `POST /api/history {from, to}` calls `Companion.load_history`. It stops the tailer, then a background thread (`_load_history`):
   1. picks the logs that overlap the range (`log_files_info`: every LogBackups file plus Game.log, each spanning its first timestamp to its last change);
@@ -87,7 +87,11 @@ Each ESP player is `{name, status, auto, manual, first_seen, last_seen, count, s
 When you add a key, keep it bounded: deques with `maxlen`, or `[-N:]` slices.
 
 ## Tabs and their render functions
-Group `renderGroup` (+ `renderGroupBadge` on every render), Overview `renderOverview` + `renderFeed`, Combat `renderCombat`, ESP `renderEsp` (+ `renderParty`), Frequent Flyers `renderFlyers`, Servers `renderServers`, Economy `renderEconomy`, Blueprints `renderBlueprints`, Performance `renderPerf` (+ `renderPerfOptions`), Mining `renderMining`, Raw `renderRaw`, Settings `renderSettings`. `render()` only renders the **active** tab.
+Group `renderGroup` (+ `renderGroupBadge` on every render), Overview `renderOverview` + `renderFeed`, Combat `renderCombat`, ESP `renderEsp` (+ `renderParty`), Frequent Flyers `renderFlyers`, Servers `renderServers`, Economy `renderEconomy`, Blueprints `renderBlueprints`, Mining `renderMining`, Clips `renderClips`, Settings `renderSettings`. `render()` only renders what's **on screen**.
+
+**Settings has sub-tabs** (0.17.5): General, History & old logs, Game settings (USER.cfg, loaded from `/api/usercfg` when opened), Performance, Raw log. `view()` is what's on screen: the active tab, or for Settings its sub-tab (`settingsSub`, kept in localStorage `scc-sub`). Render checks use `view()`: Performance `renderPerf` (+ `renderPerfOptions`) when it's `"perf"`, Raw `renderRaw` when it's `"raw"`, `renderSettings` for `"general"` / `"history"`. `showTab("perf")` / `showTab("raw")` still work and open the sub-tab; a saved old tab name is moved over on load.
+
+**Top bar:** the **Save clip** button (`#top-clip`) shows only while OBS's replay buffer runs (`S.clips.buffer_on`, set in `renderStatus`) and does what the Clips tab's button does.
 
 ## Settings changed from the page
 `saveSettings({key: value})` posts to `/api/settings`. Only keys in `config.DEFAULT_SETTINGS` are kept, and the next `state` push carries the new values back.

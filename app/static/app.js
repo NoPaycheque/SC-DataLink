@@ -29,11 +29,21 @@ const visible = () => !document.hidden;
 let feedCat = "all";
 let killFilter = "all";
 let activeTab = location.hash.slice(1) || localStorage.getItem("scc-tab") || "overview";
+// Settings has sub-tabs; Performance and Raw log live there now (they were tabs of their own before 0.17.5).
+const SUBS = ["general", "history", "gamecfg", "perf", "raw"];
+let settingsSub = localStorage.getItem("scc-sub") || "general";
+if (SUBS.includes(activeTab) && activeTab !== "general") { settingsSub = activeTab; activeTab = "settings"; }
+const view = () => (activeTab === "settings" ? settingsSub : activeTab);   // what's on screen
 let lastAlertNames = new Set();
 
 // ------------------------------------------------------------------ tabs
 function showTab(name) {
+  if (SUBS.includes(name)) { settingsSub = name; name = "settings"; }   // e.g. showTab("perf")
+  if (name === "gamecfg" || (name === "settings" && settingsSub === "gamecfg")) ucfg = null;   // fresh USER.cfg status
   activeTab = name;
+  localStorage.setItem("scc-sub", settingsSub);
+  $$("#settings-tabs button").forEach((b) => b.classList.toggle("active", b.dataset.sub === settingsSub));
+  $$(".subtab").forEach((t) => t.classList.toggle("active", t.id === "sub-" + settingsSub));
   localStorage.setItem("scc-tab", name);
   $$("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
   $$(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + name));
@@ -41,6 +51,7 @@ function showTab(name) {
   render();
 }
 $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) showTab(b.dataset.tab); });
+$("#settings-tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) showTab(b.dataset.sub); });
 
 // ----------------------------------------------------------------- theme
 function setTheme(t) { document.documentElement.dataset.theme = t; localStorage.setItem("scc-theme", t); lastChart = 0; if (S) renderPerf(); }
@@ -68,7 +79,7 @@ function connect() {
     const s = JSON.parse(e.data);
     samples.push(s); if (samples.length > 1800) samples.splice(0, samples.length - 1800);
     if (S) { S.game.running = true; S.game.cpu = s.cpu; S.game.ram_mb = s.ram_mb; }
-    if (visible()) { renderStatus(); if (activeTab === "perf") renderPerf(); }
+    if (visible()) { renderStatus(); if (view() === "perf") renderPerf(); }
   });
   es.addEventListener("event", (e) => {
     const it = JSON.parse(e.data);
@@ -79,7 +90,7 @@ function connect() {
   });
   es.addEventListener("raw", (e) => {
     raw.push(...JSON.parse(e.data)); if (raw.length > 1500) raw = raw.slice(-1500);
-    if (activeTab === "raw" && visible()) renderRaw();
+    if (view() === "raw" && visible()) renderRaw();
   });
   es.onerror = () => {
     setConn(false);
@@ -137,11 +148,14 @@ function render() {
   renderGroupBadge();
   renderHistory();
   ({ group: renderGroup, overview: renderOverview, combat: renderCombat, esp: renderEsp, flyers: renderFlyers, servers: renderServers, economy: renderEconomy, blueprints: renderBlueprints,
-     perf: renderPerf, mining: renderMining, raw: renderRaw, settings: renderSettings }[activeTab] || (() => {}))();
+     perf: renderPerf, mining: renderMining, raw: renderRaw, general: renderSettings, history: renderSettings,
+     gamecfg: () => { if (ucfg === null) loadUcfg(); },
+     clips: () => renderClips(S.settings) }[view()] || (() => {}))();
 }
 
 function renderStatus() {
   if (!S) return;
+  $("#top-clip").hidden = !(S.clips && S.clips.buffer_on);   // only while OBS's replay buffer is recording
   const g = $("#st-game");
   g.textContent = S.game.running ? `game: running${S.game.ram_mb ? ` · ${(S.game.ram_mb / 1024).toFixed(1)} GB` : ""}` : "game: not running";
   g.className = "pill " + (S.game.running ? "good" : "");
@@ -295,8 +309,13 @@ for (const sel of ["#party-links", "#grp-members"]) $(sel).addEventListener("cli
 let grpShow = false;
 function renderGroupBadge() {
   const P = S.party || {};
-  $("#group-badge").textContent = P.state === "on" && P.connection === "connected"
-    ? String((P.members || []).filter((m) => m.online).length + 1) : S.settings.group_code ? "" : "!";
+  const on = P.state === "on" && P.connection === "connected";
+  const b = $("#group-badge");
+  const n = (P.members || []).filter((m) => m.online).length + 1;     // you included
+  // only worth showing when someone else is online: "1" would just be you
+  b.textContent = on ? (n > 1 ? String(n) : "") : S.settings.group_code ? "" : "!";
+  b.className = "badge " + (on ? "count" : "attn");      // the count is information; "!" = no group set up yet
+  b.title = on ? "Group members online (you included)" : S.settings.group_code ? "" : "No group yet: create or join one";
 }
 function renderGroup() {
   const st = S.settings, P = S.party || {}, code = st.group_code || "", relay = st.relay_url || "";
@@ -352,7 +371,7 @@ $("#grp-new").onclick = () => {
     + (S.settings.relay_url ? "\n\n(Your current group is on its own relay server - for a new group there, ask its host for an invite.)" : "")))
     groupAction("create");
 };
-$("#grp-leave").onclick = () => { if (confirm("Leave the group? You stop sharing and receiving ESP until you join again.")) groupAction("leave"); };
+$("#grp-leave").onclick = () => { if (confirm("Leave the group? You stop sharing and receiving sightings until you join again.")) groupAction("leave"); };
 $("#grp-join").onclick = joinNow;
 for (const id of ["#grp-join-code", "#grp-join-relay"]) $(id).onkeydown = (e) => { if (e.key === "Enter") joinNow(); };
 $("#grp-show").onclick = () => { grpShow = !grpShow; renderGroup(); };
@@ -549,7 +568,7 @@ $("#srv-named").addEventListener("click", (e) => {
 });
 
 // --------------------------------------------------------------- economy
-// The Economy tab has its own range (separate from Settings -> History). It asks /api/economy, which answers from
+// The Economy tab has its own range (separate from Settings -> History & old logs). It asks /api/economy, which answers from
 // the indexed logs; "Last session" and ranges reaching today refresh as new purchases come in (at most every 5 s).
 let ecoRange = { range: "session" }, ecoData = null, ecoAt = 0, ecoBusy = false;
 async function fetchEconomy(force = false) {
@@ -733,7 +752,7 @@ $("#perf-log-fps").onchange = (e) => {
   lastChart = 0; saveSettings({ perf_log_fps: e.target.checked });
 };
 function renderPerf() {
-  if (!S || activeTab !== "perf") return;
+  if (!S || view() !== "perf") return;
   renderPerfOptions();
   const sm = S.settings.perf_live === false ? [] : samples;
   const fpsAll = sm.filter((s) => s.fps != null);
@@ -765,15 +784,187 @@ function renderPerf() {
 window.addEventListener("resize", () => { lastChart = 0; renderPerf(); });
 
 // ---------------------------------------------------------------- mining
-function renderMining() {
-  table("#rocks", ["Rock", "Count#"], S.mining.rocks.map(([r, n]) => `<tr><td>${esc(r)}</td><td class="num">${n}</td></tr>`),
-    "No mineable rocks streamed in yet.");
-  table("#rocks-recent", ["Time", "Rock", "Where"], S.mining.recent.map((r) => `<tr><td>${tLocal(r.ts)}</td><td>${esc(r.rock)}</td><td class="small muted">${esc(r.location || "")}</td></tr>`));
+// Screen-read signatures, rock scans and cargo (mining.py). The location picker's list is fetched once.
+const RARITY_TAG = { Legendary: "bad", Epic: "warn", Rare: "good", Uncommon: "", Common: "" };
+const rarityTag = (r) => r ? `<span class="tag ${RARITY_TAG[r] ?? ""}">${esc(r)}</span>` : "";
+const pctTxt = (p) => (p == null ? "" : `${p}%`);
+let minePlaces = null, mineDecodeTyped = null;
+async function loadMinePlaces() {
+  try { minePlaces = (await (await fetch("/api/mining_places")).json()).places; } catch { minePlaces = []; }
+  renderMining();
 }
+function decodedRows(rows, withP) {
+  return rows.map((c) => `<tr class="${c.fits ? "" : "muted"}"><td><b>${c.count} &times;</b> ${esc(c.label)} ${rarityTag(c.rarity)}</td>
+    <td class="small muted">${esc(c.group)}</td><td class="num">${fmtN(c.sig)} each</td>${withP ? `<td class="num">${pctTxt(c.p)}</td>` : ""}</tr>`);
+}
+function renderMining() {
+  const M = S.mining;
+  if (!M) return;
+  if (minePlaces === null) { minePlaces = []; loadMinePlaces(); }
+  const sel = $("#mine-place");
+  if (document.activeElement !== sel) {
+    const autoName = M.auto_place ? (minePlaces.find((p) => p.slug === M.auto_place) || {}).name || M.auto_place : "unknown";
+    let opts = `<option value="auto">Auto: last quantum jump (${esc(autoName)})</option>`;
+    let sys = null;
+    for (const p of minePlaces) {
+      if (p.system !== sys) { if (sys !== null) opts += "</optgroup>"; sys = p.system; opts += `<optgroup label="${esc(sys || "?")}">`; }
+      opts += `<option value="${esc(p.slug)}">${esc(p.name)}${p.type && p.type !== "Asteroid" ? ` (${esc(p.type.toLowerCase())})` : ""}</option>`;
+    }
+    if (sys !== null) opts += "</optgroup>";
+    if (sel.dataset.sig !== opts) { sel.innerHTML = opts; sel.dataset.sig = opts; }
+    sel.value = M.picked || "auto";
+  }
+  $("#mine-status").textContent = `screen reading: ${M.status} · game data ${M.data_version}`;
+  // last ping (or a number typed in)
+  const T = mineDecodeTyped, sg = M.signature;
+  if (T) {
+    html($("#mine-sig"), `<div class="big">${fmtN(T.value)}</div><div class="muted small">typed in · decoded for ${esc(M.place_name || "anywhere (no location)")}</div>`);
+    table("#mine-decoded", ["What", "Kind", "Base#", ...(T.place ? ["Odds#"] : [])], decodedRows(T.decoded, !!T.place), "Nothing spawns with that signature here.");
+  } else if (sg) {
+    html($("#mine-sig"), `<div class="big">${fmtN(sg.value)}</div><div class="muted small">${tLocal(sg.ts)} · ${esc(sg.place_name || "location unknown: pick it above")}</div>`);
+    table("#mine-decoded", ["What", "Kind", "Base#", ...(sg.place ? ["Odds#"] : [])], decodedRows(sg.decoded, !!sg.place), "Nothing known spawns with that signature here.");
+  } else {
+    html($("#mine-sig"), `<div class="muted">No ping read yet. Ping your radar near a mining area; the number over a cluster is read off the screen.</div>`);
+    table("#mine-decoded", [], []);
+  }
+  // last rock
+  const R = M.results;
+  html($("#mine-rock"), R ? `<div><b>${esc(R.rock || "?")}</b> ${R.difficulty ? `<span class="tag">${esc(R.difficulty)}</span>` : ""}</div>
+    <div class="small">mass ${fmtN(R.mass)} · resistance ${R.res ?? "-"}% · instability ${R.inst ?? "-"} · ${R.scu ?? "-"} SCU</div>`
+    : `<div class="muted">No rock scanned yet. Scan one in mining mode and its RESULTS panel is read.</div>`);
+  table("#mine-comp", ["Share#", "Material", "Quality#"], (R ? R.comp : []).map((c) =>
+    `<tr><td class="num">${c.pct}%</td><td>${esc(c.ore)}</td><td class="num">${c.q ?? ""}</td></tr>`), "");
+  // chart for this place
+  $("#mine-chart-note").textContent = M.place_name ? `${M.place_name}${M.place_system ? " · " + M.place_system : ""}` : "pick a location above";
+  const hi = (d, n) => n >= d.cluster[0] && n <= d.cluster[1];
+  table("#mine-chart", ["Deposit", "Kind", "Odds#", "Cluster#", "1#", "2#", "3#", "4#", "5#", "6#", "7#", "8#"],
+    M.chart.map((d) => `<tr><td>${esc(d.label)} ${rarityTag(d.rarity)}</td><td class="small muted">${esc(d.group)}</td>
+      <td class="num">${d.p}%</td><td class="num">${d.cluster[0]}-${d.cluster[1]}</td>
+      ${d.sums.map((v, i) => `<td class="num ${hi(d, i + 1) ? "" : "muted"}">${hi(d, i + 1) ? `<b>${fmtN(v)}</b>` : fmtN(v)}</td>`).join("")}</tr>`),
+    "No mining data for this location.");
+  // cargo
+  const C = M.cargo;
+  html($("#mine-cargo-head"), C ? `<div><b>${C.used ?? "-"} / ${C.capacity ?? "-"} SCU</b> <span class="muted small">${tLocal(C.ts)}</span></div>`
+    : `<div class="muted">Not read yet (the CARGO panel of a mining ship's HUD).</div>`);
+  table("#mine-cargo", ["Material", "Quality#", "SCU#"], (C ? C.items : []).map((i) =>
+    `<tr><td>${esc(i.ore)}</td><td class="num">${i.q ?? ""}</td><td class="num">${i.scu}</td></tr>`), "");
+  table("#mine-tally", ["Rock", "Rocks#", "Avg quality#"], M.tally.map((t) =>
+    `<tr><td>${esc(t.ore)}</td><td class="num">${t.rocks}</td><td class="num">${t.avg_q ?? ""}</td></tr>`), "None here yet.");
+  renderMiningGroup(M);
+  table("#mine-scans", ["Time", "Rock", "Mass#", "SCU#", "Ping#"], M.scans.map((s) =>
+    `<tr><td class="small">${dLocal(s.ts)}</td><td>${esc(s.rock)}</td><td class="num">${fmtN(s.mass)}</td><td class="num">${s.scu ?? ""}</td><td class="num">${s.sig ? fmtN(s.sig) : ""}</td></tr>`), "");
+}
+$("#mine-place").onchange = (e) => saveSettings({ mining_place: e.target.value });
+const oreList = (o) => Object.entries(o || {}).map(([k, v]) => `${esc(k)} ${v}`).join(", ");
+function renderMiningGroup(M) {
+  const G = M.group;
+  if (!G) return;
+  for (const id of ["#mine-q", "#mine-q-slider"]) if (document.activeElement !== $(id)) $(id).value = G.min_q;
+  $("#mine-grp-since").textContent = `since ${dLocal(G.since)} · ${G.rocks} quality ${G.min_q}+ rocks (${G.hq_scu} SCU) · ${G.scu} SCU mined in all`;
+  html($("#mine-grp-note"), M.sharing
+    ? `Everyone in your group with SC DataLink shares how much they mine (worked out from their cargo hold). A rock with an ore of quality ${G.min_q}+ goes in the rock log once it's mined, with the SCU they actually got from it. Shared encrypted, like sightings; members who were offline catch up within 30 min.`
+    : "Only your own mining shows here: join or create a group (Group tab) to share it with your crew.");
+  table("#mine-grp", ["Player", `Quality ${G.min_q}+ rocks#`, "SCU from them#", "SCU mined in all#", "Mined", "Quality rocks"], G.players.map((p) =>
+    `<tr><td><b>${esc(p.player)}</b></td><td class="num">${p.rocks}</td><td class="num">${p.hq_scu}</td><td class="num">${p.scu}</td>
+      <td class="small">${oreList(p.ores)}</td><td class="small muted">${oreList(p.found)}</td></tr>`),
+    "Nothing yet. Scan a rock and mine it; your group's records show up here too.");
+  html($("#mine-grp-ores"), Object.keys(G.ores).length ? `<b>Group total:</b> ${oreList(G.ores)} SCU` : "");
+  table("#mine-grp-log", ["Time", "Player", "Rock", "Quality#", "SCU of it#", "SCU in all#", "Where"], G.log.map((r) =>
+    `<tr><td class="small">${tLocal(r.ts)}</td><td>${esc(r.player)}</td><td>${esc(r.hq_ore || r.rock || "")}
+      <span class="small muted">${oreList(r.ores)}</span></td><td class="num"><b>${r.q}</b></td>
+      <td class="num"><b>${r.hq_scu}</b></td><td class="num">${r.scu}</td>
+      <td class="small muted">${esc(r.place_name || r.place || "")}</td></tr>`), `No quality ${G.min_q}+ rocks mined yet.`);
+}
+const setMineQ = (v) => { v = Math.max(0, Math.min(1000, Math.round(Number(v) || 0))); $("#mine-q").value = v; $("#mine-q-slider").value = v; return v; };
+$("#mine-q-slider").oninput = (e) => setMineQ(e.target.value);                 // follows the slider while dragging
+$("#mine-q-slider").onchange = (e) => saveSettings({ mining_hq_quality: setMineQ(e.target.value) });
+$("#mine-q").onchange = (e) => saveSettings({ mining_hq_quality: setMineQ(e.target.value) });
+$("#mine-grp-reset").onclick = () => { if (confirm("Start a new mining tally from now? (Older records are kept, just not counted.)")) post("/api/mining_tally", { action: "reset" }); };
+$("#mine-grp-12h").onclick = () => post("/api/mining_tally", { action: "12h" });
+$("#mine-grp-copy").onclick = () => {
+  const G = S.mining && S.mining.group;
+  if (!G) return;
+  const lines = [`Mining tally since ${dLocal(G.since)}: ${G.scu} SCU mined, ${G.rocks} quality ${G.min_q}+ rocks (${G.hq_scu} SCU)`]
+    .concat(G.players.map((p) => `- ${p.player}: ${p.scu} SCU mined (${Object.entries(p.ores).map(([k, v]) => `${k} ${v}`).join(", ") || "-"}), ${p.rocks} quality rocks (${p.hq_scu} SCU)`))
+    .concat(G.log.slice().reverse().map((r) => `  ${tLocal(r.ts)} ${r.player}: ${r.hq_ore} q${r.q}, ${r.hq_scu} SCU of it (${r.scu} in all)${r.place_name ? " at " + r.place_name : ""}`));
+  if (Object.keys(G.ores).length) lines.push(`Total: ${Object.entries(G.ores).map(([k, v]) => `${k} ${v}`).join(", ")} SCU`);
+  copyText(lines.join("\n"), "mining tally");
+};
+$("#mine-decode").oninput = async (e) => {
+  const v = e.target.value.replace(/[^0-9]/g, "");
+  if (!v) { mineDecodeTyped = null; renderMining(); return; }
+  try {
+    const r = await (await fetch(`/api/mining_decode?sig=${v}`)).json();
+    mineDecodeTyped = r.ok ? r : null;
+  } catch { mineDecodeTyped = null; }
+  renderMining();
+};
+
+// ---------------------------------------------- USER.cfg (Settings -> Game settings, usercfg.py)
+let ucfg = null;       // what /api/usercfg answered; fetched when the Game settings sub-tab opens
+async function loadUcfg() {
+  ucfg = {};
+  try { ucfg = await (await fetch("/api/usercfg")).json(); } catch { ucfg = { ok: false, error: "couldn't load" }; }
+  renderUcfg();
+}
+const UCFG_TAG = { accepted: "good", "ignored by the game": "bad", "next launch": "warn" };
+const ucfgTag = (st) => st ? `<span class="tag ${UCFG_TAG[st] || ""}" title="${st === "accepted" ? "The game didn't refuse it at the last launch (a misspelled or removed setting would look the same)" : ""}">${esc(st)}</span>` : "";
+function ucfgControl(r) {
+  const v = r.value ?? (r.kind === "range" ? r.min : r.options ? r.options[0].value : 0);
+  if (r.kind === "bool") return `<input type="checkbox" class="ucfg-v" ${Number(v) ? "checked" : ""}> on`;
+  if (r.kind === "choice" || r.kind === "multi") return `<select class="ucfg-v">${r.options.map((o) => `<option value="${o.value}" ${Number(v) === o.value ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</select>`;
+  return `<input type="range" class="ucfg-r" min="${r.min}" max="${r.max}" step="${r.step}" value="${v}" style="width:160px">
+    <input type="number" class="ucfg-v" min="${r.min}" max="${r.max}" step="${r.step}" value="${v}" style="width:76px"> ${esc(r.unit || "")}`;
+}
+function renderUcfg() {
+  const U = ucfg;
+  if (!U) return;
+  if (!U.ok) { html($("#ucfg"), `<tbody><tr><td class="empty">${esc(U.error || "")}</td></tr></tbody>`); return; }
+  $("#ucfg-path").textContent = `${U.version || ""} · ${U.path}${U.exists ? "" : " (will be created)"}`;
+  const warn = [];
+  if (U.game_running) warn.push("The game is running: what you save now applies the next time you start it.");
+  if (U.legacy_lines.length) warn.push(`Your USER.cfg also has launcher command-line options (${U.legacy_lines.join(" ")}), which the game doesn't take from this file. They're left as they are.`);
+  $("#ucfg-warn").style.display = warn.length ? "" : "none";
+  $("#ucfg-warn").textContent = warn.join(" ");
+  let cat = null;
+  const rows = [];
+  for (const r of U.rows) {
+    if (r.cat !== cat) { cat = r.cat; rows.push(`<tr class="ucfg-cat"><td colspan="4"><b>${esc(cat)}</b></td></tr>`); }
+    rows.push(`<tr data-name="${esc(r.name)}">
+    <td><input type="checkbox" class="ucfg-on" ${r.value != null ? "checked" : ""}></td>
+    <td><b>${esc(r.label)}</b> <span class="muted small" title="${esc((r.names || [r.name]).join(", "))}">${esc(r.name)}</span>
+      <span class="muted small" title="How many of the community configs we checked set it">· in ${r.src} config${r.src === 1 ? "" : "s"}</span>
+      <div class="muted small">${esc(r.help)}</div>
+      ${r.own != null ? `<div class="small" style="color:var(--warn)">Your own line in the file sets this too (${esc(r.own)}); the value here comes later in the file.</div>` : ""}</td>
+    <td class="ucfg-ctl">${ucfgControl(r)}</td>
+    <td>${r.status ? ucfgTag(r.status) : '<span class="muted small">game default</span>'}</td></tr>`);
+  }
+  table("#ucfg", ["Set", "Setting", "Value", "Status"], rows);
+  for (const tr of $$("#ucfg tr[data-name]")) {
+    const rng = $(".ucfg-r", tr), num = $(".ucfg-v", tr), on = $(".ucfg-on", tr);
+    const touch = () => { on.checked = true; };
+    if (rng) { rng.oninput = () => { num.value = rng.value; touch(); }; num.oninput = () => { rng.value = num.value; touch(); }; }
+    else num.onchange = touch;
+  }
+  const ta = $("#ucfg-custom");
+  if (document.activeElement !== ta) ta.value = U.custom.map((c) => c.line).join("\n");
+  html($("#ucfg-custom-status"), U.custom.length ? U.custom.map((c) => `<div class="small"><code>${esc(c.line)}</code> ${ucfgTag(c.status)}</div>`).join("") : "");
+}
+$("#ucfg-save").onclick = async () => {
+  const values = {};
+  for (const tr of $$("#ucfg tr[data-name]")) {
+    const v = $(".ucfg-v", tr);
+    values[tr.dataset.name] = $(".ucfg-on", tr).checked ? (v.type === "checkbox" ? (v.checked ? 1 : 0) : Number(v.value)) : null;
+  }
+  const r = await post("/api/usercfg", { values, custom: $("#ucfg-custom").value });
+  if (r && r.ok) { ucfg = r.info; renderUcfg(); $("#ucfg-msg").textContent = r.changed ? "Saved - takes effect the next time you start the game." : "Nothing changed."; }
+  else toast((r && r.error) || "couldn't save", "bad");
+};
+$("#ucfg-reload").onclick = loadUcfg;
 
 // ------------------------------------------------------------------- raw
 function renderRaw() {
-  if (activeTab !== "raw") return;
+  if (view() !== "raw") return;
   const f = $("#raw-filter").value.trim().toLowerCase();
   const lines = (f ? raw.filter((l) => l.toLowerCase().includes(f)) : raw).slice(-800);
   const pre = $("#raw");
@@ -788,6 +979,7 @@ function renderSettings() {
   for (const [id, key] of [["#set-esp", "esp_active_minutes"], ["#set-keep", "keep_sessions"], ["#set-port", "port"]])
     if (document.activeElement !== $(id)) $(id).value = st[key];
   $("#set-sound").checked = !!st.alert_sound;
+  if (document.activeElement !== $("#set-autoclose")) $("#set-autoclose").value = st.auto_close_minutes ?? 60;
   $("#set-orgs").checked = !!st.org_lookup;
   const U = S.update || {};
   $("#update-status").textContent = `${U.status || ""}${U.available && !U.can_install ? " (running from source)" : ""}`
@@ -795,9 +987,11 @@ function renderSettings() {
   $("#set-capture").checked = !!st.screen_capture;
   $("#set-namer").checked = st.server_name_ocr !== false;
   $("#set-wallet").checked = st.wallet_ocr !== false;
+  $("#set-mining").checked = st.mining_ocr !== false;
   $("#set-rtss-close").checked = st.rtss_close_on_exit !== false;
   $("#set-capture-mode").value = st.capture_mode || "game";
   $("#set-log-scope").value = st.log_scope || "all";
+  renderClips(st);
   loadBrowsers(st.browser || "");
   const LG = S.logs || {};
   $("#log-scope-info").textContent = `using ${fmtN(LG.used)} of ${fmtN(LG.total)} old logs`
@@ -816,6 +1010,38 @@ function renderSettings() {
     "No saved contacts yet. Party members, friends and crew are saved automatically; anyone who destroys your ship is saved as hostile.");
 }
 const saveSettings = (o) => post("/api/settings", o);
+
+// ------------------------------------------------------------------ clips (OBS replay buffer, clips.py)
+function renderClips(st) {
+  const C = S.clips; if (!C) return;
+  const keep = (id, v) => { const el = $(id); if (document.activeElement !== el) { if (el.type === "checkbox") el.checked = v; else el.value = v; } };
+  keep("#clip-on", !!st.clips_on); keep("#clip-seconds", st.clip_seconds || 60); keep("#clip-quality", st.clip_quality || "Small");
+  keep("#clip-hotkey", st.clip_hotkey || ""); keep("#clip-death", st.clip_on_death !== false); keep("#clip-kill", st.clip_on_kill !== false);
+  keep("#clip-delay", st.clip_delay || 12);
+  $("#clip-status").textContent = !st.clips_on ? "off" : C.buffer_on ? `● ${C.status}` : C.status;
+  $("#clip-status").style.color = st.clips_on ? (C.buffer_on ? "var(--good)" : "var(--warn)") : "";
+  const setup = !C.obs_found ? "OBS Studio wasn't found on this PC. Install it (obsproject.com or Steam), start it once, then enable its WebSocket server."
+    : !C.obs_server_enabled ? "OBS's WebSocket server is off: in OBS, Tools → WebSocket Server Settings → tick “Enable WebSocket server”." : "";
+  $("#clip-setup").style.display = setup ? "" : "none"; $("#clip-setup").textContent = setup;
+  const hk = C.hotkey || {};
+  $("#clip-hotkey-state").textContent = !C.hotkey_supported ? "(Windows only - on Linux, set a hotkey in OBS: Settings → Hotkeys → Save Replay)"
+    : !st.clips_on ? "" : hk.ok === false ? "not a valid hotkey" : hk.ok
+      ? (hk.presses ? `active · last pressed ${tLocal(hk.last)}` : "active · works inside the game") : "";
+  $("#clip-save").disabled = !C.buffer_on;
+  table("#clip-recent", ["Saved", "Clip"], (C.recent || []).map((c) =>
+    `<tr><td class="small">${esc(dLocal(c.ts))}</td><td>${esc(c.reason)}<div class="muted small" title="${esc(c.path)}">${esc(c.name)}</div></td></tr>`),
+    st.clips_on ? "No clips yet this session." : "Clips are off.");
+}
+$("#clip-on").onchange = (e) => saveSettings({ clips_on: e.target.checked });
+$("#clip-seconds").onchange = (e) => saveSettings({ clip_seconds: Number(e.target.value) || 60 });
+$("#clip-quality").onchange = (e) => saveSettings({ clip_quality: e.target.value });
+$("#clip-hotkey").onchange = async (e) => { const r = await saveSettings({ clip_hotkey: e.target.value.trim().toLowerCase() }); if (r && r.ok === false) toast(r.error, "bad"); };
+$("#clip-death").onchange = (e) => saveSettings({ clip_on_death: e.target.checked });
+$("#clip-kill").onchange = (e) => saveSettings({ clip_on_kill: e.target.checked });
+$("#clip-delay").onchange = (e) => saveSettings({ clip_delay: Number(e.target.value) || 12 });
+$("#top-clip").onclick = () => $("#clip-save").onclick();
+$("#clip-save").onclick = async () => { const r = await post("/api/clip_save", {}); toast(r && r.ok ? "Saving a clip…" : (r && r.error) || "couldn't save", r && r.ok ? "good" : "bad"); };
+$("#set-autoclose").onchange = (e) => saveSettings({ auto_close_minutes: Math.max(0, Number(e.target.value) || 0) });
 $("#set-esp").onchange = (e) => saveSettings({ esp_active_minutes: Number(e.target.value) || 15 });
 $("#set-keep").onchange = (e) => saveSettings({ keep_sessions: Number(e.target.value) || 10 });
 $("#set-port").onchange = (e) => saveSettings({ port: Number(e.target.value) || 3970 });
@@ -834,7 +1060,7 @@ function renderHistory() {
   $("#history-banner").style.display = H ? "" : "none";
   if (H) $("#history-banner-text").textContent =
     `Showing history ${H.from} – ${H.to}: ${H.status}. Live updates are paused.`;
-  if (activeTab !== "settings") return;
+  if (view() !== "history") return;
   $("#hist-state").textContent = H ? `showing ${H.from} – ${H.to} (${H.status})` : "showing your last session (live)";
   $("#hist-live").style.display = H ? "" : "none";
   for (const id of ["#hist-from", "#hist-to"]) if (!$(id).value) $(id).value = H ? H[id === "#hist-from" ? "from" : "to"] : isoDay(new Date());
@@ -856,6 +1082,7 @@ $("#history-live").onclick = backToLive;
 $("#set-capture").onchange = (e) => saveSettings({ screen_capture: e.target.checked });
 $("#set-namer").onchange = (e) => saveSettings({ server_name_ocr: e.target.checked });
 $("#set-wallet").onchange = (e) => saveSettings({ wallet_ocr: e.target.checked });
+$("#set-mining").onchange = (e) => saveSettings({ mining_ocr: e.target.checked });
 $("#set-rtss-close").onchange = (e) => saveSettings({ rtss_close_on_exit: e.target.checked });
 $("#set-ov-corner").onchange = (e) => saveSettings({ overlay_corner: e.target.value });
 $("#set-ov-size").onchange = (e) => saveSettings({ overlay_size: Math.min(40, Math.max(9, Number(e.target.value) || 16)) });

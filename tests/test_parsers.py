@@ -3,6 +3,7 @@ import os
 import tempfile
 import threading
 import unittest
+from types import SimpleNamespace
 from pathlib import Path
 
 from app.config import JsonFile, Settings
@@ -1332,6 +1333,89 @@ class ShipTests(unittest.TestCase):
         self.assertEqual(set(snap["ships"]), {"current"})     # the Ships tab is gone: only the status bar's ship
         store.close()
         tmp.cleanup()
+
+
+class ClipTests(unittest.TestCase):
+    """Clips through OBS's replay buffer (app/clips.py) - everything except the live OBS connection."""
+
+    def test_obs_auth_matches_the_protocol_docs(self):
+        from app.clips import auth_string
+        self.assertEqual(auth_string("supersecretpassword", "lM1GncleQOaCu9lT1yeUZhFYnqhsLLP1G5lAGo3ixaI=",
+                                     "+IxH4CnCiqpX1rM9scsNynZzbOe4KhDeYcTNS3PDaeY="),
+                         "1Ct943GAT+6YQUUX47Ia/ncufilbe6+oD6lY+5kaCu4=")
+
+    def test_hotkeys_and_names(self):
+        from datetime import datetime
+        from app.clips import clip_name, parse_hotkey
+        self.assertEqual(parse_hotkey("alt+f10"), (0x1, 0x79))
+        self.assertEqual(parse_hotkey("Ctrl+Shift+S"), (0x6, ord("S")))
+        self.assertEqual(parse_hotkey("f9"), (0, 0x78))
+        self.assertIsNone(parse_hotkey("alt+"))
+        self.assertIsNone(parse_hotkey("hyper+f10"))
+        from app.clips import combo_down
+        held = {0x12, 0x79}                                          # Alt + F10 held
+        self.assertTrue(combo_down(0x1, 0x79, held.__contains__))
+        self.assertFalse(combo_down(0x1 | 0x2, 0x79, held.__contains__))   # Ctrl not held
+        self.assertFalse(combo_down(0x1, 0x78, held.__contains__))         # F9 isn't F10
+        self.assertTrue(combo_down(0x8, 0x41, {0x5C, 0x41}.__contains__))  # right Win key counts too
+        self.assertEqual(clip_name('Killed by Some<Pirate>?', datetime(2026, 12, 12, 13, 5, 41), ".mp4"),
+                         "2026-12-12 13-05-41 Killed by SomePirate.mp4")
+
+    def make(self, **settings):
+        from app.clips import Clips
+        vals = {"clips_on": True, "clip_on_death": True, "clip_on_kill": True, "clip_delay": 12, **settings}
+        return Clips(SimpleNamespace(get=vals.get), threading.Event(), lambda: None)
+
+    def test_auto_save_waits_and_one_fight_is_one_clip(self):
+        from unittest import mock
+        c = self.make()
+        with mock.patch("app.clips.time.time", return_value=1000.0):
+            c.auto("kill", "Destroyed Drake Cutlass Black")
+        self.assertEqual(c._auto["due"], 1012.0)                 # 12 s after the kill
+        with mock.patch("app.clips.time.time", return_value=1008.0):
+            c.auto("ship_lost", "Anvil Hornet destroyed by SomePirate")
+        self.assertEqual(c._auto["due"], 1020.0)                 # pushed back: same fight
+        self.assertEqual(c._auto["reasons"], ["Destroyed Drake Cutlass Black", "Anvil Hornet destroyed by SomePirate"])
+        with mock.patch("app.clips.time.time", return_value=1035.0):
+            c.auto("death", "Killed by SomePirate")
+        self.assertEqual(c._auto["due"], 1040.0)                 # never more than 40 s after the first event
+        off = self.make(clip_on_kill=False)
+        off.auto("kill", "Destroyed X")
+        self.assertIsNone(off._auto)
+        self.assertIsNone(self.make(clips_on=False).auto("death", "Died"))
+
+    def test_saved_clip_is_renamed(self):
+        c = self.make()
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "Replay 2026-12-12 13-05-41.mp4"
+            f.write_bytes(b"video")
+            c._pending_names.append("Killed by SomePirate")
+            c._on_event("ReplayBufferSaved", {"savedReplayPath": str(f)})
+            names = os.listdir(d)
+            self.assertEqual(len(names), 1)
+            self.assertTrue(names[0].endswith(" Killed by SomePirate.mp4"), names)
+            self.assertEqual(c.recent[0]["reason"], "Killed by SomePirate")
+            g = Path(d) / "Replay 2.mp4"                          # saved from OBS's own hotkey: left alone
+            g.write_bytes(b"video")
+            c._on_event("ReplayBufferSaved", {"savedReplayPath": str(g)})
+            self.assertTrue(g.exists())
+
+
+class ClipEventTests(StateTests):
+    def test_deaths_losses_and_kills_ask_for_clips(self):
+        asked = []
+        self.state.clips = SimpleNamespace(auto=lambda kind, reason: asked.append((kind, reason)))
+        self.feed(LOGIN_T.format(ts="2026-12-12T16:00:00.000Z"),
+                  DESTROYED.format(ts="2026-12-12T16:10:00.000Z", cls="CRUS_Intrepid", vid="971678549809",
+                                   owner="100000000001", killer="SomePirate", kid="204354540823"),
+                  DESTROYED.format(ts="2026-12-12T16:11:00.000Z", cls="DRAK_Cutlass_Black", vid="971678549810",
+                                   owner="204000000009", killer="Me_Pilot", kid="100000000001"))
+        self.assertIn(("ship_lost", "Crusader Intrepid destroyed by SomePirate"), asked)
+        self.assertIn(("kill", "Destroyed Drake Cutlass Black"), asked)
+        asked.clear()
+        self.feed(DESTROYED.format(ts="2026-12-12T16:12:00.000Z", cls="DRAK_Golem", vid="971678549811",
+                                   owner="100000000001", killer="SomePirate", kid="204354540823"), replay=True)
+        self.assertEqual(asked, [])                               # replaying old lines never saves clips
 
 
 class LinuxPathTests(unittest.TestCase):

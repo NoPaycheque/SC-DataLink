@@ -15,6 +15,7 @@
   <div class="brand"><img class="logo" src="/static/icon-64.png" alt="" width="28" height="28">
     <span class="brand-sc">SC</span><span class="brand-dl">DATALINK</span> <span id="ver" class="muted"></span></div>
   <div class="status" id="statusbar">
+    <button id="top-clip" class="primary small-btn" hidden title="Save the last seconds of gameplay (OBS replay buffer)">&#9679; Save clip</button>
     <span class="pill" id="st-conn">connecting</span>
     <span class="pill" id="st-server">server: -</span>
     <span class="pill" id="st-game">game: ?</span>
@@ -30,15 +31,14 @@
 <nav class="tabs" id="tabs">
   <button data-tab="overview" class="active">Overview</button>
   <button data-tab="combat">Combat</button>
-  <button data-tab="esp">ESP <span class="badge" id="esp-badge"></span></button>
+  <button data-tab="esp">Sightings <span class="badge" id="esp-badge"></span></button>
   <button data-tab="flyers">Frequent Flyers</button>
   <button data-tab="servers">Servers <span class="badge" id="srv-badge"></span></button>
   <button data-tab="economy">Economy</button>
   <button data-tab="blueprints">Blueprints</button>
-  <button data-tab="perf">Performance</button>
   <button data-tab="mining">Mining</button>
-  <button data-tab="raw">Raw log</button>
   <button data-tab="group">Group <span class="badge" id="group-badge"></span></button>
+  <button data-tab="clips">Clips</button>
   <button data-tab="settings">Settings</button>
 </nav>
 
@@ -57,7 +57,7 @@
         <div class="chips" id="feed-filters">
           <button class="chip on" data-cat="all">All</button>
           <button class="chip" data-cat="combat">Combat</button>
-          <button class="chip" data-cat="esp">ESP</button>
+          <button class="chip" data-cat="esp">Sightings</button>
           <button class="chip" data-cat="economy">Economy</button>
           <button class="chip" data-cat="mission">Missions</button>
           <button class="chip" data-cat="blueprint">Blueprints</button>
@@ -105,13 +105,13 @@
     </div>
   </section>
 
-  <!-- ESP -->
+  <!-- SIGHTINGS (internally still "esp") -->
   <section id="tab-esp" class="tab">
     <div class="note">Players the game log mentions around you this session - from ship kills, party/crew/friend events,
       quantum travel, money transfers and shared trams. It is not radar: a player only shows up once the game writes their name.
       <b>Nearby now</b> = seen in the last <span id="esp-win"></span> min on your current shard.</div>
     <div class="card">
-      <div class="card-head"><h2>Shared ESP (everyone in your group)</h2><span class="muted small" id="party-state"></span>
+      <div class="card-head"><h2>Shared sightings (everyone in your group)</h2><span class="muted small" id="party-state"></span>
         <a href="#group" class="small" onclick="showTab('group')">manage group</a></div>
       <div id="party-links"></div>
     </div>
@@ -162,7 +162,7 @@
 
   <!-- GROUP -->
   <section id="tab-group" class="tab">
-    <div class="note">Your group shares ESP sightings and deaths with each other while playing. Messages are encrypted with the
+    <div class="note">Your group shares sightings and deaths with each other while playing. Messages are encrypted with the
       group code, so only people with the code can read them, and they go through several public
       <a href="https://nostr.com" target="_blank" rel="noopener">Nostr</a> relays (or your own relay, below) - no server to run,
       nothing to install, no port forwarding. Anyone with the code can read and post, so share it only with people you trust.</div>
@@ -292,101 +292,100 @@
     </div>
   </section>
 
-  <!-- PERFORMANCE -->
-  <section id="tab-perf" class="tab">
-    <div class="card"><div class="card-head"><h2>Performance options</h2></div>
-      <div class="perf-opts">
-        <label class="toggle"><input type="checkbox" id="perf-overlay"> FPS counter in game <span class="muted small" id="perf-overlay-note"></span></label>
-        <label class="toggle"><input type="checkbox" id="perf-live"> live CPU / RAM / FPS charts on this page</label>
-        <label class="toggle"><input type="checkbox" id="perf-log-fps"> include FPS in the charts (untick to keep FPS in game only)</label>
-      </div>
-      <div class="note small" style="margin:8px 0 0">For the lightest setup: keep the in-game counter on and switch the charts off.
-        Nothing is then sampled or sent to this page, and the counter in game isn't affected.</div></div>
-    <div id="perf-live-box">
-    <div class="card"><div class="card-head"><h2>Game FPS (frames Star Citizen renders)</h2><span class="muted small" id="fps-now"></span></div>
-      <div class="chart" id="chart-fps"></div>
-      <div class="note small" style="margin:8px 0 0">Live while the FPS overlay is switched on (control window). With frame generation the
-        overlay shows base → shown FPS; this chart shows the base rate, the tooltip shows both.</div></div>
-    <div class="grid2">
-      <div class="card"><div class="card-head"><h2>Game process CPU %</h2><span class="muted small" id="cpu-now"></span></div>
-        <div class="chart" id="chart-cpu"></div></div>
-      <div class="card"><div class="card-head"><h2>Game process RAM (GB)</h2><span class="muted small" id="ram-now"></span></div>
-        <div class="chart" id="chart-ram"></div></div>
-    </div>
-    </div>
-    <div class="card" id="perf-off-note" hidden><div class="empty">Live charts are switched off - nothing is sampled or sent to this page.
-      The FPS summaries per level below come straight from Game.log and cost nothing.</div></div>
-    <div class="grid2">
-      <div class="card"><div class="card-head"><h2>System</h2></div><table class="tbl" id="sysinfo"></table></div>
-      <div class="card"><div class="card-head"><h2>FPS per level / server session</h2></div>
-        <div class="note small">Star Citizen writes an FPS summary each time a level unloads (server change, quitting to menu).</div>
-        <table class="tbl" id="levels"></table></div>
-    </div>
-  </section>
-
   <!-- MINING -->
   <section id="tab-mining" class="tab">
-    <div class="note">Scanner OCR (reading the signature number off your screen and decoding rock type &amp; count) is the next build step.
-      For now this tab lists the mineable rocks the game streamed in around you, straight from the log.</div>
+    <div class="card">
+      <div class="card-head"><h2>Where you're mining</h2>
+        <select id="mine-place" title="Picked automatically from your last quantum jump; pick one yourself if that's wrong"></select>
+        <span class="muted small" id="mine-status"></span></div>
+      <div class="note small">Ping (radar) and the number over a cluster is <b>base signature &times; number of rocks</b>.
+        SC DataLink reads it off your screen and works out what it can be <b>here</b>, using the game's spawn odds for
+        this location (Star Citizen Wiki game data). Scan a rock and its results are kept below. Screen reading is
+        Windows only (Settings &rarr; Options: "read mining pings").</div>
+    </div>
     <div class="grid2">
-      <div class="card"><div class="card-head"><h2>Rocks streamed in nearby</h2></div><table class="tbl" id="rocks"></table></div>
-      <div class="card"><div class="card-head"><h2>Recent</h2></div><table class="tbl" id="rocks-recent"></table></div>
+      <div class="card"><div class="card-head"><h2>Last ping</h2>
+          <input id="mine-decode" placeholder="or type a signature, e.g. 8000" size="26"></div>
+        <div id="mine-sig"></div><table class="tbl" id="mine-decoded"></table></div>
+      <div class="card"><div class="card-head"><h2>Last rock scanned</h2></div><div id="mine-rock"></div>
+        <table class="tbl" id="mine-comp"></table></div>
+    </div>
+    <div class="card"><div class="card-head"><h2>Group mining tally</h2>
+        <span class="muted small" id="mine-grp-since"></span>
+        <button id="mine-grp-reset" title="Count from now on (everyone keeps their own start time)">Start a new tally</button>
+        <button id="mine-grp-12h" title="Count the last 12 hours">Last 12 h</button>
+        <a id="mine-grp-csv" href="/api/mining_csv" download="mining-tally.csv"><button>Download CSV</button></a>
+        <button id="mine-grp-copy">Copy summary</button></div>
+      <div class="row mine-q-row">
+        <label title="A mined rock goes in the rock log when one of its ores has at least this quality (0-1000)">Quality rock from
+          <input type="range" id="mine-q-slider" min="0" max="1000" step="10" style="width:200px">
+          <input type="number" id="mine-q" min="0" max="1000" step="10" style="width:70px"></label>
+        <span class="muted small">(your own cutoff: it changes what your tally and log count, from everyone's records)</span>
+      </div>
+      <div class="note small" id="mine-grp-note"></div>
+      <table class="tbl" id="mine-grp"></table>
+      <div class="small" id="mine-grp-ores"></div>
+      <h3 class="small muted">Quality rocks mined</h3><table class="tbl" id="mine-grp-log"></table></div>
+    <div class="card"><div class="card-head"><h2>What spawns here</h2><span class="muted small" id="mine-chart-note"></span></div>
+      <div class="note small">Signature for 1-8 rocks of each kind. Bold = a cluster size that actually spawns.</div>
+      <table class="tbl" id="mine-chart"></table></div>
+    <div class="grid2">
+      <div class="card"><div class="card-head"><h2>Cargo hold</h2></div><div id="mine-cargo-head"></div><table class="tbl" id="mine-cargo"></table></div>
+      <div class="card"><div class="card-head"><h2>Rocks you scanned here</h2></div><table class="tbl" id="mine-tally"></table>
+        <h3 class="small muted">Recent scans</h3><table class="tbl" id="mine-scans"></table></div>
     </div>
   </section>
 
-  <!-- RAW -->
-  <section id="tab-raw" class="tab">
-    <div class="card">
-      <div class="card-head"><h2>Raw Game.log</h2>
-        <div class="row">
-          <input id="raw-filter" placeholder="Filter lines..." type="search">
-          <label class="toggle"><input type="checkbox" id="raw-scroll" checked> auto-scroll</label>
-        </div></div>
-      <pre class="raw" id="raw"></pre>
+  <!-- CLIPS -->
+  <section id="tab-clips" class="tab">
+    <div class="card" id="clips-card">
+      <div class="card-head"><h2>Clips</h2><span class="muted small" id="clip-status"></span></div>
+      <div class="note small" style="margin-top:0">Uses <b>OBS Studio</b>'s replay buffer (free, keep it running minimised).
+        In OBS once: <b>Tools → WebSocket Server Settings → Enable WebSocket server</b>. SC DataLink reads the password
+        from OBS itself. Clips are saved where OBS saves recordings, named after what happened.</div>
+      <div id="clip-setup" class="note small" style="display:none;color:var(--warn)"></div>
+      <div class="form">
+        <label class="toggle"><input type="checkbox" id="clip-on"> keep a replay buffer running (clips on)</label>
+        <label>Clip length (seconds) <input type="number" id="clip-seconds" min="10" max="600" style="width:80px"></label>
+        <label>Quality <select id="clip-quality">
+          <option value="Small">High (smaller files)</option><option value="HQ">Very high (big files)</option>
+          <option value="Stream">Same as stream</option><option value="Lossless">Lossless (huge files)</option></select></label>
+        <label>Hotkey <input type="text" id="clip-hotkey" placeholder="alt+f10" style="width:110px">
+          <span class="muted small" id="clip-hotkey-state"></span></label>
+        <label class="toggle"><input type="checkbox" id="clip-death"> save a clip automatically when I die or lose a ship</label>
+        <label class="toggle"><input type="checkbox" id="clip-kill"> save a clip automatically when I destroy a ship</label>
+        <label>Wait after the kill / death before saving (seconds) <input type="number" id="clip-delay" min="5" max="30" style="width:70px"></label>
+        <div><button id="clip-save" class="primary">Save a clip now</button></div>
+      </div>
+      <table class="tbl" id="clip-recent"></table>
     </div>
   </section>
 
   <!-- SETTINGS -->
   <section id="tab-settings" class="tab">
-    <div class="card">
-      <div class="card-head"><h2>History</h2><span class="muted small" id="hist-state"></span></div>
-      <div class="note small" style="margin-top:0">The stats normally show your <b>last session</b> - the Game.log in your
-        Star Citizen folder - and follow it live while you play. To look back further, pick dates and load your old logs
-        (from LogBackups). Overview, Combat, ESP, Servers and Economy then show that range; live updates pause until you go
-        back. Frequent Flyers, Servers and the Economy tab's ranges use your old logs, chosen below.</div>
-      <div class="row hist-row">
-        <label>Use old logs <select id="set-log-scope">
-          <option value="all">All</option>
-          <option value="50">Newest 50</option><option value="20">Newest 20</option>
-          <option value="10">Newest 10</option><option value="5">Newest 5</option>
-          <option value="patch">This patch only</option>
-          <option value="build">This build only (micro-patch)</option>
-        </select></label>
-        <span class="muted small" id="log-scope-info"></span>
-      </div>
-      <div class="row hist-row">
-        <label>From <input type="date" id="hist-from"></label>
-        <label>To <input type="date" id="hist-to"></label>
-        <button id="hist-load" class="primary">Load</button>
-        <span class="hist-quick">
-          <button data-days="1">Today</button><button data-days="7">Last 7 days</button><button data-days="30">Last 30 days</button>
-        </span>
-        <button id="hist-live">Back to last session</button>
-      </div>
-      <div class="muted small" id="hist-span"></div>
-    </div>
+    <nav class="subtabs" id="settings-tabs">
+      <button data-sub="general" class="active">General</button>
+      <button data-sub="history">History &amp; old logs</button>
+      <button data-sub="gamecfg">Game settings</button>
+      <button data-sub="perf">Performance</button>
+      <button data-sub="raw">Raw log</button>
+    </nav>
+    <div class="subtab active" id="sub-general">
     <div class="grid2">
       <div class="card">
         <div class="card-head"><h2>Settings</h2></div>
         <div class="form">
           <label>Open the dashboard in <select id="set-browser"><option value="">Windows' default browser</option></select>
             <button id="set-browser-try" type="button">Open a tab now</button></label>
-          <label>ESP "nearby now" window (minutes) <input type="number" id="set-esp" min="1" max="240"></label>
+          <label title="So a copy left running after you quit the game doesn't keep showing you as online to your group">Close SC DataLink after this many minutes without Star Citizen (0 = never)
+            <input type="number" id="set-autoclose" min="0" max="1440" style="width:80px"></label>
+          <label>Sightings "nearby now" window (minutes) <input type="number" id="set-esp" min="1" max="240"></label>
           <label class="toggle"><input type="checkbox" id="set-sound"> alert sound for hostile / unknown players</label>
           <div class="row"><button id="update-check">Check for updates</button><span class="muted small" id="update-status"></span></div>
           <label class="toggle"><input type="checkbox" id="set-capture"> screenshot + read the screen when I'm downed, injured or killed (saved locally in the session folder)</label>
           <label class="toggle"><input type="checkbox" id="set-rtss-close"> close RivaTuner when SC DataLink closes (untick if you use RivaTuner for other games too)</label>
           <label class="toggle"><input type="checkbox" id="set-wallet"> read my aUEC balance off the mobiGlas, and claim fees and landing prices off the screen (works out the costs the game log doesn't record)</label>
+          <label class="toggle"><input type="checkbox" id="set-mining"> read mining pings, rock scans and cargo off the screen (Mining tab: what a signature is before you fly over)</label>
           <label class="toggle"><input type="checkbox" id="set-namer"> read the server name from the "Connecting to …" screen when I join (main menu only; a name you type yourself always wins)</label>
           <label>FPS overlay corner <select id="set-ov-corner">
               <option value="top-left">Top left</option><option value="top-right">Top right</option>
@@ -417,6 +416,94 @@
       </div>
     </div>
     <div class="card"><div class="card-head"><h2>Detected installs</h2></div><table class="tbl" id="installs"></table></div>
+      </div>
+    <div class="subtab" id="sub-history">
+    <div class="card">
+      <div class="card-head"><h2>History</h2><span class="muted small" id="hist-state"></span></div>
+      <div class="note small" style="margin-top:0">The stats normally show your <b>last session</b> - the Game.log in your
+        Star Citizen folder - and follow it live while you play. To look back further, pick dates and load your old logs
+        (from LogBackups). Overview, Combat, Sightings, Servers and Economy then show that range; live updates pause until you go
+        back. Frequent Flyers, Servers and the Economy tab's ranges use your old logs, chosen below.</div>
+      <div class="row hist-row">
+        <label>Use old logs <select id="set-log-scope">
+          <option value="all">All</option>
+          <option value="50">Newest 50</option><option value="20">Newest 20</option>
+          <option value="10">Newest 10</option><option value="5">Newest 5</option>
+          <option value="patch">This patch only</option>
+          <option value="build">This build only (micro-patch)</option>
+        </select></label>
+        <span class="muted small" id="log-scope-info"></span>
+      </div>
+      <div class="row hist-row">
+        <label>From <input type="date" id="hist-from"></label>
+        <label>To <input type="date" id="hist-to"></label>
+        <button id="hist-load" class="primary">Load</button>
+        <span class="hist-quick">
+          <button data-days="1">Today</button><button data-days="7">Last 7 days</button><button data-days="30">Last 30 days</button>
+        </span>
+        <button id="hist-live">Back to last session</button>
+      </div>
+      <div class="muted small" id="hist-span"></div>
+    </div>
+    </div>
+    <div class="subtab" id="sub-gamecfg">
+    <div class="card" id="ucfg-card">
+      <div class="card-head"><h2>Game settings (USER.cfg)</h2><span class="muted small" id="ucfg-path"></span></div>
+      <div class="note small" style="margin-top:0">Tick a setting to write it to the game's <b>USER.cfg</b>; untick it to leave it to
+        the game. Star Citizen reads the file when it starts, so changes take effect at your <b>next launch</b>.
+        CIG only accepts some settings: after the next launch each one shows <b>applied</b> or <b>ignored by the game</b>,
+        straight from your Game.log. SC DataLink only edits its own block at the end of the file and keeps a backup.</div>
+      <div id="ucfg-warn" class="note small" style="display:none;color:var(--warn)"></div>
+      <table class="tbl ucfg" id="ucfg"></table>
+      <h3 class="small">Your own lines</h3>
+      <div class="note small" style="margin-top:0">Any other setting you've read about, one per line as <code>name = value</code>
+        (e.g. <code>r_DisplaySessionInfo = 1</code>). After the next launch each line shows whether the game accepted it.</div>
+      <textarea id="ucfg-custom" rows="4" style="width:100%;font-family:monospace" placeholder="name = value"></textarea>
+      <div id="ucfg-custom-status"></div>
+      <div class="row" style="margin-top:8px"><button id="ucfg-save" class="primary">Save to USER.cfg</button>
+        <button id="ucfg-reload">Reload</button><span class="muted small" id="ucfg-msg"></span></div>
+    </div>
+    </div>
+    <div class="subtab" id="sub-perf">
+    <div class="card"><div class="card-head"><h2>Performance options</h2></div>
+      <div class="perf-opts">
+        <label class="toggle"><input type="checkbox" id="perf-overlay"> FPS counter in game <span class="muted small" id="perf-overlay-note"></span></label>
+        <label class="toggle"><input type="checkbox" id="perf-live"> live CPU / RAM / FPS charts on this page</label>
+        <label class="toggle"><input type="checkbox" id="perf-log-fps"> include FPS in the charts (untick to keep FPS in game only)</label>
+      </div>
+      <div class="note small" style="margin:8px 0 0">For the lightest setup: keep the in-game counter on and switch the charts off.
+        Nothing is then sampled or sent to this page, and the counter in game isn't affected.</div></div>
+    <div id="perf-live-box">
+    <div class="card"><div class="card-head"><h2>Game FPS (frames Star Citizen renders)</h2><span class="muted small" id="fps-now"></span></div>
+      <div class="chart" id="chart-fps"></div>
+      <div class="note small" style="margin:8px 0 0">Live while the FPS overlay is switched on (control window). With frame generation the
+        overlay shows base → shown FPS; this chart shows the base rate, the tooltip shows both.</div></div>
+    <div class="grid2">
+      <div class="card"><div class="card-head"><h2>Game process CPU %</h2><span class="muted small" id="cpu-now"></span></div>
+        <div class="chart" id="chart-cpu"></div></div>
+      <div class="card"><div class="card-head"><h2>Game process RAM (GB)</h2><span class="muted small" id="ram-now"></span></div>
+        <div class="chart" id="chart-ram"></div></div>
+    </div>
+    </div>
+    <div class="card" id="perf-off-note" hidden><div class="empty">Live charts are switched off - nothing is sampled or sent to this page.
+      The FPS summaries per level below come straight from Game.log and cost nothing.</div></div>
+    <div class="grid2">
+      <div class="card"><div class="card-head"><h2>System</h2></div><table class="tbl" id="sysinfo"></table></div>
+      <div class="card"><div class="card-head"><h2>FPS per level / server session</h2></div>
+        <div class="note small">Star Citizen writes an FPS summary each time a level unloads (server change, quitting to menu).</div>
+        <table class="tbl" id="levels"></table></div>
+    </div>
+      </div>
+    <div class="subtab" id="sub-raw">
+    <div class="card">
+      <div class="card-head"><h2>Raw Game.log</h2>
+        <div class="row">
+          <input id="raw-filter" placeholder="Filter lines..." type="search">
+          <label class="toggle"><input type="checkbox" id="raw-scroll" checked> auto-scroll</label>
+        </div></div>
+      <pre class="raw" id="raw"></pre>
+    </div>
+      </div>
   </section>
 </main>
 

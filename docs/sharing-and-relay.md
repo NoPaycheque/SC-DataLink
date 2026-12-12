@@ -51,7 +51,11 @@ signature = Ed25519(AAD | t | handle.lower() | payload JSON)  with the sender's 
 - `hello` carries the app version (for party chips and presence).
 - `batch` carries `items`:
   - `sight`: a player was seen (name, status, shard);
-  - `incident`: your death, down or injury, with who was nearby.
+  - `incident`: your death, down or injury, with who was nearby;
+  - `mine` (0.17.5+): a group mining record, `e: "haul"`: how much you mined from one rock (SCU per ore), with the
+    rock's best ore and quality from its scan; quality 700+ makes it a "quality rock" in the group's log. Each has a stable `id`; receivers keep it once
+    (`MiningLedger.add_group`). Older apps ignore the kind, and relays can't see it, so the relay server needs no
+    change. See [mining.md](mining.md#group-tally).
 
 The handling code is `AppState.apply_remote`.
 
@@ -63,7 +67,10 @@ The handling code is `AppState.apply_remote`.
 **Traffic (`ShareQueue`):**
 - never re-sends a sighting the group already has, including ones someone else shared first;
 - re-shares an unchanged sighting at most every 15 min;
-- sends at most one bundled message per ~5 s.
+- sends at most one bundled message per ~5 s;
+- keeps `mine` records while disconnected (they're records; everything else is dropped), up to 300;
+- re-sends your own `mine` records of the last 12 h every 30 min and when a member comes online, in chunks of 40
+  per message, so members who were offline end up with the same tally.
 
 ## Transports
 `GroupNet` chooses the transport from the settings:

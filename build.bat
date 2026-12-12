@@ -17,6 +17,7 @@ REM Don't let pip replace it with the stock wheel: only install PyInstaller if i
   --icon branding\sc-datalink.ico ^
   --version-file build\version_info.txt ^
   --add-data "app\static;app\static" ^
+  --add-data "app\data;app\data" ^
   --add-binary "vendor\PresentMon.exe;vendor" ^
   --add-data "vendor\PresentMon-LICENSE.txt;vendor" ^
   --add-data "LICENSE;." ^

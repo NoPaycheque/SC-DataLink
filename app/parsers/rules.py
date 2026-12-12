@@ -108,6 +108,7 @@ ASOP_OPEN_RE = re.compile(r"<OnRequestFetchVehicles> Fetching player vehicle lis
 # Client-side quantum travel of the ship you are in.
 QT_RE = re.compile(r"<(Player Selected Quantum Target|Quantum Drive Arrived)[^>]*> .*?\| (?:NOT )?AUTH \| "
                    r"([A-Za-z0-9_]+?)_(\d{9,})\[\d+\]\|")
+QT_DEST_RE = re.compile(r"selected point (\S+) as their destination")   # e.g. LOC_RR_S2_L1 (= CRU-L1)
 
 # ------------------------------------------------------------- your gear ---
 ATTACH_RE = re.compile(r"<AttachmentReceived> Player\[([^\]]+)\] Attachment\[[^,]*, ([^,\]]+), (\d+)\] "
@@ -243,7 +244,8 @@ LINE_RULES = [
      lambda m: {"type": "ship_spawn", "cat": "ship", "vehicle_id": m.group(1)}),
     ("Quantum", QT_RE,
      lambda m: {"type": "qt", "cat": "ship", "stage": "select" if m.group(1).startswith("Player") else "arrive",
-                "vehicle_class": m.group(2), "vehicle_id": m.group(3), "ship": pretty_ship(m.group(2))}),
+                "vehicle_class": m.group(2), "vehicle_id": m.group(3), "ship": pretty_ship(m.group(2)),
+                "dest": (QT_DEST_RE.search(m.string) or [None, None])[1]}),
     ("<AttachmentReceived>", ATTACH_RE,
      lambda m: {"type": "attach", "cat": "gear", "player": m.group(1), "item": m.group(2).strip(),
                 "entity_id": m.group(3), "status": m.group(4), "port": m.group(5)}),

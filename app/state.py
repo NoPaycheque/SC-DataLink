@@ -45,6 +45,11 @@ class AppState:
         self.screen = None          # ScreenWatcher, set by core when available
         self.namer = None           # ServerNameReader, set by core
         self.wallet = None          # WalletReader, set by core
+        self.clips = None           # Clips (OBS replay buffer), set by core
+        self.mining_view = None     # callable -> the Mining tab's data (core.mining_info), set by core
+        self.mining_remote = None   # callable (peer, payload) -> the stored record if new (core.mining_remote)
+        self.mining_resend = False  # a member came online: re-send our mining records (core's party loop)
+        self.clips_view = None      # callable -> the Clips card's data (core.clips_info), set by core
         self.party_status = lambda: {}  # set by core: shared-ESP link status for the snapshot
         self.update_info = lambda: {}   # set by core: updater status
         self._outbox: list[dict] = []   # things to share with linked party members
@@ -64,7 +69,8 @@ class AppState:
             self.me = {"name": None, "geid": None}
             self.shard = None
             self._my_car = None        # the elevator car you're in (from your own carriage lines)
-            self.location = {"jurisdiction": None, "armistice": None, "monitored": None, "ship": None}
+            self.location = {"jurisdiction": None, "armistice": None, "monitored": None, "ship": None,
+                             "qt_dest": None, "arrived": None}
             self.feed: deque = deque(maxlen=600)
             self.counts = Counter()
             self.kills: deque = deque(maxlen=2000)
@@ -200,6 +206,17 @@ class AppState:
                 items.append(self._sight(p["name"], p.get("ts"), "shared",
                                          f"seen by {peer} on {where}: {p.get('detail') or ''}".rstrip(": "),
                                          hint=hint, shard=p.get("shard"), remote=peer))
+            elif k == "mine" and self.mining_remote:
+                rec = self.mining_remote(peer, p)
+                # only a high-quality rock is announced, and not when it's a re-send of an old record
+                min_q = self.settings.get("mining_hq_quality")
+                min_q = 700 if min_q is None else int(min_q)
+                if rec and rec.get("q") is not None and rec["q"] >= min_q and rec.get("hq_ore") \
+                        and (time.time() - (ts_epoch(rec["ts"]) or 0)) < 900:
+                    where = f" at {rec['place_name']}" if rec.get("place_name") else ""
+                    text = (f"{peer} mined a quality {rec['q']} {rec['hq_ore']} rock{where}: "
+                            f"{rec.get('hq_scu')} SCU of it ({rec.get('scu')} SCU in all)")
+                    items.append(self._feed({"ts": rec["ts"], "cat": "mining", "type": "party_mining"}, text, "good"))
             elif k == "incident":
                 same = p.get("shard") == self.shard
                 near = ", ".join(p.get("nearby") or []) or "nobody logged nearby"
@@ -216,15 +233,21 @@ class AppState:
     def party_event(self, kind: str, peer: str, info: dict):
         with self.lock:
             if kind == "member_online":
+                self.mining_resend = True
                 self._pending_items.append(self._feed({"ts": _now_iso(), "cat": "esp", "type": "party_member"},
-                                                      f"Shared ESP: {peer} is online", "muted"))
+                                                      f"Shared sightings: {peer} is online", "muted"))
             elif kind == "key_changed":
                 self._pending_items.append(self._feed(
                     {"ts": _now_iso(), "cat": "esp", "type": "party_key"},
-                    f"Shared ESP: {peer}'s key changed - refused", "bad", alert=True,
-                    detail="If they reinstalled SC DataLink or changed PC, press 'Trust new key' on the ESP tab. "
+                    f"Shared sightings: {peer}'s key changed - refused", "bad", alert=True,
+                    detail="If they reinstalled SC DataLink or changed PC, press 'Trust new key' on the Sightings tab. "
                            "Otherwise someone in the group may be pretending to be them."))
             self.dirty = True
+
+    def share_mining(self, rec: dict):
+        """A mining record of yours for the group (MiningReader, another thread)."""
+        with self.lock:
+            self._outbox.append(rec)
 
     def take_outbox(self) -> list[dict]:
         with self.lock:
@@ -277,7 +300,8 @@ class AppState:
         with self.lock:
             self.shard = None
             self.at_menu = False
-            self.location = {"jurisdiction": None, "armistice": None, "monitored": None, "ship": None}
+            self.location = {"jurisdiction": None, "armistice": None, "monitored": None, "ship": None,
+                             "qt_dest": None, "arrived": None}
             self.dirty = True
 
     def _on_game_mode(self, ev, replay):
@@ -417,6 +441,12 @@ class AppState:
                 self.my["pve_kills" if victim_npc else "pvp_kills"] += 1
         if mine and full:
             self.my["ships_lost"] += 1
+        if not replay and self.clips is not None:   # automatic clips (saved ~12 s later, see clips.py)
+            if mine and full:
+                who = "" if ev["killer_id"] == ev["owner_id"] else f" by {killer}" if killer else ""
+                self.clips.auto("ship_lost", f"{ev['ship']} destroyed{who}")
+            elif by_me and not mine and combat and full:
+                self.clips.auto("kill", f"Destroyed {ev['ship']}")
         what = "destroyed" if full else "disabled"
         if mine and not by_me and combat:
             sev, title = "bad", f"Your {ev['ship']} was {what} by {killer}"
@@ -637,6 +667,8 @@ class AppState:
         self.deaths.append(d)
         if kind == "death":
             self._last_death = d
+            if not replay and self.clips is not None:
+                self.clips.auto("death", f"Killed by {d['killer']}" if d.get("killer") else "Died")
         if not replay and kind in ("death", "downed", "injury"):
             self._outbox.append({"k": "incident", "kind": kind, "how": how, "ts": ev["ts"], "shard": self.shard,
                                  "server": d["server"],
@@ -794,6 +826,13 @@ class AppState:
         # (The Ships tab with per-ship hours, the loadout and "what players fly" was removed in 0.17.0: what other
         # players fly is on their ESP card, and your ships' losses and claim costs are on the Economy tab.)
         return {"current": current, "_prices": prices}
+
+    def _on_qt(self, ev, replay):
+        """Your own quantum jumps: where you arrived is where you are (the Mining tab's location, mining.py)."""
+        if ev["stage"] == "select" and ev.get("dest"):
+            self.location["qt_dest"] = ev["dest"]
+        elif ev["stage"] == "arrive" and self.location.get("qt_dest"):
+            self.location["arrived"] = self.location["qt_dest"]
 
     def _on_qt_party(self, ev, replay):
         return [self._sight(ev["name"], ev["ts"], "quantum", f"party quantum calibration {ev['stage']}", FRIENDLY,
@@ -1062,9 +1101,10 @@ class AppState:
                             "contracts": clist},
                 "blueprints": {"session": self.session_blueprints[::-1], "all": self.store.blueprints[::-1]},
                 "perf": {"system": self.system, "levels": list(self.levels)[::-1]},   # samples: bootstrap + "sample" events
-                "mining": {"rocks": self.rocks.most_common(), "recent": list(self.rock_recent)[::-1]},
+                "mining": self.mining_view() if self.mining_view else None,
                 "servers": self.servers.summary(),
                 "logs": self.servers.scope_info(),
+                "clips": self.clips_view() if self.clips_view else None,
                 "flyers": flyers,
                 "party": self.party_status(),
                 "update": self.update_info(),
