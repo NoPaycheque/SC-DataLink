@@ -8,6 +8,7 @@ import threading
 from pathlib import Path
 
 from . import APP_SLUG, OLD_SLUGS
+from .osinfo import data_root
 
 
 DEFAULT_SETTINGS = {
@@ -59,7 +60,7 @@ def resource_path(*parts: str) -> Path:
 
 
 def data_dir() -> Path:
-    root = Path(os.environ.get("LOCALAPPDATA") or str(Path.home()))
+    root = data_root()
     global _DATA_DIR
     if _DATA_DIR is not None and root == _DATA_DIR.parent:
         return _DATA_DIR                     # decided once per run: every part of the app uses the same folder

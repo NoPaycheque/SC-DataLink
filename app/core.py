@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import APP_NAME, __version__, browsers
+from .osinfo import IS_WINDOWS
 from .config import JsonFile, Settings, data_dir
 from .game_paths import find_installs, pick_install
 from .parsers import LineParser
@@ -33,6 +34,32 @@ from .state import AppState
 from .tailer import LogTailer
 
 log = logging.getLogger("scdatalink")
+
+
+class NoRtss:
+    """Stands in for RtssManager where RivaTuner doesn't exist (Linux): nothing installed, nothing to do."""
+    available_version = None
+
+    def installed(self) -> bool:
+        return False
+
+    def info(self) -> dict:
+        return {"installed": False, "running": False, "busy": False, "update": None, "version": None,
+                "status": "RivaTuner is Windows only - on Linux, use MangoHud for an FPS counter"}
+
+    def ensure_running(self) -> bool:
+        return False
+
+    def stop(self) -> int:
+        return 0
+
+    def maybe_check_update(self):
+        pass
+
+    def install(self):
+        pass
+
+    update = install
 
 
 class Companion:
@@ -98,7 +125,7 @@ class Companion:
         self._lock = threading.RLock()
         self.server = DashboardServer(self, int(self.settings.get("port")))
         self.fps = FrameMonitor(self.stop_event)
-        self.rtss = RtssManager(self.settings, self._mark_dirty)
+        self.rtss = RtssManager(self.settings, self._mark_dirty) if IS_WINDOWS else NoRtss()
         self.procmon = ProcessMonitor(self._game_status, self._sample, self.stop_event)
         self._followed_pid = None   # the game process we already matched the followed install to
         self._pusher = threading.Thread(target=self._push_loop, name="StatePusher", daemon=True)
@@ -116,7 +143,8 @@ class Companion:
         # starts on its own, PresentMon's --stop_existing_session replaces the old session instead - running
         # the cleanup then could race with and end the fresh session.)
         if not self.settings.get("fps_overlay"):
-            threading.Thread(target=end_trace_session, name="TraceCleanup", daemon=True).start()
+            if IS_WINDOWS:   # PresentMon / ETW: Windows only (Linux players use MangoHud)
+                threading.Thread(target=end_trace_session, name="TraceCleanup", daemon=True).start()
         elif (self.settings.get("overlay_mode") or "auto") != "window":
             self.rtss.ensure_running()  # RivaTuner must run to draw the in-game FPS
         self._party_thread.start()

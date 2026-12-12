@@ -12,12 +12,19 @@ Installed browsers come from where Windows lists them: HKCU/HKLM SOFTWARE\\Clien
 from __future__ import annotations
 
 import ctypes
-import ctypes.wintypes as wt
 import logging
 import os
 import re
+import shutil
 import subprocess
 import webbrowser
+
+from .osinfo import IS_WINDOWS, child_env
+
+try:
+    import ctypes.wintypes as wt
+except (ImportError, ValueError):  # not Windows
+    wt = None
 
 try:
     import winreg
@@ -35,8 +42,23 @@ def _exe_from_command(cmd: str) -> str | None:
     return m.group(1) if m else None
 
 
+# Linux: the usual browser commands (distro packages); the first one found on PATH per name is listed.
+LINUX_BROWSERS = [("Firefox", "firefox"), ("LibreWolf", "librewolf"), ("Google Chrome", "google-chrome"),
+                  ("Google Chrome", "google-chrome-stable"), ("Chromium", "chromium"), ("Chromium", "chromium-browser"),
+                  ("Brave", "brave-browser"), ("Brave", "brave"), ("Microsoft Edge", "microsoft-edge"),
+                  ("Vivaldi", "vivaldi"), ("Opera", "opera"), ("Zen Browser", "zen-browser")]
+
+
 def installed() -> list[dict]:
-    """[{name, path}] of the browsers Windows knows about, without duplicates."""
+    """[{name, path}] of the installed browsers, without duplicates: the ones Windows lists, or on Linux the
+    usual browser commands found on PATH."""
+    if not IS_WINDOWS:
+        found = {}
+        for name, cmd in LINUX_BROWSERS:
+            path = shutil.which(cmd)
+            if path and name not in found:
+                found[name] = {"name": name, "path": path}
+        return sorted(found.values(), key=lambda b: b["name"].lower())
     if winreg is None:
         return []
     found: dict[str, dict] = {}
@@ -74,17 +96,18 @@ def is_admin() -> bool:
         return False
 
 
-class _STARTUPINFO(ctypes.Structure):
-    _fields_ = [("cb", wt.DWORD), ("lpReserved", wt.LPWSTR), ("lpDesktop", wt.LPWSTR), ("lpTitle", wt.LPWSTR),
-                ("dwX", wt.DWORD), ("dwY", wt.DWORD), ("dwXSize", wt.DWORD), ("dwYSize", wt.DWORD),
-                ("dwXCountChars", wt.DWORD), ("dwYCountChars", wt.DWORD), ("dwFillAttribute", wt.DWORD),
-                ("dwFlags", wt.DWORD), ("wShowWindow", wt.WORD), ("cbReserved2", wt.WORD),
-                ("lpReserved2", ctypes.c_void_p), ("hStdInput", wt.HANDLE), ("hStdOutput", wt.HANDLE),
-                ("hStdError", wt.HANDLE)]
+if IS_WINDOWS:   # Win32 structures for run_as_user (the types don't exist elsewhere)
+    class _STARTUPINFO(ctypes.Structure):
+        _fields_ = [("cb", wt.DWORD), ("lpReserved", wt.LPWSTR), ("lpDesktop", wt.LPWSTR), ("lpTitle", wt.LPWSTR),
+                    ("dwX", wt.DWORD), ("dwY", wt.DWORD), ("dwXSize", wt.DWORD), ("dwYSize", wt.DWORD),
+                    ("dwXCountChars", wt.DWORD), ("dwYCountChars", wt.DWORD), ("dwFillAttribute", wt.DWORD),
+                    ("dwFlags", wt.DWORD), ("wShowWindow", wt.WORD), ("cbReserved2", wt.WORD),
+                    ("lpReserved2", ctypes.c_void_p), ("hStdInput", wt.HANDLE), ("hStdOutput", wt.HANDLE),
+                    ("hStdError", wt.HANDLE)]
 
-
-class _PROCESS_INFORMATION(ctypes.Structure):
-    _fields_ = [("hProcess", wt.HANDLE), ("hThread", wt.HANDLE), ("dwProcessId", wt.DWORD), ("dwThreadId", wt.DWORD)]
+    class _PROCESS_INFORMATION(ctypes.Structure):
+        _fields_ = [("hProcess", wt.HANDLE), ("hThread", wt.HANDLE), ("dwProcessId", wt.DWORD),
+                    ("dwThreadId", wt.DWORD)]
 
 
 def run_as_user(command_line: str) -> bool:
@@ -125,14 +148,23 @@ def open_url(url: str, browser: str = ""):
     """Open url in the chosen browser (an exe path from installed()), or the default one when browser is empty
     or no longer installed. Always as the normal user, never as administrator."""
     if browser and os.path.isfile(browser):
-        cmd = f'"{browser}" "{url}"'
         try:
-            if run_as_user(cmd) if is_admin() else bool(subprocess.Popen([browser, url])):
+            if IS_WINDOWS and is_admin():
+                started = run_as_user(f'"{browser}" "{url}"')
+            else:
+                started = bool(subprocess.Popen([browser, url], env=child_env(), start_new_session=not IS_WINDOWS))
+            if started:
                 return
         except OSError:
             pass
         log.warning("couldn't start %s - opening the default browser instead", browser)
-    if is_admin():
+    if not IS_WINDOWS:
+        try:   # xdg-open, with the bundled libraries kept out of the browser's way (osinfo.child_env)
+            subprocess.Popen(["xdg-open", url], env=child_env(), start_new_session=True)
+            return
+        except OSError:
+            pass
+    elif is_admin():
         try:
             subprocess.Popen(["explorer.exe", url])  # explorer hands it to the regular, non-elevated shell
             return

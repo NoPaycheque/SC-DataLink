@@ -17,6 +17,8 @@ import threading
 import time
 from pathlib import Path
 
+from .osinfo import IS_WINDOWS
+
 log = logging.getLogger("scdatalink.screen")
 
 try:
@@ -38,9 +40,12 @@ except ImportError:  # pragma: no cover
     psutil = None
 
 import ctypes
-import ctypes.wintypes as wt
+try:
+    import ctypes.wintypes as wt
+except (ImportError, ValueError):  # not Windows
+    wt = None
 
-GAME_EXE = "starcitizen.exe"
+GAME_EXE = "starcitizen.exe"   # also the process name under Wine / Proton on Linux
 
 
 def _make_dpi_aware():
@@ -72,6 +77,8 @@ def game_pids() -> set[int]:
 
 
 def game_is_foreground() -> bool:
+    if not IS_WINDOWS:
+        return False   # (Linux: screen reading isn't supported yet - see docs/linux.md)
     hwnd = ctypes.windll.user32.GetForegroundWindow()
     if not hwnd:
         return False
@@ -84,7 +91,7 @@ def find_game_window() -> dict | None:
     """Screen rectangle of the visible Star Citizen window, on whatever monitor it is.
     Returns {'left','top','width','height'} or None (game not running / minimized)."""
     pids = game_pids()
-    if not pids:
+    if not pids or not IS_WINDOWS:
         return None
     user32, best = ctypes.windll.user32, []
     WNDENUMPROC = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
@@ -111,6 +118,8 @@ BY_NAME = re.compile(r"\b(?:killed|downed|incapacitated|executed|shot|eliminated
 
 
 def available() -> tuple[bool, str]:
+    if not IS_WINDOWS:
+        return False, "screen reading isn't available on Linux yet"
     if mss is None:
         return False, "screen capture library (mss) missing"
     if OcrEngine is None:

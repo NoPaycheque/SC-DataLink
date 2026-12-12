@@ -14,7 +14,10 @@ Entry 0 belongs to RTSS itself; third parties claim a free entry by writing thei
 from __future__ import annotations
 
 import ctypes
-import ctypes.wintypes as wt
+try:
+    import ctypes.wintypes as wt
+except (ImportError, ValueError):  # not Windows
+    wt = None
 import struct
 
 MAPPING = "RTSSSharedMemoryV2"

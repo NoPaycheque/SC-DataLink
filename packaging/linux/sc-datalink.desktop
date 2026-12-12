@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=SC DataLink
+Comment=Star Citizen Game.log companion: live dashboard, group ESP, economy
+Exec=SCDataLink
+Icon=sc-datalink
+Categories=Game;Utility;
+Terminal=false

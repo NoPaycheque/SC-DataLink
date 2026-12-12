@@ -24,6 +24,7 @@ import urllib.request
 from pathlib import Path
 
 from . import __version__
+from .osinfo import IS_WINDOWS
 
 log = logging.getLogger("scdatalink.update")
 
@@ -84,7 +85,9 @@ class Updater:
     # ---------------------------------------------------------------- helpers
     @property
     def frozen(self) -> bool:
-        return bool(getattr(sys, "frozen", False))
+        """A Windows exe that can install updates itself. The Linux AppImage only says a new version is out (it
+        links to the release); its file isn't in the signed manifest."""
+        return bool(getattr(sys, "frozen", False)) and IS_WINDOWS
 
     @staticmethod
     def _get(url: str, timeout=20, accept: str | None = None):

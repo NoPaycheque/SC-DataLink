@@ -10,6 +10,7 @@ from datetime import datetime
 from tkinter import ttk
 
 from . import APP_NAME, __version__, browsers
+from .osinfo import IS_WINDOWS
 from tkinter import colorchooser, messagebox
 
 from .config import resource_path
@@ -131,65 +132,73 @@ class ControlWindow:
         self.grp_btns.pack(side="right")
         self._grp_mode = None
 
-        # --- FPS overlay toggle
-        ov = tk.Frame(wrap, bg=PANEL, padx=12, pady=8)
-        ov.pack(fill="x", pady=(10, 0))
-        top_row = tk.Frame(ov, bg=PANEL)
-        top_row.pack(fill="x")
-        # Click the title to show/hide the options (keeps the window small); remembered between launches.
-        self.ov_title = tk.Label(top_row, text="", bg=PANEL, fg=FG, font=("Segoe UI Semibold", 10), cursor="hand2")
-        self.ov_title.pack(side="left")
-        self.ov_title.bind("<Button-1>", lambda e: self.toggle_overlay_details())
-        self.ov_btn = ttk.Button(top_row, text="Turn ON", style="B.TButton", command=self.toggle_overlay)
-        self.ov_btn.pack(side="right")
-        self.ov_status = tk.Label(ov, text="off", bg=PANEL, fg=MUTED, font=("Segoe UI", 9), anchor="w",
-                                  justify="left", wraplength=330)
-        self.ov_status.pack(anchor="w", pady=(4, 0))
+        # --- FPS overlay toggle (Windows: PresentMon + RivaTuner / a window on top. Linux: MangoHud does this.)
+        self.overlay = None
+        if IS_WINDOWS:
+            # --- FPS overlay toggle
+            ov = tk.Frame(wrap, bg=PANEL, padx=12, pady=8)
+            ov.pack(fill="x", pady=(10, 0))
+            top_row = tk.Frame(ov, bg=PANEL)
+            top_row.pack(fill="x")
+            # Click the title to show/hide the options (keeps the window small); remembered between launches.
+            self.ov_title = tk.Label(top_row, text="", bg=PANEL, fg=FG, font=("Segoe UI Semibold", 10), cursor="hand2")
+            self.ov_title.pack(side="left")
+            self.ov_title.bind("<Button-1>", lambda e: self.toggle_overlay_details())
+            self.ov_btn = ttk.Button(top_row, text="Turn ON", style="B.TButton", command=self.toggle_overlay)
+            self.ov_btn.pack(side="right")
+            self.ov_status = tk.Label(ov, text="off", bg=PANEL, fg=MUTED, font=("Segoe UI", 9), anchor="w",
+                                      justify="left", wraplength=330)
+            self.ov_status.pack(anchor="w", pady=(4, 0))
 
-        self.ov_details = tk.Frame(ov, bg=PANEL)   # everything below is collapsible
-        opts = tk.Frame(self.ov_details, bg=PANEL)
-        opts.pack(fill="x", pady=(6, 0))
-        tk.Label(opts, text="Position", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=0, column=0, sticky="w")
-        self.ov_pos = tk.StringVar(value=self.app.settings.get("overlay_corner") or "top-left")
-        pos = ttk.Combobox(opts, textvariable=self.ov_pos, state="readonly", width=13,
-                           values=["top-left", "top-right", "bottom-left", "bottom-right", "custom"])
-        pos.grid(row=0, column=1, sticky="w", padx=(6, 6))
-        pos.bind("<<ComboboxSelected>>", lambda e: self.app.settings.update({"overlay_corner": self.ov_pos.get()}))
-        self.move_btn = ttk.Button(opts, text="Move…", style="B.TButton", command=self.toggle_move)
-        self.move_btn.grid(row=0, column=2, sticky="e")
-        tk.Label(opts, text="Size", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=1, column=0, sticky="w", pady=(6, 0))
-        self.ov_size = tk.Scale(opts, from_=9, to=40, orient="horizontal", showvalue=True, length=180,
-                                bg=PANEL, fg=FG, troughcolor=BTN, highlightthickness=0, bd=0)
-        self.ov_size.set(int(self.app.settings.get("overlay_size") or 16))
-        # attach the save callback only after the initial value is set (setting it must not write the file)
-        self.ov_size.configure(command=lambda v: self.app.settings.update({"overlay_size": int(float(v))}))
-        self.ov_size.grid(row=1, column=1, columnspan=2, sticky="w", padx=(6, 0))
-        tk.Label(opts, text="Draw with", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=2, column=0, sticky="w", pady=(6, 0))
-        self.ov_mode = tk.StringVar(value=MODE_LABELS.get(self.app.settings.get("overlay_mode") or "auto"))
-        mode = ttk.Combobox(opts, textvariable=self.ov_mode, state="readonly", width=30, values=list(MODE_LABELS.values()))
-        mode.grid(row=2, column=1, columnspan=2, sticky="w", padx=(6, 0), pady=(6, 0))
-        mode.bind("<<ComboboxSelected>>", lambda e: self.app.settings.update(
-            {"overlay_mode": {v: k for k, v in MODE_LABELS.items()}[self.ov_mode.get()]}))
-        tk.Label(opts, text="Colour", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=3, column=0, sticky="w", pady=(6, 0))
-        self.color_swatch = tk.Label(opts, text="  84 FPS  ", bg=BG, font=("Consolas", 9, "bold"),
-                                     fg=normalize_color(self.app.settings.get("overlay_color")))
-        self.color_swatch.grid(row=3, column=1, sticky="w", padx=(6, 0), pady=(6, 0))
-        ttk.Button(opts, text="Pick…", style="B.TButton", command=self.pick_color).grid(row=3, column=2, sticky="e",
-                                                                                     pady=(6, 0))
+            self.ov_details = tk.Frame(ov, bg=PANEL)   # everything below is collapsible
+            opts = tk.Frame(self.ov_details, bg=PANEL)
+            opts.pack(fill="x", pady=(6, 0))
+            tk.Label(opts, text="Position", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=0, column=0, sticky="w")
+            self.ov_pos = tk.StringVar(value=self.app.settings.get("overlay_corner") or "top-left")
+            pos = ttk.Combobox(opts, textvariable=self.ov_pos, state="readonly", width=13,
+                               values=["top-left", "top-right", "bottom-left", "bottom-right", "custom"])
+            pos.grid(row=0, column=1, sticky="w", padx=(6, 6))
+            pos.bind("<<ComboboxSelected>>", lambda e: self.app.settings.update({"overlay_corner": self.ov_pos.get()}))
+            self.move_btn = ttk.Button(opts, text="Move…", style="B.TButton", command=self.toggle_move)
+            self.move_btn.grid(row=0, column=2, sticky="e")
+            tk.Label(opts, text="Size", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=1, column=0, sticky="w", pady=(6, 0))
+            self.ov_size = tk.Scale(opts, from_=9, to=40, orient="horizontal", showvalue=True, length=180,
+                                    bg=PANEL, fg=FG, troughcolor=BTN, highlightthickness=0, bd=0)
+            self.ov_size.set(int(self.app.settings.get("overlay_size") or 16))
+            # attach the save callback only after the initial value is set (setting it must not write the file)
+            self.ov_size.configure(command=lambda v: self.app.settings.update({"overlay_size": int(float(v))}))
+            self.ov_size.grid(row=1, column=1, columnspan=2, sticky="w", padx=(6, 0))
+            tk.Label(opts, text="Draw with", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=2, column=0, sticky="w", pady=(6, 0))
+            self.ov_mode = tk.StringVar(value=MODE_LABELS.get(self.app.settings.get("overlay_mode") or "auto"))
+            mode = ttk.Combobox(opts, textvariable=self.ov_mode, state="readonly", width=30, values=list(MODE_LABELS.values()))
+            mode.grid(row=2, column=1, columnspan=2, sticky="w", padx=(6, 0), pady=(6, 0))
+            mode.bind("<<ComboboxSelected>>", lambda e: self.app.settings.update(
+                {"overlay_mode": {v: k for k, v in MODE_LABELS.items()}[self.ov_mode.get()]}))
+            tk.Label(opts, text="Colour", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=3, column=0, sticky="w", pady=(6, 0))
+            self.color_swatch = tk.Label(opts, text="  84 FPS  ", bg=BG, font=("Consolas", 9, "bold"),
+                                         fg=normalize_color(self.app.settings.get("overlay_color")))
+            self.color_swatch.grid(row=3, column=1, sticky="w", padx=(6, 0), pady=(6, 0))
+            ttk.Button(opts, text="Pick…", style="B.TButton", command=self.pick_color).grid(row=3, column=2, sticky="e",
+                                                                                         pady=(6, 0))
 
-        # RivaTuner: draws inside the game's frames, so nothing sits on top of the game (no added latency)
-        rt = tk.Frame(self.ov_details, bg=PANEL)
-        rt.pack(fill="x", pady=(6, 0))
-        self.rtss_status = tk.Label(rt, text="", bg=PANEL, fg=MUTED, font=("Segoe UI", 8), anchor="w",
-                                    justify="left", wraplength=250)
-        self.rtss_status.pack(side="left")
-        self.rtss_btn = ttk.Button(rt, text="Install RivaTuner", style="B.TButton", command=self.rtss_action)
-        self._show_overlay_details(bool(self.app.settings.get("overlay_panel_open")))
+            # RivaTuner: draws inside the game's frames, so nothing sits on top of the game (no added latency)
+            rt = tk.Frame(self.ov_details, bg=PANEL)
+            rt.pack(fill="x", pady=(6, 0))
+            self.rtss_status = tk.Label(rt, text="", bg=PANEL, fg=MUTED, font=("Segoe UI", 8), anchor="w",
+                                        justify="left", wraplength=250)
+            self.rtss_status.pack(side="left")
+            self.rtss_btn = ttk.Button(rt, text="Install RivaTuner", style="B.TButton", command=self.rtss_action)
+            self._show_overlay_details(bool(self.app.settings.get("overlay_panel_open")))
 
-        self.overlay = FpsOverlay(self.root, self.app.fps, self.app.settings)
-        if self.app.settings.get("fps_overlay"):
-            self.root.after(800, lambda: self._apply_overlay(True))
-        self.root.after(2500, self._first_launch_rtss_prompt)
+            self.overlay = FpsOverlay(self.root, self.app.fps, self.app.settings)
+            if self.app.settings.get("fps_overlay"):
+                self.root.after(800, lambda: self._apply_overlay(True))
+            self.root.after(2500, self._first_launch_rtss_prompt)
+        else:
+            ov = tk.Frame(wrap, bg=PANEL, padx=12, pady=8)
+            ov.pack(fill="x", pady=(10, 0))
+            tk.Label(ov, text="FPS counter: on Linux, use MangoHud (it draws inside the game)", bg=PANEL, fg=MUTED,
+                     font=("Segoe UI", 9), anchor="w", justify="left", wraplength=330).pack(anchor="w")
 
         # --- updates
         up = tk.Frame(wrap, bg=PANEL, padx=12, pady=8)
@@ -469,7 +478,7 @@ class ControlWindow:
 
     def refresh(self):
         req, self.app.overlay_request = self.app.overlay_request, None
-        if req is not None and req != self.overlay.enabled:
+        if req is not None and self.overlay is not None and req != self.overlay.enabled:
             try:
                 self._apply_overlay(req)   # switched from the dashboard's Performance tab
             except Exception:
@@ -493,7 +502,8 @@ class ControlWindow:
                 self._set("game", "not running", MUTED)
             self._set("player", h["player"] or "-", ACCENT if h["player"] else MUTED)
             self._render_server(h.get("server"))
-            self._render_overlay_status(h.get("fps") or {})
+            if self.overlay is not None:
+                self._render_overlay_status(h.get("fps") or {})
             self._render_update(h.get("update") or {})
             p = h.get("party") or {}
             self._render_group(p)

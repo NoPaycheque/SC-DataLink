@@ -16,7 +16,10 @@ from __future__ import annotations
 
 import csv
 import ctypes
-import ctypes.wintypes as wt
+try:
+    import ctypes.wintypes as wt
+except (ImportError, ValueError):  # not Windows
+    wt = None
 import io
 import logging
 import subprocess
