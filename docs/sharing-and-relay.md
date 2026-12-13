@@ -1,7 +1,7 @@
-# Groups (shared ESP), relays, and updates
+# Groups (shared sightings), relays, and updates
 
 ## Groups
-Shared ESP works between everyone who has the same **group code**. Joining takes two fields, **Group code** and **Relay address**:
+Sharing sightings works between everyone who has the same **group code**. Joining takes two fields, **Group code** and **Relay address**:
 - **The public Nostr relays** (the default): only the code (`DL-XXXX-…`), with the relay address left empty.
 - **The group's own relay server:** the code plus the server's address (e.g. `ws://203.0.113.7:8787`).
   - The server is the separate repo **[SC-DataLink-RelayServer](https://github.com/NoPaycheque/SC-DataLink-RelayServer)**: one-file Python for any OS or Raspberry Pi, Docker, or the Cloudflare Worker version.

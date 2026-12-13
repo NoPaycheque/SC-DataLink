@@ -4,7 +4,7 @@
 
 A companion app for **Star Citizen** on Windows, and now on Linux too (see below). It reads the game's `Game.log` while you play and shows what it finds on a live dashboard in your browser:
 - kills and deaths;
-- who's around you, with **shared ESP for your group**;
+- who's around you, with **shared sightings for your group**;
 - the server you're on, and whether you've already been there this session;
 - money (including your balance, claims and repairs, read off the screen), your ships' losses and claim costs, contracts, blueprints;
 - a lightweight in-game FPS counter;
@@ -32,7 +32,7 @@ reports from Linux players are very welcome.
 |---|---|
 | Overview | Headline numbers and the live feed |
 | Combat | Who-gets-the-kill scoreboard, enemy ships, your deaths, ship destruction log |
-| ESP | Players the log reveals near you: Hostile, Unknown and Friendly, what they fly, and whether they've destroyed your ships. Shared with your group |
+| Sightings | Players the log reveals near you: Hostile, Unknown and Friendly, what they fly, and whether they've destroyed your ships. Shared with your group |
 | Frequent Flyers | Players you keep meeting (all your logs), your ship-kill record and K/D against each, their RSI org |
 | Servers | The server you're on and whether you've **already been there this session**, plus this session's servers |
 | Economy | Where your money goes: purchases, your balance (read off the mobiGlas), claims, repairs and refuels, other income, what each of your ships has cost you in losses and claims, contracts |
@@ -45,7 +45,7 @@ reports from Linux players are very welcome.
 
 The game log doesn't contain everything. For example, there are no on-foot kills, damage or targeting, so the app shows what the log really has. [docs/game-log.md](docs/game-log.md) lists exactly what that is.
 
-## Groups (shared ESP)
+## Groups (shared sightings)
 Share sightings, deaths, downs and injuries, with who was nearby, with your friends. There's no server to run and no port forwarding.
 
 1. One person clicks **Create group**, in the control window or on the **Group** tab. They get a code like `DL-7K3M-Q9XD-2HWT-P4NB-R8CF`.

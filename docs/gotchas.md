@@ -35,5 +35,5 @@ These are short rules, each one learned from a real bug or incident.
   - Keep everything identifying inside the encryption. Version 0.13.x sent handles in plaintext, which was fine on a private relay but not on public ones.
 - **A server visit ends at its own last event, not at the next join.** Otherwise menu time and overnight breaks count as time on the server, and two sessions look like one. Fixed in 0.14.0.
 - **Secrets never go into the repo, chat or commands:** the signing key, `GITHUB_TOKEN` and the relay secrets. Don't pipe secrets into `wrangler`.
-- **Privacy.** The user doesn't want server locations shared with the group beyond what shared ESP already does. Ask before sharing anything new.
+- **Privacy.** The user doesn't want server locations shared with the group beyond what shared sightings already does. Ask before sharing anything new.
 - **Every release gets a CHANGELOG entry** that says what changed and why. `release.py` enforces this.

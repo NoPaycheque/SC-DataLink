@@ -52,7 +52,7 @@ The dashboard usually sits on a second monitor next to the game, and it once cos
 | `me`, `shard`, `location`, `game` | Session basics |
 | `counts`, `my` | Event counts, and your tallies (kills, deaths, downs and so on) |
 | `combat` | `{kills, scoreboard, ships, deaths}` |
-| `ships` | `{current}`: the ship you're in, for the status bar. (The Ships tab was removed in 0.17.0: what players fly is on their ESP card with `flies`, `killed_me`, `disabled_me`; your ships' losses and claims are `ships` in `/api/economy`) |
+| `ships` | `{current}`: the ship you're in, for the status bar. (The Ships tab was removed in 0.17.0: what players fly is on their Sightings card with `flies`, `killed_me`, `disabled_me`; your ships' losses and claims are `ships` in `/api/economy`) |
 | `esp` | List of players |
 | `contacts` | Players you marked |
 | `economy`, `blueprints` | Money, contracts and blueprints |
@@ -82,12 +82,12 @@ By default the session stats show the **last session**: the current `Game.log`, 
 - **Back to live:** `POST /api/history {live: true}` calls `back_to_live()`, which restarts the tailer on Game.log. A restart of the app is always "last session".
 - **Speed, on real logs:** a day takes about 0.2 s and a week about 0.6 s. The largest single log seen (578 MB, 9.3M lines) takes about 13 s.
 
-Each ESP player is `{name, status, auto, manual, first_seen, last_seen, count, sources, events, org, via, active, flies}`.
+Each Sightings player is `{name, status, auto, manual, first_seen, last_seen, count, sources, events, org, via, active, flies}`.
 
 When you add a key, keep it bounded: deques with `maxlen`, or `[-N:]` slices.
 
 ## Tabs and their render functions
-Group `renderGroup` (+ `renderGroupBadge` on every render), Overview `renderOverview` + `renderFeed`, Combat `renderCombat`, ESP `renderEsp` (+ `renderParty`), Frequent Flyers `renderFlyers`, Servers `renderServers`, Economy `renderEconomy`, Blueprints `renderBlueprints`, Mining `renderMining`, Clips `renderClips`, Settings `renderSettings`. `render()` only renders what's **on screen**.
+Group `renderGroup` (+ `renderGroupBadge` on every render), Overview `renderOverview` + `renderFeed`, Combat `renderCombat`, Sightings `renderEsp` (+ `renderParty`), Frequent Flyers `renderFlyers`, Servers `renderServers`, Economy `renderEconomy`, Blueprints `renderBlueprints`, Mining `renderMining`, Clips `renderClips`, Settings `renderSettings`. `render()` only renders what's **on screen**.
 
 **Settings has sub-tabs** (0.17.5): General, History & old logs, Game settings (USER.cfg, loaded from `/api/usercfg` when opened), Performance, Raw log. `view()` is what's on screen: the active tab, or for Settings its sub-tab (`settingsSub`, kept in localStorage `scc-sub`). Render checks use `view()`: Performance `renderPerf` (+ `renderPerfOptions`) when it's `"perf"`, Raw `renderRaw` when it's `"raw"`, `renderSettings` for `"general"` / `"history"`. `showTab("perf")` / `showTab("raw")` still work and open the sub-tab; a saved old tab name is moved over on load.
 

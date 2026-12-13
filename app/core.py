@@ -258,7 +258,7 @@ class Companion:
     def _mark_dirty(self):
         self.state.dirty = True
 
-    # ------------------------------------------------------------ party ESP
+    # ------------------------------------------------------------ party sightings
     def _group_code(self) -> str:
         return normalize_code(self.settings.get("group_code") or "")
 
@@ -423,7 +423,7 @@ class Companion:
         return out
 
     def _party_loop(self):
-        """Shared group ESP. Traffic is kept minimal (public relays are shared, own relays run on free plans):
+        """Shared group sightings. Traffic is kept minimal (public relays are shared, own relays run on free plans):
         one connection per relay, each message sent once (relays fan it out), sightings the group already has
         are never re-sent (including ones someone else shared first), and what's left is bundled into at most
         one message every ~5 s."""

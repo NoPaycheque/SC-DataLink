@@ -1,7 +1,7 @@
 """The app's own logs.
 
 Per app run:  %LOCALAPPDATA%/SCDataLink/sessions/<start time>/
-    combat.jsonl   - ship kills, deaths, ESP sightings
+    combat.jsonl   - ship kills, deaths, sightings
     economy.jsonl  - purchases, transfers, contracts, blueprints, payouts
     mining.jsonl   - rocks / scans
     perf.jsonl     - system info, level FPS summaries, process samples

@@ -24,7 +24,7 @@ Every file, what it owns, and its main entry points. Each file also has a module
 ## State and history
 | File | Owns | Notes |
 |---|---|---|
-| `app/state.py` | `AppState`: everything for this session, including tallies, ESP roster, deaths and incidents, economy, contracts, the party outbox and perf samples | `apply(ev, replay)` dispatches to `_on_<type>`. `snapshot()` builds the dashboard's full view. Hold `self.lock` |
+| `app/state.py` | `AppState`: everything for this session, including tallies, sightings roster, deaths and incidents, economy, contracts, the party outbox and perf samples | `apply(ev, replay)` dispatches to `_on_<type>`. `snapshot()` builds the dashboard's full view. Hold `self.lock` |
 | `app/servers.py` | `ServerHistory` (scans and caches backups, server visits and errors), `ServerNames` (pretty names typed in or read off the screen), `VisitBuilder` | `CACHE_VERSION`: bump it when parsing of old logs changes. The cache is also dropped on every app version change |
 | `app/economy.py` | `EconomyBuilder` (per-file confirmed buys/sells, money received, completed contracts; indexed with the backups), `category()` (spending categories from item class names), `summarize()` (any date range, de-duplicated), `wallet_costs()` (costs and income the log can't explain, from balance readings: claims, landing services, other) | Feeds the Economy tab's own range (`/api/economy`) |
 | `app/players.py` | `EncounterBuilder` (per-file player facts), `merge_players`, `flyer_rows` (Frequent Flyers), `OrgLookup` (RSI org scraping, cached) | Owner ids are resolved to names using ids seen elsewhere |

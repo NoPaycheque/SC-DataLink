@@ -4,6 +4,10 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.17.10] - 2026-12-13
+### Fixed
+- **The live feed no longer labels sightings "ESP".** The tab was renamed to Sightings earlier, because the old name sounded like a wallhack, but feed items still showed their internal category in capitals. They now say "SIGHTINGS". The leftover mentions in the app's texts, the README, the docs and the relay server's README are gone too. Everything here comes from the game log and your own screen.
+
 ## [0.17.9] - 2026-12-13
 ### Added
 - **Players on foot right next to you now show up as sightings** (source "on foot, close"). On-foot encounters were the biggest gap: kills on foot aren't logged and nobody has a name over their head. Two warnings the game writes for characters it animates up close name them. In your logs these were party members and strangers, never NPCs. Each player is reported at most once every 2 minutes, and shared with your group like other sightings.
@@ -62,7 +66,7 @@ This release also brings **0.17.4, which wasn't published on its own: game clips
   - **Mined:** each player's app watches their cargo hold. What came in after a rock scan is credited to that rock once they move on.
   - **Quality rocks only:** a rock goes in the group's rock log only if one of its ores is quality **700 or better** (adjustable with a slider right on the Mining tab), and only after it's mined, with the SCU they actually got, e.g. "Bob mined a quality 784 Titanium rock at CRU L1: 9.0 SCU of it (12.5 SCU in all)". Ordinary rocks still count toward everyone's SCU mined.
   - **The tally:** per player the quality rocks and the SCU got from them, and all SCU mined per ore, plus the group's totals, counted from "Start a new tally" (or the last 12 hours). "Download CSV" exports the quality rocks for your books, and "Copy summary" copies the totals and the rock list for Discord.
-  - **Sharing:** records go through your group like ESP, end-to-end encrypted. Each app re-sends its own records every 30 minutes, so someone who joins late or drops out still ends up with the same tally. Older versions simply ignore them, and the relay server needs no update.
+  - **Sharing:** records go through your group like sightings, end-to-end encrypted. Each app re-sends its own records every 30 minutes, so someone who joins late or drops out still ends up with the same tally. Older versions simply ignore them, and the relay server needs no update.
 - **Where the odds come from:** the Star Citizen Wiki's game data for this build (4.10.3), for 211 locations. It's packed into the app, and the app checks this project's GitHub for a newer copy once a day. A new patch's data arrives without a new release.
 - **Save clip in the top bar:** while OBS's replay buffer is running, a "Save clip" button sits next to "live", so you can grab a replay from any tab.
 - **Why screen reading:** the game writes nothing about mining to its log. Screen reading is Windows only, like the wallet.
@@ -78,7 +82,7 @@ This release also brings **0.17.4, which wasn't published on its own: game clips
 
 ### Changed
 - **The Group tab's number is calmer:** a small blue count of members online, shown only when someone besides you is online (it used to look like a red alert).
-- **ESP is now called "Sightings".** It only ever shows what the game log and your own screen showed you; the old name sounded like a wallhack.
+- **The player list is now called "Sightings".** It only ever shows what the game log and your own screen showed you; the old name sounded like a wallhack.
 - **A tidier dashboard:**
   - **Clips** has its own tab now (it was inside Settings).
   - **Settings has sub-tabs:** General, History & old logs, Game settings, Performance, and Raw log at the end. Performance and Raw log were tabs of their own; few people need them during play.
@@ -97,7 +101,7 @@ This release also brings **0.17.4, which wasn't published on its own: game clips
 ### Added
 - **Linux version (new, lightly tested):**
   - **How to get it:** `SCDataLink-x86_64.AppImage` is attached to every release from now on. You can also run it from the source code with one script, or build the AppImage yourself. See docs/linux.md.
-  - **What works:** it finds Star Citizen inside your Wine / Proton prefix (LUG Helper and Lutris `~/Games/star-citizen`, Steam/Proton, `$WINEPREFIX`, or a custom path), and the log reading, dashboard, group ESP and economy all work.
+  - **What works:** it finds Star Citizen inside your Wine / Proton prefix (LUG Helper and Lutris `~/Games/star-citizen`, Steam/Proton, `$WINEPREFIX`, or a custom path), and the log reading, dashboard, group sightings and economy all work.
   - **Windows-only for now:** the FPS counter (use MangoHud) and screen reading. The AppImage also tells you about updates instead of installing them.
   - **Checks:** every release is now also tested on Linux, and the AppImage is started once to check the dashboard answers.
 - **Why:** plenty of Star Citizen players are on Linux.
@@ -133,14 +137,14 @@ This release also brings **0.17.4, which wasn't published on its own: game clips
   - per ship, how often it was destroyed or disabled, and who did it (players by name; NPCs as "NPCs");
   - how many times you claimed it and what the claims cost, from your balance.
   - **Why:** "what is this ship costing me?" is the useful part of ship stats.
-- **ESP shows who's dangerous:** a player's card now says "destroyed your ship ×2" (or "disabled") next to what they fly. Before, this was buried in the Ships tab's "Ships your enemies fly".
+- **Sightings show who's dangerous:** a player's card now says "destroyed your ship ×2" (or "disabled") next to what they fly. Before, this was buried in the Ships tab's "Ships your enemies fly".
 
 ## [0.16.1] - 2026-12-12
 ### Fixed
-- **ESP said people "rode the same tram/train car" while you stood in your hangar.**
+- **Sightings said people "rode the same tram/train car" while you stood in your hangar.**
   - That log line is about elevators. In every log checked (901 lines) it was a station or spaceport elevator: Orison, the Area18 and GrimHex spaceport hangars, Levski. It was never a tram.
   - It also covers anyone using *any* elevator in that spaceport, not just yours.
-  - ESP now says "used an elevator at Area18 spaceport hangars" (or wherever it was). Only when you were in that same elevator car does it say "rode the same elevator as you".
+  - Sightings now say "used an elevator at Area18 spaceport hangars" (or wherever it was). Only when you were in that same elevator car does it say "rode the same elevator as you".
 
 ## [0.16.0] - 2026-12-12
 ### Added
@@ -198,12 +202,12 @@ First public release.
 ### What's in it
 - **Live dashboard from `Game.log`.**
   - **Combat:** ship kills and deaths, including kills the game logs as "self-destruct".
-  - **ESP:** players the log reveals near you.
+  - **Sightings:** players the log reveals near you.
   - **Frequent flyers:** your record against players you keep meeting.
   - **Ships:** hours, loadout and gear value.
   - **Servers:** whether you've already been on this server this session.
   - **Economy, blueprints, performance, mining.**
-- **Groups (shared ESP):**
+- **Groups (shared sightings):**
   - Create a group and share its code, with no server to run.
   - Messages travel through several public Nostr relays, end-to-end encrypted and signed.
   - Groups can also run their own relay with the [SC DataLink Relay Server](https://github.com/NoPaycheque/SC-DataLink-RelayServer).

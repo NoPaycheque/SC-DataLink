@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """Which OS we run on, and the few things that differ between Windows and Linux (docs/linux.md).
 
-Linux runs the same app: the log reader, the dashboard, group ESP, the economy. Windows-only parts are switched off
+Linux runs the same app: the log reader, the dashboard, group sightings, the economy. Windows-only parts are switched off
 there: the FPS counter (PresentMon / RivaTuner - Linux players use MangoHud), Windows OCR (screen reading) and
 self-installing updates (the AppImage tells you about a new version instead).
 """

@@ -845,7 +845,7 @@ class PartyStateTests(StateTests):
         out = self.state.take_outbox()
         self.assertEqual((out[0]["k"], out[0]["name"], out[0]["status"], out[0]["server"]),
                          ("sight", "Stranger_C", "unknown", "use1b #350"))
-        # a party member's sighting on MY server -> ESP entry + alert; on another server -> ESP only
+        # a party member's sighting on MY server -> Sightings entry + alert; on another server -> Sightings only
         self.state.apply_remote("Wingman_A", {"k": "sight", "name": "Pirate_X", "status": "hostile",
                                               "shard": "pub_use1b_13165946_350", "server": "use1b #350",
                                               "ts": "2026-12-11T03:03:00.000Z", "detail": "destroyed their ship"})

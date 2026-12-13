@@ -122,7 +122,7 @@ class ControlWindow:
             val.pack(side="left", fill="x")
             self.rows[key] = (dot, val)
 
-        # --- group (shared ESP): create / join / copy the code
+        # --- group (shared sightings): create / join / copy the code
         grp = tk.Frame(wrap, bg=PANEL, padx=12, pady=8)
         grp.pack(fill="x", pady=(10, 0))
         tk.Label(grp, text="Group", bg=PANEL, fg=FG, font=("Segoe UI Semibold", 10)).pack(side="left")

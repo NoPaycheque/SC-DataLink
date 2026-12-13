@@ -8,6 +8,7 @@
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const CAT_LABEL = { esp: "sightings" };   // feed categories shown to the user ("esp" is only an internal name)
 const fmtN = (n) => (n == null ? "-" : Number(n).toLocaleString(undefined, { maximumFractionDigits: 0 }));
 const tLocal = (ts) => { if (!ts) return ""; const d = new Date(ts); return isNaN(d) ? "" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }); };
 const dLocal = (ts) => { if (!ts) return ""; const d = new Date(ts); return isNaN(d) ? "" : d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); };
@@ -200,7 +201,7 @@ function renderFeed(fresh = false) {
   html("#feed", list.length ? list.map((f, i) => `<li class="${f.alert ? "alert" : ""} ${fresh && i === 0 ? "fresh" : ""}">
       <span class="t">${tLocal(f.ts)}</span><span class="sev ${esc(f.sev)}"></span>
       <span>${esc(f.title)}${f.detail ? ` <span class="muted small">${esc(f.detail)}</span>` : ""}</span>
-      <span class="cat">${esc(f.cat)}</span></li>`).join("")
+      <span class="cat">${esc(CAT_LABEL[f.cat] || f.cat)}</span></li>`).join("")
     : `<li class="empty">Nothing yet. Events show up here as soon as the game writes them.</li>`);
 }
 $("#feed-filters").addEventListener("click", (e) => {

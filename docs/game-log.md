@@ -59,7 +59,7 @@ Don't build features that assume these exist; we have looked:
   - **It is your death only when its `body_01_noMagicPocket_<id>` matches your body id.**
   - Your body id comes from `<AttachmentReceived> Player[you] Attachment[body_01_noMagicPocket_<id>, ...] Port[Body_ItemPort]` at spawn. It's tracked in `AppState._my_bodies`.
 
-## Players near you (ESP sources)
+## Players near you (sighting sources)
 | Marker | Tag |
 |---|---|
 | `<Player entered carriage> [TRANSPORT] Player Name[id] entered this carriage, which is NOT authoritative`, then on the **next line** `LOGGER: on (class SCTransportCarriage entity StreamingSOC_transport_carriage_<place>_elev_default[<car id>]) on manager (<manager>)` | someone using an **elevator** in the same station or spaceport. In all 901 lines in the user's logs it was an elevator (Orison, Area18 / GrimHex spaceport hangars, Levski), never a tram. "NOT authoritative" means your game only mirrors it: it's anyone using any elevator of that transport system, not necessarily yours. Only when your own carriage line has the same car id were you in it together. The parser holds the first line until the next one arrives (`LineParser.flush()` at the end of a file). Also teaches us that player's id |

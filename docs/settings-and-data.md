@@ -19,7 +19,7 @@
 | `blueprints.jsonl` | `SessionStore.add_blueprint` | Every blueprint received, kept across runs |
 | `sessions\<start time>\*.jsonl` | `SessionStore.write` | This run's events by category: `combat`, `economy`, `mining`, `perf`, `servers` and `session`. Only the newest `keep_sessions` folders are kept |
 | `sessions\<start time>\captures\*.png` | `ScreenWatcher` | Death and injury screenshots |
-| `identity.json` | `party.Identity` | This install's Ed25519 signing key for shared ESP. **Never sent anywhere** |
+| `identity.json` | `party.Identity` | This install's Ed25519 signing key for shared sightings. **Never sent anywhere** |
 | `party_peers.json` | `party.Pins` | Group members' public keys (trust on first use) |
 | `updates\` | `Updater` | Downloads in progress |
 | `app.log` | `main._setup_logging` | Debug log of this run. The previous run's is kept as `app.prev.log` |
@@ -49,7 +49,7 @@
 | `wallet_ocr` | true | Read the balance off the mobiGlas, and claim fees and landing prices off the screen (`WalletReader`) |
 | `window_pos` | null | Control window `[x, y]`, saved on close |
 | `rtss_close_on_exit`, `rtss_prompted` | true, false | RivaTuner |
-| `group_code` | null | Shared-ESP group code. `""` means no group; `null` means never set (copied once from `update_code` on first start) |
+| `group_code` | null | Shared-sightings group code. `""` means no group; `null` means never set (copied once from `update_code` on first start) |
 | `party_share` | true | Share with the group. "share with my group" on the Group tab |
 | `nostr_relays` | null | Public Nostr relays to use. `null` means `nostr.DEFAULT_RELAYS` |
 | `relay_url` | "" | The group's own relay (overrides Nostr), set by joining with a Relay address (Group tab → Join a group) |

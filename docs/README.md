@@ -11,7 +11,7 @@ These docs are for whoever works on the code next, a person or an LLM. They expl
 | [game-log.md](game-log.md) | adding or fixing anything parsed from `Game.log`: every marker we rely on, and what is *not* in the log |
 | [dashboard.md](dashboard.md) | changing the web UI or the data the server sends it (SSE events, snapshot, performance rules) |
 | [fps-and-overlay.md](fps-and-overlay.md) | touching the FPS counter, PresentMon, RivaTuner or the overlay window |
-| [sharing-and-relay.md](sharing-and-relay.md) | touching groups and shared ESP (codes, encryption, Nostr relays, a group's own relay) or update downloads |
+| [sharing-and-relay.md](sharing-and-relay.md) | touching groups and shared sightings (codes, encryption, Nostr relays, a group's own relay) or update downloads |
 | [intel.md](intel.md) | group intel: the hostile dossier and threat board (Sightings tab), and how its records are shared |
 | [mining.md](mining.md) | the Mining tab: signature decoding, spawn data per location (and updating it each patch), reading the mining HUD |
 | [usercfg.md](usercfg.md) | the game's USER.cfg settings on Settings → Performance: what the game accepts, how "applied / ignored" is read from Game.log |
@@ -28,5 +28,5 @@ These docs are for whoever works on the code next, a person or an LLM. They expl
   - a small **Tk control window**; closing it stops everything;
   - a **local web dashboard** at `http://127.0.0.1:3970`, which gets live updates over Server-Sent Events.
 - **Everything comes from the log**, plus a little screen OCR (server names, death screenshots) and process stats. The game itself is never touched, injected into or read from memory.
-- **Sharing:** players in a group (the same group code, made with "Create group") share ESP sightings through public Nostr relays. A group can also use its own relay. There's no server to run and no port forwarding. Messages are end-to-end encrypted and signed.
+- **Sharing:** players in a group (the same group code, made with "Create group") share sightings through public Nostr relays. A group can also use its own relay. There's no server to run and no port forwarding. Messages are end-to-end encrypted and signed.
 - **Updates** come from the public GitHub releases. They are signed with an Ed25519 key that never leaves the publisher's PC.

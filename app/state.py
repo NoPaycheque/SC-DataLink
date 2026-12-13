@@ -1,4 +1,4 @@
-"""Session state: turns parsed events into tallies, the ESP roster, economy, etc.
+"""Session state: turns parsed events into tallies, the sightings roster, economy, etc.
 
 `apply(event, replay)` returns a list of feed items (what the dashboard shows in the
 live feed). `snapshot()` returns everything the UI needs to render every tab.
@@ -54,7 +54,7 @@ class AppState:
         self.intel_remote = None    # callable (peer, payload) -> the stored record if new (core.intel_remote)
         self.intel_resend = False   # a member came online: re-send our intel records (core's party loop)
         self.place_now = lambda: None   # set by core: a readable name for where you are (last quantum arrival)
-        self.party_status = lambda: {}  # set by core: shared-ESP link status for the snapshot
+        self.party_status = lambda: {}  # set by core: shared-sightings link status for the snapshot
         self.update_info = lambda: {}   # set by core: updater status
         self._outbox: list[dict] = []   # things to share with linked party members
         self._flyer_base_key = None
@@ -188,7 +188,7 @@ class AppState:
         if replay:
             return None
         if remote and shard != self.shard:
-            return None  # a friend's sighting on another server: shown in ESP, but no alert for you
+            return None  # a friend's sighting on another server: shown in Sightings, but no alert for you
         gap = ts_epoch(ts) - prev_last if prev_last else 0
         if status != FRIENDLY and (new or status != prev_status or gap > 300):
             sev = "bad" if status == HOSTILE else "warn"
@@ -945,7 +945,7 @@ class AppState:
             prices = {**self._prices_base, **merge_prices([srv.live_prices.result()])}
             current = srv.live_ships.current()
         # (The Ships tab with per-ship hours, the loadout and "what players fly" was removed in 0.17.0: what other
-        # players fly is on their ESP card, and your ships' losses and claim costs are on the Economy tab.)
+        # players fly is on their Sightings card, and your ships' losses and claim costs are on the Economy tab.)
         return {"current": current, "_prices": prices}
 
     def _on_qt(self, ev, replay):

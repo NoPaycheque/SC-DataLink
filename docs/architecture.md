@@ -10,7 +10,7 @@
 | `StatePusher` | `Companion._push_loop` (core.py) | Every 0.5 s: if the state is dirty, sends one full snapshot to the dashboards. Also runs the hourly update check and the daily RTSS check, and flushes session logs every 5 s |
 | HTTP server | `DashboardServer` (server.py) | stdlib `ThreadingHTTPServer`: static files, JSON API, the SSE stream (one thread per open tab) |
 | `ProcessMonitor` | procmon.py | Every 2 s: is `StarCitizen.exe` running, plus its CPU and RAM |
-| `PartyLoop` / `GroupNet` / `Nostr <url>` | core.py / party.py / nostr.py | Shared group ESP: one WebSocket per public Nostr relay (or one to the group's own relay) |
+| `PartyLoop` / `GroupNet` / `Nostr <url>` | core.py / party.py / nostr.py | Shared group sightings: one WebSocket per public Nostr relay (or one to the group's own relay) |
 | `BackupScan` | `ServerHistory.scan_backups` (servers.py) | Reads every `LogBackups` file once at start (cached) for servers, players, ships and prices |
 | `OrgLookup` | players.py | Looks up players' RSI orgs on the public citizen pages, throttled and cached for 7 days |
 | `ScreenWatcher` | screen.py | Screenshot and OCR when you're downed, injured or killed |

@@ -1,4 +1,4 @@
-"""Shared group ESP: everyone with the same group code sees each other's sightings and incidents.
+"""Shared group sightings: everyone with the same group code sees each other's sightings and incidents.
 
 Getting messages across (no server of our own, no installs, no port forwarding):
 * default: public Nostr relays (app/nostr.py) - every app connects out to a few of them at once;
@@ -338,7 +338,7 @@ class RelayTransport(threading.Thread):
                 status = getattr(e, "status_code", None)
                 if status == 426:
                     # The relay only lets up-to-date apps in. Wait for the update instead of retrying.
-                    self.state = "update required - install the latest SC DataLink to use shared ESP"
+                    self.state = "update required - install the latest SC DataLink to use shared sightings"
                     self.on_change()
                     self._halt.wait(30 * 60)
                     continue

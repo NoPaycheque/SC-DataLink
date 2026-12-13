@@ -43,8 +43,8 @@ DEFAULT_SETTINGS = {
     "mining_tally_since": "",   # start of the group mining tally (UTC ISO); "" = the last 12 hours     # where you mine: "auto" = where your last quantum jump went, or a location slug
     "wallet_ocr": True,         # read your aUEC balance off the mobiGlas, and claim fees / landing prices (wallet.py)
     "update_code": "",          # (earlier versions: private update code; only read once to seed group_code)
-    "group_code": None,         # shared-ESP group code ("" = no group; None = not set yet -> taken from update_code once)
-    "party_share": True,        # share ESP with everyone in your group
+    "group_code": None,         # shared-sightings group code ("" = no group; None = not set yet -> taken from update_code once)
+    "party_share": True,        # share sightings with everyone in your group
     "crew": [],                 # (unused since group rooms; kept so old settings files load cleanly)
     "relay_url": "",            # empty = public Nostr relays (nostr_relays); a URL = your group's own relay (SC-DataLink-RelayServer)
     "nostr_relays": None,       # None = the built-in list (nostr.DEFAULT_RELAYS); otherwise your own list
