@@ -4,6 +4,18 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.18.3] - 2026-12-13
+### Added
+- **Who you target goes on Sightings.** The log never says who you targeted, but the game prints the pilot's name and distance under your crosshair, and the ship in the target panel. SC DataLink now reads them, for example "you targeted them in Aegis Idris-P, 8.8 km away". The sighting is shared with your group like the others.
+- **A real player count for your server, from Global chat.** Global chat is per server, so everyone who talks there is on your server. SC DataLink keeps a tally of who has spoken on [GLOBAL]. The window now shows "N players known on this server (X seen nearby, Y in Global chat)", each player counted once. It's still a minimum, since the game doesn't log the real population, but it covers the many players who never come near you.
+- **Alert when a hostile is on your server:** if someone on your hostile dossier, or marked hostile, talks on Global chat, you get one alert per server.
+- **Three new log sources for Sightings,** found by searching all 123 of your logs for every known player name:
+  - players moving between zones near you, with the place (for example "moved through CRU-L1 station"). This adds 40 players no other line showed in your logs;
+  - players using a multi-tool or salvage beam near you;
+  - crewmates in your ship when it jumps.
+
+Screen reading only runs while you're on a server and the game is the window in front. It costs about 12 ms a second for the target and about 90 ms every 3 s for chat. It can be turned off in Settings. Names are matched with OCR's usual mix-ups in mind (l/1, O/0, g/9), so "Pilotl 122" and "Pilot1122" count as the same player. The details are in `docs/screen-reading.md`.
+
 ## [0.18.2] - 2026-12-13
 ### Fixed
 - **The ore finder lists every mineable, including Carinite.** Five mineables were missing: Carinite, Carinite (Pure), Jaclium, Saldynium and Sadaryx. The game data the finder is built from has no spawn table for them, because they come from event caves and station asteroids rather than regular location spawns. They're now in the picker with what's known: Carinite and Carinite (Pure) come from the Hathor Align & Mine caves on Daymar and Aberdeen (hand mining, and ROC for big Carinite rocks). Sadaryx comes from the cave sections of the QV Breaker Station asteroids in Nyx's Keeger Belt. For Jaclium and Saldynium the location isn't known yet, and the finder says so instead of leaving them out. There are no odds or quality numbers for these, since the data has none.

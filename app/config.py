@@ -26,6 +26,7 @@ DEFAULT_SETTINGS = {
     "screen_capture": True,     # screenshot + OCR when you're downed / injured / killed (saved in the session folder)
     "window_pos": None,         # [x, y] of the control window, restored on start (and after updates)
     "rtss_close_on_exit": True, # end RivaTuner when SC DataLink closes (untick if you use RTSS for other games)
+    "hud_ocr": True,            # read your target's name and Global chat off the HUD while playing (hudreader.py)
     "server_name_ocr": True,    # read the server name off the 'Connecting to <name>.' dialog (main menu only)
     "obs_path": "",             # which OBS to start ("" = the first found: the regular install before Steam's)
     "obs_autostart": False,     # start OBS (minimised to the tray) with SC DataLink while clips are on (Windows)

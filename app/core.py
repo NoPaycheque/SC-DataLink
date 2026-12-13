@@ -31,6 +31,7 @@ from .intel import IntelLedger, pretty_dest
 from .intel import clean_record as clean_intel
 from .mining import MiningData, MiningLedger, MiningReader, clean_record
 from .usercfg import UserCfg
+from .hudreader import HudReader
 from .clips import Clips, Hotkey, find_obs_installs, launch_obs, parse_hotkey
 from .servers import LOG_SCOPES, ServerHistory
 from .server import Broadcaster, DashboardServer, static_fingerprint
@@ -99,6 +100,9 @@ class Companion:
         self.namer = ServerNameReader(self.stop_event, lambda: bool(self.settings.get("server_name_ocr")),
                                       self.state.server_name_read)
         self.state.namer = self.namer
+        self.hud = HudReader(self.stop_event, lambda: bool(self.settings.get("hud_ocr")),
+                             lambda: bool(self.state.shard) and bool(self.state.game_running),
+                             self.state.screen_target, self.state.screen_chat)
         self.wallet_ledger = WalletLedger(self.root / "wallet.json")
         self.wallet = WalletReader(self.stop_event, lambda: bool(self.settings.get("wallet_ocr")),
                                    self.wallet_ledger, self._mark_dirty)
@@ -164,6 +168,7 @@ class Companion:
         self.orgs.start()
         self.screen.start()
         self.namer.start()
+        self.hud.start()
         self.wallet.start()
         self.mining.start()
         self.clips.start()
@@ -672,7 +677,8 @@ class Companion:
                 "since": cur["start"], "visited_today": cur["visited_today"], "last_visit": cur["last_visit"],
                 "errors": sum(1 for e in cur["errors"] if e["kind"] != "game crash"),
                 "crashes": sum(1 for e in cur["errors"] if e["kind"] == "game crash"),
-                "strangers": cur["strangers"], "scan": self.servers.scan_status}
+                "strangers": cur["strangers"], "scan": self.servers.scan_status,
+                "players": self.state.players_here()}
 
     def installs_info(self) -> dict:
         return {"active": self.install["version"] if self.install else None,

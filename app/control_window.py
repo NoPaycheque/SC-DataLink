@@ -590,9 +590,12 @@ class ControlWindow:
                 self.name_entry.delete(0, "end")
                 if s.get("suggest"):
                     self.name_entry.insert(0, s["suggest"]["name"])
-        n = (s.get("strangers") or 0) + (s.get("friends") or 0)
-        self.srv_players.configure(text=f"{n} player{'s' if n != 1 else ''} seen on this server"
-                                        + (f"  ({s['friends']} friendly)" if s.get("friends") else ""))
+        p = s.get("players") or {}
+        n = max(p.get("total", 0), (s.get("strangers") or 0) + (s.get("friends") or 0))
+        how = [f"{p['seen']} seen nearby" if p.get("seen") else "", f"{p['chat']} in Global chat" if p.get("chat") else ""]
+        how = "  ·  ".join(x for x in how if x)
+        self.srv_players.configure(text=f"{n} player{'s' if n != 1 else ''} known on this server"
+                                        + (f"  ({how})" if how else ""))
         errs = f"  ·  {s['errors']} server error(s)" if s["errors"] else ""
         errs += f"  ·  {s['crashes']} game crash(es)" if s.get("crashes") else ""
         self.srv_meta.configure(text=f"joined {self._clock(s['since'])}{errs}"

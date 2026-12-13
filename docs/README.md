@@ -15,6 +15,7 @@ These docs are for whoever works on the code next, a person or an LLM. They expl
 | [intel.md](intel.md) | group intel: the hostile dossier and threat board (Sightings tab), and how its records are shared |
 | [mining.md](mining.md) | the Mining tab: signature decoding, spawn data per location (and updating it each patch), reading the mining HUD |
 | [usercfg.md](usercfg.md) | the game's USER.cfg settings on Settings → Performance: what the game accepts, how "applied / ignored" is read from Game.log |
+| [screen-reading.md](screen-reading.md) | reading your target's name and Global chat off the HUD (`hudreader.py`): regions, OCR clean-up, matching misread names |
 | [clips.md](clips.md) | game clips through OBS's replay buffer: setup, automatic clips, the OBS WebSocket protocol |
 | [linux.md](linux.md) | running on Linux: the AppImage, running from source, what's Windows-only, the Linux CI |
 | [releasing.md](releasing.md) | building, signing and publishing a release, and the antivirus-safe build |
@@ -27,6 +28,6 @@ These docs are for whoever works on the code next, a person or an LLM. They expl
 - **What you see:**
   - a small **Tk control window**; closing it stops everything;
   - a **local web dashboard** at `http://127.0.0.1:3970`, which gets live updates over Server-Sent Events.
-- **Everything comes from the log**, plus a little screen OCR (server names, death screenshots) and process stats. The game itself is never touched, injected into or read from memory.
+- **Everything comes from the log**, plus a little screen OCR (server names, death screenshots, your target and Global chat) and process stats. The game itself is never touched, injected into or read from memory.
 - **Sharing:** players in a group (the same group code, made with "Create group") share sightings through public Nostr relays. A group can also use its own relay. There's no server to run and no port forwarding. Messages are end-to-end encrypted and signed.
 - **Updates** come from the public GitHub releases. They are signed with an Ed25519 key that never leaves the publisher's PC.

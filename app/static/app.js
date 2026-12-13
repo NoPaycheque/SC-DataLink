@@ -279,7 +279,7 @@ function renderEspBadge() {
   const n = S.esp.filter((p) => p.active && p.status === "hostile").length;
   $("#esp-badge").textContent = n ? String(n) : "";
 }
-const SRC_LABEL = { nearby: "nearby", close: "on foot, close", "ship lost": "lost ship", shared: "shared", "ship kill": "kill", party: "party", friend: "friend", crew: "crew", quantum: "QT", money: "money", lift: "elevator", tram: "elevator", death: "death", kill: "kill", killed: "killed" };
+const SRC_LABEL = { nearby: "nearby", close: "on foot, close", target: "targeted", "ship lost": "lost ship", shared: "shared", "ship kill": "kill", party: "party", friend: "friend", crew: "crew", quantum: "QT", money: "money", lift: "elevator", tram: "elevator", death: "death", kill: "kill", killed: "killed" };
 function memberChips(P) {
   const members = P.members || [];
   return P.state !== "on" ? `<div class="muted small">${esc(P.state || "")}</div>`
@@ -1050,6 +1050,7 @@ function renderSettings() {
     + (U.available && U.can_install ? " - use 'Update now' in the control window" : "");
   $("#set-capture").checked = !!st.screen_capture;
   $("#set-namer").checked = st.server_name_ocr !== false;
+  $("#set-hud").checked = st.hud_ocr !== false;
   $("#set-wallet").checked = st.wallet_ocr !== false;
   $("#set-mining").checked = st.mining_ocr !== false;
   $("#set-rtss-close").checked = st.rtss_close_on_exit !== false;
@@ -1163,6 +1164,7 @@ const backToLive = async () => { await post("/api/history", { live: true }); toa
 $("#hist-live").onclick = backToLive;
 $("#history-live").onclick = backToLive;
 $("#set-capture").onchange = (e) => saveSettings({ screen_capture: e.target.checked });
+$("#set-hud").onchange = (e) => saveSettings({ hud_ocr: e.target.checked });
 $("#set-namer").onchange = (e) => saveSettings({ server_name_ocr: e.target.checked });
 $("#set-wallet").onchange = (e) => saveSettings({ wallet_ocr: e.target.checked });
 $("#set-mining").onchange = (e) => saveSettings({ mining_ocr: e.target.checked });

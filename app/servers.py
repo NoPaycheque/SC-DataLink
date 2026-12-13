@@ -34,8 +34,8 @@ REGIONS = [("apse", "Australia"), ("apne", "Asia NE"), ("aps", "Asia South"), ("
 # Disconnects that are normal (you quit / changed server), not server problems.
 # DisconnectLight (5.0+): the local main-menu connection closing as you join a server.
 NORMAL_DISCONNECT = re.compile(r"Player requested disconnect|ExitToMenu|Nub destroyed|DisconnectLight", re.I)
-CACHE_VERSION = 12  # bump whenever parsing changes so old logs are re-indexed (12: players close by, party
-#                    presence, money sent)
+CACHE_VERSION = 13  # bump whenever parsing changes so old logs are re-indexed (13: players crossing zones, tool
+#                    users, crew QT; 12: players close by, party presence, money sent)
 BUILD_IN_NAME = re.compile(r"Build\((\d+)\)")   # LogBackups names: 'Game Build(13220821) 11 Dec 26 (18 33 54).log'
 LOG_SCOPES = ("all", "50", "20", "10", "5", "patch", "build")
 
@@ -114,7 +114,8 @@ class ServerNames:
 class VisitBuilder:
     """Turns a stream of parsed events into server visits."""
 
-    STRANGER_EVENTS = {"carriage", "vehicle_destroyed", "actor_dead", "actor_death", "player_close"}
+    STRANGER_EVENTS = {"carriage", "vehicle_destroyed", "actor_dead", "actor_death", "player_close",
+                       "player_zone", "player_tool"}
     FRIEND_EVENTS = {"party_join", "party_leave", "party_leader", "friend_added", "crew_join", "crew_leave",
                      "qt_party", "qt_incoming", "uec_received", "uec_request", "uec_sent", "party_presence",
                      "party_invite"}

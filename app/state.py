@@ -10,6 +10,8 @@ import time
 from collections import Counter, deque
 
 from .config import JsonFile, Settings
+from .hudreader import name_key
+from .intel import pretty_dest
 from .nostr import DEFAULT_RELAYS as DEFAULT_NOSTR_RELAYS
 from .parsers.common import (entity_killer, is_kill, is_npc, pretty_item, pretty_ship, remember_shop_request,
                              take_shop_request, ts_epoch)
@@ -74,6 +76,8 @@ class AppState:
             self.shard = None
             self._my_car = None        # the elevator car you're in (from your own carriage lines)
             self._close_seen: dict[str, float] = {}   # player_close: last time each name was reported
+            self.chat_players: dict[str, dict[str, str]] = {}   # shard -> {name_key: name} who talked on [GLOBAL]
+            self._chat_alerted: set[tuple[str, str]] = set()     # (shard, name_key) hostiles already alerted
             self._brick_alert = 0.0    # bricking: one alert per burst (each item has its own notification)
             self.location = {"jurisdiction": None, "armistice": None, "monitored": None, "ship": None,
                              "qt_dest": None, "arrived": None}
@@ -332,7 +336,7 @@ class AppState:
                 items.append(self._feed({"ts": ev["ts"], "cat": "server", "type": "server_error"},
                                         f"{server_err['kind'].capitalize()} {server_err['code']}{where}", "bad",
                                         detail=server_err["reason"]))
-            if record and not (ev["type"] == "player_close" and self._is_me(ev["name"])):
+            if record and not (ev["type"] in ("player_close", "player_zone") and self._is_me(ev["name"])):
                 self.store.write(ev)      # (your own character shows up in those lines constantly)
             return items
 
@@ -793,6 +797,68 @@ class AppState:
                                   "warn", alert=True)
                 self._pending_items.append(item)
 
+    # ----- read off the HUD (hudreader.py, another thread) -----------------------------------------------------
+    def _canonical(self, read: str) -> str:
+        """A handle as OCR read it ("SOMEPILOT99", "Pilotl122") -> the spelling we already know, if any."""
+        k = name_key(read)
+        for n in list(self.esp) + list(self.contacts.data):
+            if name_key(n) == k:
+                return n
+        if self.intel is not None:
+            for r in self.intel.dossier():
+                if name_key(r["name"]) == k:
+                    return r["name"]
+        return read
+
+    def screen_target(self, name: str, dist: str, ship: str | None, faction: str | None):
+        """You targeted a player: the handle under the crosshair (and their ship from the target panel)."""
+        with self.lock:
+            name = self._canonical(name)
+            if self._is_me(name):
+                return
+            detail = "you targeted them" + (f" in {ship}" if ship else "") + f", {dist} away"
+            if faction and faction.lower() not in ("unknown", ""):
+                detail += f" ({faction})"
+            item = self._sight(name, _now_iso(), "target", detail)
+            if item:
+                self._pending_items.append(item)
+            self.dirty = True
+
+    def screen_chat(self, names: list[str]):
+        """Names that spoke on [GLOBAL] chat: they are on your server. Tallied per server; a player on the hostile
+        dossier (or marked hostile) talking there raises one alert per server."""
+        with self.lock:
+            shard = self.shard
+            if not shard:
+                return
+            seen = self.chat_players.setdefault(shard, {})
+            for read in names:
+                name = self._canonical(read)
+                k = name_key(name)
+                if self._is_me(name) or k in seen:
+                    continue
+                seen[k] = name
+                hostile = (self.intel is not None and self.intel.is_foe(name)) or                     (self.contacts.data.get(name) or {}).get("status") == HOSTILE
+                if hostile and (shard, k) not in self._chat_alerted:
+                    self._chat_alerted.add((shard, k))
+                    hits = self.intel.hits(name) if self.intel is not None else 0
+                    self._pending_items.append(self._feed(
+                        {"ts": _now_iso(), "cat": "esp", "type": "chat_hostile"},
+                        f"HOSTILE on your server: {name} (talked in Global chat)", "bad", alert=True,
+                        detail=f"has hit your group {hits} time(s)" if hits else "marked hostile"))
+            self.dirty = True
+
+    def players_here(self) -> dict:
+        """How many players we know are on the current server: seen by the log (sightings on this shard) plus
+        everyone who talked on Global chat here, each counted once."""
+        with self.lock:
+            shard = self.shard
+            if not shard:
+                return {"total": 0, "chat": 0, "seen": 0}
+            seen = {name_key(n) for n, e in self.esp.items() if e.get("shard") == shard}
+            chat = set((self.chat_players.get(shard) or {}).keys())
+            return {"total": len(seen | chat), "chat": len(chat), "seen": len(seen)}
+
     def known_names(self) -> set[str]:
         with self.lock:
             return set(self.esp) | set(self.contacts.data) | set(self._flyer_base)
@@ -872,6 +938,34 @@ class AppState:
     def _on_party_invite(self, ev, replay):
         return [self._sight(ev["name"], ev["ts"], "party", "invited you to their party", FRIENDLY, False, replay),
                 self._feed(ev, f"Party invite from {ev['name']}", "info")]
+
+    def _rate_ok(self, name: str, ts: str | None, gap: float = 120) -> bool:
+        """At most one sighting per player per `gap` s from the chatty sources (they come in bursts)."""
+        t = ts_epoch(ts)
+        if t - self._close_seen.get(name, 0) < gap:
+            return False
+        self._close_seen[name] = t
+        return True
+
+    def _on_player_zone(self, ev, replay):
+        """A player's character crossing between zones near you (CPhysicalProxy lines)."""
+        if self._is_me(ev["name"]) or not self._rate_ok("zone:" + ev["name"], ev["ts"]):
+            return None
+        where = pretty_dest(ev["zone"]) if ev.get("zone") and ev["zone"] != "null" else None
+        return [self._sight(ev["name"], ev["ts"], "nearby", f"moved through {where}" if where else "was in your area",
+                            replay=replay)]
+
+    def _on_player_tool(self, ev, replay):
+        items = self._learn_id(ev["id"], ev["name"]) if ev.get("id") else []
+        if self._is_me(ev["name"]) or not self._rate_ok("tool:" + ev["name"], ev["ts"]):
+            return items
+        return list(items or []) + [self._sight(ev["name"], ev["ts"], "nearby", f"using {ev['tool']} near you",
+                                                replay=replay)]
+
+    def _on_qt_crew(self, ev, replay):
+        if self._is_me(ev["name"]) or not self._rate_ok("qt:" + ev["name"], ev["ts"], 600):
+            return None
+        return [self._sight(ev["name"], ev["ts"], "crew", "in your ship when it jumped", replay=replay)]
 
     def _on_player_close(self, ev, replay):
         """A player on foot right next to you (their character's animation / position warnings). Written in bursts:

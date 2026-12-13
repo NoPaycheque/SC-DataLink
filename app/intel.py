@@ -36,7 +36,9 @@ DEST_RULES = [
     (r"^(PartyMemberMarker|NavPoint_Dynamic)", None),                  # a marker: says nothing about the place
     (r"^MISSION_QT_Distress", "a distress beacon"),
     (r"^MISSION_QT", "a mission beacon"),
-    (r"rs_ext_(\w+?)-leo(\d)", lambda m: f"{m[1].upper()}-L{m[2]} station"),
+    (r"rs_(?:ext|entry|int)_(\w+?)-leo(\d)", lambda m: f"{m[1].upper()}-L{m[2]} station"),
+    (r"(?i)^spaceport_", "a spaceport"),
+    (r"(?i)^reststop_|^rs_entry", "a rest stop"),
     (r"rs_ext_pyro(\d)_l(\d)", lambda m: f"Pyro {m[1]} L{m[2]} station"),
     (r"rs_ext_pyro(\d)_leo", lambda m: f"Pyro {m[1]} station"),
     (r"rs_ext_(\w+?)-(\w+?)_jp\d", lambda m: f"{_sys(m[1])}-{_sys(m[2])} jump point"),

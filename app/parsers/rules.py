@@ -88,6 +88,43 @@ TOO_MANY_ACTIONS_RE = re.compile(r"<Too many actions> Attempting to queue too ma
 DIVERGENCE_RE = re.compile(r"<Actor Position Divergence> \[([^\]]+)\] \[AI 0\]")
 
 
+# A character crossing between physics grids near you (not a tagged line - the log writes it bare). Names players
+# no other line shows (40 of ~180 in the user's logs), with the zone they were in:
+#   CPhysicalProxy::OnPhysicsPostStep is trying to set position in the grid (null) that's different from the grid of
+#   the current Zone (rs_entry_cru-leo1) the Entity is in: Someone	(manual grid transitions disabled)
+# The entity is more often an elevator, shuttle, tool or NPC: those are filtered out (player_name_ok, id suffixes).
+GRID_RE = re.compile(r"CPhysicalProxy::OnPhysicsPostStep is trying to set position in the grid \(([^)]*)\) that's "
+                     r"different from the grid of the current Zone \(([^)]*)\) the Entity is in: (\S+)")
+# A multi-tool / salvage beam used by a player whose game reported a beam without a target (salvage, repair):
+#   <SetSalvageRepairAmmoCount_NoTarget> Weapon [grin_multitool_01_9718...][9718...] with user [Someone][2047...]
+SALVAGE_USER_RE = re.compile(r"<SetSalvageRepairAmmoCount_NoTarget> Weapon \[([A-Za-z0-9_]+?)_\d{6,}\]\[\d+\] with user "
+                             r"\[([^\]]+)\]\[(\d+)\]")
+# Someone in YOUR ship started a quantum jump (the pilot or a crewmate): "..., User: Someone, Client: You, ..."
+QT_CREW_RE = re.compile(r"<Trying to QT when not in Idle> .*?User: ([^,\s]+), Client: ([^,\s]+)")
+
+
+def _grid(m):
+    grid, zone, ent = m.groups()
+    if not player_name_ok(ent) or re.search(r"_\d{6,}$", ent) or "_tool_" in ent:
+        return None
+    return {"type": "player_zone", "cat": "esp", "name": ent, "zone": zone, "grid": grid}
+
+
+def _salvage_user(m):
+    tool, name, pid = m.groups()
+    if name == "UNKNOWN" or not player_name_ok(name):
+        return None
+    what = "a multi-tool" if "multitool" in tool.lower() else "a salvage / repair beam"
+    return {"type": "player_tool", "cat": "esp", "name": name, "id": pid, "tool": what}
+
+
+def _qt_crew(m):
+    user, client = m.groups()
+    if user == client or not player_name_ok(user):
+        return None
+    return {"type": "qt_crew", "cat": "esp", "name": user}
+
+
 def _player_close(how):
     def handler(m):
         name = m.group(1).strip()
@@ -253,6 +290,9 @@ LINE_RULES = [
     ("<CEntity::OnOwnerRemoved", OWNER_REMOVED_RE, _owner_removed),
     ("<Too many actions>", TOO_MANY_ACTIONS_RE, _player_close("actions")),
     ("<Actor Position Divergence>", DIVERGENCE_RE, _player_close("desync")),
+    ("CPhysicalProxy::OnPhysicsPostStep", GRID_RE, _grid),
+    ("<SetSalvageRepairAmmoCount_NoTarget>", SALVAGE_USER_RE, _salvage_user),
+    ("<Trying to QT when not in Idle>", QT_CREW_RE, _qt_crew),
     ("<Vehicle Control Flow>", VEHICLE_RELEASE_RE,
      lambda m: {"type": "vehicle_release", "cat": "ship", "geid": m.group(1), "vehicle_class": m.group(2),
                 "vehicle_id": m.group(4), "ship": pretty_ship(m.group(2))}),
