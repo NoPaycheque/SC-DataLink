@@ -4,6 +4,10 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.18.9] - 2026-12-13
+### Changed
+- **Tabs reordered** to how they're used: Overview, Combat, Sightings, Mining, Blueprints, Economy, Frequent Flyers, Servers, Group, Clips, Settings.
+
 ## [0.18.8] - 2026-12-13
 ### Changed
 - **The Combat tab is redone to match Sightings.** One slim bar holds the **Overview / Deaths & downs / Ship log** sub-tabs, your session numbers as small chips (ship kills, PvP, disabled, ships lost, deaths, downs, injuries), and a "?" with the explanations that used to fill the top of the page. The Overview shows a **Latest** timeline on the left: your deaths and downs and the ship destructions, newest first, with the background NPC wrecks left out. On the right are the **scoreboard** and **ships destroyed** as compact lists. The full deaths table (click a row for details and screenshots) and the full destruction log with its filters each have their own sub-tab.
