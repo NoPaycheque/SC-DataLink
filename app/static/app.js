@@ -216,23 +216,66 @@ function table(el, head, rows, empty = "No data yet.") {
 }
 
 // ---------------------------------------------------------------- combat
-function renderCombat() {
+// Sub-tabs like Sightings: Overview (latest timeline | scoreboard + ships), Deaths & downs, Ship log
+let combatSub = localStorage.getItem("combat-sub") || "overview";
+$("#combat-tabs").onclick = (e) => {
+  const b = e.target.closest("[data-sub]"); if (!b) return;
+  combatSub = b.dataset.sub; localStorage.setItem("combat-sub", combatSub); if (S) renderCombat();
+};
+const DEATH_ICON = { death: "☠", downed: "✚", test: "📷" };
+
+function renderCombatStats() {
+  const my = S.my || {};
+  const chip = (n, label, cls = "") => `<span class="statchip ${cls}"><b>${fmtN(n || 0)}</b> ${label}</span>`;
+  html("#combat-stats", [
+    chip(my.kills, "ship kills", "good"), chip(my.pvp_kills, "PvP"), chip(my.disables, "disabled"),
+    chip(my.ships_lost, "ships lost", my.ships_lost ? "bad" : ""), chip(my.deaths, "deaths", my.deaths ? "bad" : ""),
+    chip(my.downs, "downs"), chip(my.injuries, "injuries"),
+  ].join(""));
+}
+
+function renderCombatLatest() {
+  const items = [];
+  for (const d of S.combat.deaths.slice(0, 15)) {
+    const near = (d.nearby || []).slice(0, 4).map((p) => `<span class="pchip ${esc(p.status)}">${p.past_killer ? "⚠ " : ""}${esc(p.name)}</span>`).join("");
+    items.push({ ts: d.ts, html: `<div class="prow ${d.kind === "death" ? "hostile" : "unknown"}">
+      <div class="prow-top"><b>${DEATH_ICON[d.kind] || "🩹"} ${esc(d.how)}</b>${d.killer ? ` <b class="bad-text">${esc(d.killer)}</b>` : ""}
+        <span class="muted small">${tLocal(d.ts)}${d.server ? " · " + esc(d.server) : ""}</span></div>
+      ${near ? `<div class="prow-tags"><span class="muted small">nearby:</span> ${near}</div>` : ""}</div>` });
+  }
+  for (const k of S.combat.kills.slice(0, 40)) {
+    if (!k.mine && !k.by_me && k.killer_npc && k.reason !== "Combat") continue;   // background noise
+    const cls = k.mine ? "hostile" : k.by_me ? "friendly" : "";
+    items.push({ ts: k.ts, html: `<div class="prow ${cls}">
+      <div class="prow-top">${k.mine ? '<span class="tag bad">your ship</span>' : k.by_me ? '<span class="tag good">by you</span>' : ""}
+        <b>${esc(k.ship)}</b> ${k.full ? "destroyed" : "disabled"} by <b>${esc(k.killer)}</b>${k.killer_npc ? ' <span class="tag">NPC</span>' : ""}
+        <span class="muted small">${tLocal(k.ts)}${k.reason !== "Combat" ? " · " + esc(k.reason) : ""}</span></div></div>` });
+  }
+  items.sort((a, b) => String(b.ts).localeCompare(String(a.ts)));
+  html("#combat-latest", items.length ? items.slice(0, 30).map((i) => i.html).join("")
+    : '<div class="empty">Nothing yet this session. Ship destructions and your deaths show up here as the log writes them.</div>');
+}
+
+function renderScoreboard() {
   const nc = !!S.settings.count_noncombat;
   $("#noncombat").checked = nc;
   const sb = S.combat.scoreboard.map((r) => ({ ...r, total: r.kills + (nc ? r.other : 0) }))
     .filter((r) => r.total + r.disables > 0).sort((a, b) => b.total - a.total || b.disables - a.disables);
-  table("#scoreboard", ["Killer", "Type", "Kills#", "Disabled#", ...(nc ? ["Other#"] : []), "Ships destroyed"],
-    sb.map((r) => `<tr class="${S.me.name && r.name === S.me.name ? "byme" : ""}"><td>${esc(r.name)}</td>
-      <td>${r.npc ? '<span class="tag">NPC</span>' : '<span class="tag warn">player</span>'}</td>
-      <td class="num">${r.total}</td><td class="num">${r.disables}</td>${nc ? `<td class="num">${r.other}</td>` : ""}
-      <td class="small muted">${Object.entries(r.ships).map(([s, n]) => `${esc(s)}${n > 1 ? " ×" + n : ""}`).join(", ")}</td></tr>`),
-    "No combat kills logged yet.");
-  table("#ships", ["Ship", "Destroyed#", "Disabled#", "By you#"],
-    S.combat.ships.map((s) => `<tr><td>${esc(s.ship)}</td><td class="num">${s.destroyed || 0}</td><td class="num">${s.disabled || 0}</td><td class="num">${s.by_me || 0}</td></tr>`));
+  html("#scoreboard", sb.length ? sb.slice(0, 25).map((r) => `<div class="srow ${S.me.name && r.name === S.me.name ? "byme" : ""}">
+      <div><b>${esc(r.name)}</b> ${r.npc ? '<span class="tag">NPC</span>' : '<span class="tag warn">player</span>'}
+        <span class="muted small" style="float:right">${r.total} kill${r.total === 1 ? "" : "s"}${r.disables ? ` · ${r.disables} disabled` : ""}</span></div>
+      <div class="muted small">${Object.entries(r.ships).map(([s, n]) => `${esc(s)}${n > 1 ? " ×" + n : ""}`).join(", ")}</div></div>`).join("")
+    : '<div class="empty">No combat kills logged yet.</div>');
+  html("#ships", S.combat.ships.length ? S.combat.ships.slice(0, 25).map((s) => `<div class="srow">
+      <b>${esc(s.ship)}</b> <span class="muted small" style="float:right">${s.destroyed || 0} destroyed${s.disabled ? ` · ${s.disabled} disabled` : ""}${s.by_me ? ` · ${s.by_me} by you` : ""}</span></div>`).join("")
+    : '<div class="empty">No ships destroyed yet.</div>');
+}
+
+function renderDeaths() {
   const drows = [];
   for (const d of S.combat.deaths) {
     const key = d.id || d.ts;
-    const icon = d.kind === "death" ? "☠" : d.kind === "downed" ? "✚" : d.kind === "test" ? "📷" : "🩹";
+    const icon = DEATH_ICON[d.kind] || "🩹";
     const chips = (d.nearby || []).slice(0, 5).map((p) => `<span class="pchip ${esc(p.status)}" title="${esc(p.why)} · ${Math.round(p.ago_s / 60)} min before">${p.past_killer ? "⚠ " : ""}${esc(p.name)}</span>`).join("")
       + ((d.nearby || []).length > 5 ? ` <span class="muted small">+${d.nearby.length - 5}</span>` : "");
     const sc = d.screen;
@@ -254,6 +297,9 @@ function renderCombat() {
     }
   }
   table("#deaths", ["Time", "What happened", "Server", "Players nearby", "Screen"], drows, "No deaths, downs or injuries this session.");
+}
+
+function renderKillLog() {
   const kills = S.combat.kills.filter((k) => killFilter === "all" || (killFilter === "mine" && k.mine) || (killFilter === "by_me" && k.by_me)
     || (killFilter === "combat" && k.reason === "Combat") || (killFilter === "players" && !k.killer_npc));
   table("#kills", ["Time", "Ship", "Result", "Reason", "Killer"],
@@ -261,6 +307,17 @@ function renderCombat() {
       <td>${k.full ? "destroyed" : "disabled"}</td><td>${esc(k.reason)}</td>
       <td>${esc(k.killer)} ${k.killer_npc ? '<span class="tag">NPC</span>' : k.by_me ? '<span class="tag good">you</span>' : ""}</td></tr>`),
     "No ship destructions yet.");
+}
+
+function renderCombat() {
+  $$("#combat-tabs .chip").forEach((c) => c.classList.toggle("on", c.dataset.sub === combatSub));
+  for (const k of ["overview", "deaths", "log"]) $("#combat-" + k).hidden = k !== combatSub;
+  $("#c-deaths").textContent = S.combat.deaths.length || "";
+  $("#c-kills").textContent = S.combat.kills.length || "";
+  renderCombatStats();
+  if (combatSub === "overview") { renderCombatLatest(); renderScoreboard(); }
+  else if (combatSub === "deaths") renderDeaths();
+  else renderKillLog();
 }
 $("#noncombat").onchange = (e) => saveSettings({ count_noncombat: e.target.checked });
 const openIncidents = new Set();

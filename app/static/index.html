@@ -73,36 +73,55 @@
 
   <!-- COMBAT -->
   <section id="tab-combat" class="tab">
-    <div class="note">Current Star Citizen logs record <b>ship destructions</b> (killer, ship, reason) and your own deaths.
-      They no longer write the old <code>&lt;Actor Death&gt;</code> on-foot kill line - if it ever shows up again it is parsed automatically.</div>
-    <div class="grid2">
-      <div class="card">
-        <div class="card-head"><h2>Scoreboard (who gets the kill)</h2>
-          <label class="toggle"><input type="checkbox" id="noncombat"> count non-combat</label></div>
-        <table class="tbl" id="scoreboard"></table>
+    <div class="sight-bar">
+      <div class="subtabs" id="combat-tabs">
+        <button class="chip on" data-sub="overview">Overview</button>
+        <button class="chip" data-sub="deaths">Deaths &amp; downs <span class="count" id="c-deaths"></span></button>
+        <button class="chip" data-sub="log">Ship log <span class="count" id="c-kills"></span></button>
       </div>
-      <div class="card">
-        <div class="card-head"><h2>Enemy &amp; seen ships</h2></div>
-        <table class="tbl" id="ships"></table>
+      <div class="statchips" id="combat-stats"></div>
+      <span class="help" title="Current Star Citizen logs record ship destructions (killer, ship, reason) and your own deaths, downs and injuries. On-foot kills and who shot you on foot are not logged. Players nearby = players the log mentioned on your server in the 10 minutes before a death - people who were around, not proof. Screen = names read off your screen right after it happened (Settings).">?</span>
+    </div>
+
+    <div class="sub" id="combat-overview">
+      <div class="halves">
+        <div class="card half-main">
+          <div class="card-head"><h2>Latest</h2><span class="muted small">your deaths and downs, and ship destructions, newest first</span></div>
+          <div id="combat-latest"></div>
+        </div>
+        <aside class="half-side">
+          <div class="card">
+            <div class="card-head"><h2>Scoreboard</h2>
+              <label class="toggle small" title="Also count destructions that weren't combat (collisions, crashes)"><input type="checkbox" id="noncombat"> non-combat</label></div>
+            <div id="scoreboard"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h2>Ships destroyed</h2></div>
+            <div id="ships"></div>
+          </div>
+        </aside>
       </div>
     </div>
-    <div class="card">
-      <div class="card-head"><h2>Your deaths, downs &amp; injuries</h2><span class="muted small">click a row for details</span></div>
-      <div class="note small">The game doesn't log who shot you on foot. <b>Players nearby</b> = players the log mentioned on your server
-        in the 10 minutes before (hostile / unknown first, ⚠ = has destroyed your ship before) - people who were around, not proof.
-        <b>Screen</b> = names read off your screen right after it happened (screen capture can be switched off in Settings).</div>
-      <table class="tbl" id="deaths"></table>
+
+    <div class="sub" id="combat-deaths" hidden>
+      <div class="card">
+        <div class="card-head"><h2>Your deaths, downs &amp; injuries</h2><span class="muted small">click a row for details</span></div>
+        <table class="tbl" id="deaths"></table>
+      </div>
     </div>
-    <div class="card">
-      <div class="card-head"><h2>Ship destruction log</h2>
-        <div class="chips" id="kill-filters">
-          <button class="chip on" data-f="all">All</button>
-          <button class="chip" data-f="mine">Your ships</button>
-          <button class="chip" data-f="by_me">By you</button>
-          <button class="chip" data-f="combat">Combat only</button>
-          <button class="chip" data-f="players">Player killers</button>
-        </div></div>
-      <table class="tbl" id="kills"></table>
+
+    <div class="sub" id="combat-log" hidden>
+      <div class="card">
+        <div class="card-head"><h2>Ship destruction log</h2>
+          <div class="chips" id="kill-filters">
+            <button class="chip on" data-f="all">All</button>
+            <button class="chip" data-f="mine">Your ships</button>
+            <button class="chip" data-f="by_me">By you</button>
+            <button class="chip" data-f="combat">Combat only</button>
+            <button class="chip" data-f="players">Player killers</button>
+          </div></div>
+        <table class="tbl" id="kills"></table>
+      </div>
     </div>
   </section>
 

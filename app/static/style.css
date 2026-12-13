@@ -258,3 +258,9 @@ tr.clickable:hover td { background: rgba(255,255,255,0.04); }
 .srow.stale { opacity: .55; }
 .srow .now { font-size: 11px; color: var(--good); }
 .srow .sdot { margin-right: 6px; }
+/* Combat tab: session numbers as chips in the bar */
+.statchips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
+.statchip { font-size: 12px; color: var(--text-2); padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; }
+.statchip b { color: var(--text); }
+.statchip.good b { color: var(--good); } .statchip.bad b { color: var(--bad); }
+.srow.byme b { color: var(--accent); }
