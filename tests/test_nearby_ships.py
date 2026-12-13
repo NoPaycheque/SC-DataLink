@@ -11,7 +11,7 @@ from app.parsers import LineParser
 from app.party import ShareQueue
 from app.servers import ServerHistory
 from app.session_store import SessionStore
-from app.state import AppState, is_combat_ship
+from app.state import AppState
 
 ATC = ("<2026-12-13T{t}.084Z> [Notice] <ATC_Reset_VehiclesBeingStoredCleared> ATC '{cls}_ShipATCDataManager_{sid}' "
        "[{sid}] clearing 0 entries from vehicles-being-stored list on Reset [Team_MissionFeatures][ATC]")
@@ -47,12 +47,6 @@ class ShipTests(unittest.TestCase):
             items.extend(self.state.apply(ev))
         return [i for i in items if i]
 
-    def test_combat_classes(self):
-        self.assertTrue(is_combat_ship("AEGS_Sabre_Raven"))
-        self.assertTrue(is_combat_ship("DRAK_Cutlass"))
-        self.assertFalse(is_combat_ship("MISC_Hull_A"))
-        self.assertFalse(is_combat_ship("ARGO_MOLE"))
-
     def test_parked_at_a_station_quiet_field_ships_alert_and_share(self):
         self.state.location["armistice"] = True            # at a station: parked ships
         items = self.feed(ATC.format(t="19:33:26", cls="AEGS_Eclipse", sid="900000000001"), STATION_ATC)
@@ -69,7 +63,7 @@ class ShipTests(unittest.TestCase):
                           ATC.format(t="20:17:02", cls="ARGO_RAFT", sid="900000000003"),
                           ATC.format(t="20:17:03", cls="ANVL_Lightning", sid="900000000002"))   # same ship again
         self.assertEqual([(i["title"].split(" at ")[0], i["alert"]) for i in items],
-                         [("Nearby ship: Anvil Lightning", True), ("Nearby ship: Argo RAFT", False)])
+                         [("Nearby ship: Anvil Lightning", False), ("Nearby ship: Argo RAFT", False)])   # no alerts
         out = self.state.take_outbox()
         self.assertEqual([(o["k"], o["id"], o["ship"]) for o in out],
                          [("ship", "900000000002", "Anvil Lightning"), ("ship", "900000000003", "Argo RAFT")])
@@ -86,7 +80,7 @@ class ShipTests(unittest.TestCase):
         self.state.apply_remote("Wingman_B", rec)          # crew of the same ship / both at the same place
         items = self.state.take_pending_items()
         self.assertEqual([i["title"] for i in items], ["Esperia Prowler near Wingman_A at Yela"])
-        self.assertTrue(items[0]["alert"])                  # a combat ship on my server
+        self.assertFalse(items[0]["alert"])                 # just so you know it's there
         rows = self.state.snapshot()["ships_near"]
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["by"], ["Wingman_A", "Wingman_B"])

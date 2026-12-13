@@ -225,6 +225,36 @@ button.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 5
 tr.clickable { cursor: pointer; }
 tr.clickable:hover td { background: rgba(255,255,255,0.04); }
 .pill.clickable { cursor: pointer; }
-.ships-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
-.ships-grid .pcard { margin-bottom: 0; border-left: 3px solid var(--border); }
-.ships-grid .pcard.combat { border-left-color: var(--bad); }
+/* Sightings tab: bar + sub-tabs, threat strip, two halves (players | ships + chat) */
+.good-text { color: var(--good); }
+.sight-bar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin-bottom: 12px; }
+.sight-bar .subtabs { display: flex; gap: 6px; }
+.sight-bar .subtabs .count { opacity: .8; margin-left: 2px; }
+.sight-bar #esp-search { flex: 1; min-width: 180px; max-width: 360px; }
+.help { display: inline-flex; width: 20px; height: 20px; border-radius: 50%; align-items: center; justify-content: center;
+  font-size: 12px; color: var(--text-2); border: 1px solid var(--border); cursor: help; }
+.threat-strip { border: 1px solid var(--bad); border-left: 4px solid var(--bad); border-radius: 8px; padding: 8px 12px;
+  margin-bottom: 12px; color: var(--text); background: color-mix(in srgb, var(--bad) 10%, transparent); }
+.threat-strip b { color: var(--bad); }
+.halves { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 1000px) { .halves { grid-template-columns: 1fr; } }
+.half-side .card { margin-bottom: 14px; }
+.card-head h2 .count { color: var(--text-2); font-weight: 400; font-size: .85em; margin-left: 4px; }
+.side-sum { margin: -4px 0 8px; }
+.prow { border-left: 3px solid var(--border); padding: 6px 10px; margin-bottom: 6px; background: var(--surface-2);
+  border-radius: 6px; }
+.prow.hostile { border-left-color: var(--bad); } .prow.unknown { border-left-color: var(--warn); }
+.prow.friendly { border-left-color: var(--good); }
+.prow.stale { opacity: .55; }
+.prow-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.prow-top .pname { font-size: 14px; }
+.prow-top .now { font-size: 11px; color: var(--good); }
+.prow-top .btns { margin-left: auto; display: flex; gap: 4px; }
+.prow-top .btns button { padding: 0 7px; font-size: 11px; }
+.prow-detail { font-size: 12.5px; margin-top: 2px; }
+.prow-tags { margin-top: 3px; }
+.srow { padding: 5px 0; border-bottom: 1px solid var(--border); }
+.srow:last-child { border-bottom: 0; }
+.srow.stale { opacity: .55; }
+.srow .now { font-size: 11px; color: var(--good); }
+.srow .sdot { margin-right: 6px; }

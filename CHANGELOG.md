@@ -4,6 +4,15 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.18.7] - 2026-12-13
+### Changed
+- **The Sightings page is redone.** It was cluttered at the top: an explanation, the group card, the threat board and the whole hostile dossier all came before any players. Now it has:
+  - one slim bar: **Sightings / Hostile dossier / Group** sub-tabs, a search box that covers players and ships, the "nearby now only" switch, and a "?" with the explanation;
+  - a red threat strip that only appears when a group member lost a ship to a player in the last 30 minutes;
+  - two halves. On the left, one **Players** list sorted hostile first, then unknown, then friendly, with the counts in its header. On the right, **Nearby ships** and **Global chat** as compact lists;
+  - the full threat board and hostile dossier on their own sub-tab, and the group links on another.
+- **Nearby ships no longer sort ships into combat and non-combat.** Every ship is simply listed, like the unknown players, with no alerts.
+
 ## [0.18.6] - 2026-12-13
 ### Added
 - **Nearby ships** card on the Sightings tab: every player ship that loads in around you, named by type (the log has no owner). Out in the field each new ship is a feed item, and fighters, gunships, bombers, interdictors and capitals raise an alert. Ships parked at a station, including the ones that keep loading in for 3 minutes after you leave, are listed quietly (tick "show parked ships"). The header sums up what's around right now, for example "nearby now: 5 × Aegis Gladius, 2 × Anvil Arrow". Every ship counts separately, so five identical ships are five cards, and a pilot who respawns and comes back counts as a new ship. The source is a log line no other tool uses, found by comparing other log readers' markers against our logs: 98 ships in one evening, and never an AI ship.

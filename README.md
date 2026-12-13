@@ -32,7 +32,7 @@ reports from Linux players are very welcome.
 |---|---|
 | Overview | Headline numbers and the live feed |
 | Combat | Who-gets-the-kill scoreboard, enemy ships, your deaths, ship destruction log |
-| Sightings | Players the log reveals near you: Hostile, Unknown and Friendly, what they fly, and whether they've destroyed your ships. Shared with your group |
+| Sightings | Players the log reveals near you (hostile, unknown, friendly), what they fly and whether they've destroyed your ships; every player ship that loads in near you; who's talking on Global chat. Shared with your group |
 | Frequent Flyers | Players you keep meeting (all your logs), your ship-kill record and K/D against each, their RSI org |
 | Servers | The server you're on and whether you've **already been there this session**, plus this session's servers |
 | Economy | Where your money goes: purchases, your balance (read off the mobiGlas), claims, repairs and refuels, other income, what each of your ships has cost you in losses and claims, contracts |

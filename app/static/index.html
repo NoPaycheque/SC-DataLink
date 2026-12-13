@@ -108,50 +108,62 @@
 
   <!-- SIGHTINGS (internally still "esp") -->
   <section id="tab-esp" class="tab">
-    <div class="note">Players the game log mentions around you this session - from ship kills, party/crew/friend events,
-      quantum travel, money transfers and shared trams. It is not radar: a player only shows up once the game writes their name.
-      <b>Nearby now</b> = seen in the last <span id="esp-win"></span> min on your current shard.</div>
-    <div class="card">
-      <div class="card-head"><h2>Shared sightings (everyone in your group)</h2><span class="muted small" id="party-state"></span>
-        <a href="#group" class="small" onclick="showTab('group')">manage group</a></div>
-      <div id="party-links"></div>
-    </div>
-    <div class="card" id="threat-card">
-      <div class="card-head"><h2>Threat board</h2><span class="muted small">your group's ships hit by players, last 30 min</span></div>
-      <table class="tbl" id="threats"></table>
-    </div>
-    <div class="card">
-      <div class="card-head"><h2>Hostile dossier</h2>
-        <input id="dossier-search" placeholder="Search..." type="search">
-        <span class="muted small">everyone who destroyed or disabled a group member's ship, last 30 days</span></div>
-      <div class="note small" style="margin-top:0">Built from every member's own log and shared in the group's encrypted messages.
-        A player on it shows up as <b>hostile</b> the moment the log names them near you. "Where" is the last quantum
-        destination of the member who was hit, so it can be a little off.</div>
-      <table class="tbl" id="dossier"></table>
-    </div>
-    <div class="esp-controls">
-      <input id="esp-search" placeholder="Search players..." type="search">
+    <div class="sight-bar">
+      <div class="subtabs" id="sight-tabs">
+        <button class="chip on" data-sub="main">Sightings</button>
+        <button class="chip" data-sub="dossier">Hostile dossier <span class="count" id="c-dossier"></span></button>
+        <button class="chip" data-sub="group">Group <span class="count" id="c-group"></span></button>
+      </div>
+      <input id="esp-search" placeholder="Search players and ships..." type="search">
       <label class="toggle"><input type="checkbox" id="esp-active-only"> nearby now only</label>
+      <span class="help" id="sight-help" title="Players the game log names around you (and what your group shares). It isn't radar: a player shows up once the game writes their name. Nearby now = seen in the last few minutes on your server (Settings). Ships: every player ship that loads in around you - the log names the ship, not the owner. Global chat: everyone who talks there is on your server.">?</span>
     </div>
-    <div class="esp-cols">
-      <div class="esp-col hostile"><h2><span class="sdot"></span>Hostile <span class="count" id="c-hostile"></span></h2><div id="esp-hostile"></div></div>
-      <div class="esp-col unknown"><h2><span class="sdot"></span>Unknown <span class="count" id="c-unknown"></span></h2><div id="esp-unknown"></div></div>
-      <div class="esp-col friendly"><h2><span class="sdot"></span>Friendly <span class="count" id="c-friendly"></span></h2><div id="esp-friendly"></div></div>
+
+    <div class="sub" id="sub-main">
+      <div class="threat-strip" id="threat-strip" hidden></div>
+      <div class="halves">
+        <div class="card half-main">
+          <div class="card-head"><h2>Players <span class="count" id="c-players"></span></h2>
+            <span class="muted small" id="players-split"></span></div>
+          <div id="esp-list"></div>
+        </div>
+        <aside class="half-side">
+          <div class="card">
+            <div class="card-head"><h2>Nearby ships <span class="count" id="c-ships"></span></h2>
+              <label class="toggle small" title="Ships parked at the station you're at (and for 3 minutes after you leave)"><input type="checkbox" id="ships-parked"> parked</label></div>
+            <div class="muted small side-sum" id="ships-summary"></div>
+            <div id="ships-near"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h2>Global chat <span class="count" id="c-chat"></span></h2></div>
+            <div class="muted small side-sum" id="chat-here"></div>
+            <div id="chat-players"></div>
+          </div>
+        </aside>
+      </div>
     </div>
-    <div class="card" id="ships-card">
-      <div class="card-head"><h2>Nearby ships</h2><span class="muted small" id="ships-summary"></span>
-        <label class="toggle small"><input type="checkbox" id="ships-parked"> show parked ships at stations</label></div>
-      <div class="note small" style="margin-top:0">Every player ship that loads in around you (the log names the ship, not
-        its owner). Each ship counts once, so five Gladiuses are five cards - and a pilot who respawns and comes back is a
-        new one. Shared with your group: everyone sees "Prowler near PartialLaugh", and a ship your crewmates already
-        reported isn't sent again.</div>
-      <div class="ships-grid" id="ships-near"></div>
+
+    <div class="sub" id="sub-dossier" hidden>
+      <div class="card">
+        <div class="card-head"><h2>Threat board</h2><span class="muted small">your group's ships hit by players, last 30 min</span></div>
+        <table class="tbl" id="threats"></table>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Hostile dossier</h2><input id="dossier-search" placeholder="Search..." type="search">
+          <span class="muted small">everyone who destroyed or disabled a group member's ship, last 30 days</span></div>
+        <div class="note small" style="margin-top:0">Built from every member's own log and shared in the group's encrypted
+          messages. A player on it shows up as hostile the moment the log names them near you. "Where" is the last quantum
+          destination of the member who was hit, so it can be a little off.</div>
+        <table class="tbl" id="dossier"></table>
+      </div>
     </div>
-    <div class="card" id="chat-card">
-      <div class="card-head"><h2>Players in Global chat</h2><span class="muted small" id="chat-here"></span></div>
-      <div class="note small" style="margin-top:0">Global chat is per server, so everyone who talks there is on your server, even if
-        they're never near you. Read off the chat box while you play (Settings → "read my target's name and Global chat").</div>
-      <table class="tbl" id="chat-players"></table>
+
+    <div class="sub" id="sub-group" hidden>
+      <div class="card">
+        <div class="card-head"><h2>Shared sightings (everyone in your group)</h2><span class="muted small" id="party-state"></span>
+          <a href="#group" class="small" onclick="showTab('group')">manage group</a></div>
+        <div id="party-links"></div>
+      </div>
     </div>
   </section>
 

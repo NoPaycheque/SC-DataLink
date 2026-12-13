@@ -417,69 +417,92 @@ function renderIntel() {
 }
 $("#dossier-search").oninput = () => renderIntel();
 
+// Sightings tab: sub-tabs (main / dossier / group), one player list on the left, ships + Global chat on the right
+let sightSub = localStorage.getItem("sight-sub") || "main";
+function showSightSub(sub) {
+  sightSub = sub; localStorage.setItem("sight-sub", sub);
+  if (S) renderEsp();
+}
+$("#sight-tabs").onclick = (e) => { const b = e.target.closest("[data-sub]"); if (b) showSightSub(b.dataset.sub); };
+
+function sightQuery() { return $("#esp-search").value.trim().toLowerCase(); }
+
+function renderThreatStrip() {
+  const T = (S.intel && S.intel.threats) || [];
+  const el = $("#threat-strip");
+  el.hidden = !T.length;
+  if (!T.length) return;
+  html(el, T.slice(0, 3).map((r) => `<div><b>THREAT</b> ${esc(r.foe)} ${esc(r.what)} ${esc(r.by)}'s ${esc(r.ship || "ship")}${r.place ? " at " + esc(r.place) : ""}
+    <span class="muted small">· ${esc(ago(r.ts))}${r.shard && r.shard === S.shard ? " · your server" : ""}</span></div>`).join("")
+    + (T.length > 3 ? `<div class="small"><a href="#" data-sub="dossier">${T.length - 3} more on the threat board</a></div>` : ""));
+}
+$("#threat-strip").onclick = (e) => { const a = e.target.closest("[data-sub]"); if (a) { e.preventDefault(); showSightSub(a.dataset.sub); } };
+
 function renderShips() {
-  const showParked = $("#ships-parked").checked;
+  const q = sightQuery(), showParked = $("#ships-parked").checked, onlyActive = $("#esp-active-only").checked;
   const all = S.ships_near || [];
   const active = all.filter((s) => s.active && !s.parked);
   const byType = {};
   for (const s of active) byType[s.ship] = (byType[s.ship] || 0) + 1;
-  const sum = Object.entries(byType).sort((a, b) => b[1] - a[1]).map(([t, n]) => `${n} × ${t}`).join(" · ");
-  $("#ships-summary").textContent = sum ? `nearby now: ${sum}` : "";
-  const list = all.filter((s) => showParked || !s.parked).slice(0, 60);
-  html("#ships-near", list.length ? list.map((s) => `<div class="pcard ${s.active ? "" : "stale"} ${s.combat ? "combat" : ""}">
-      <div class="name"><span>${esc(s.ship)}</span>${s.active ? '<span class="now">● nearby now</span>' : `<span class="meta">${esc(ago(s.first))}</span>`}</div>
-      <div class="meta">${s.place ? esc(s.place) + " · " : ""}${tLocal(s.first)}${s.here ? "" : " · another server"}</div>
-      <div class="meta">${s.combat ? '<span class="tag bad">combat ship</span>' : ""}${s.parked ? '<span class="tag">parked</span>' : ""}
-        ${s.by.map((b) => `<span class="tag ${b === "you" ? "" : "good"}">${b === "you" ? "seen by you" : "near " + esc(b)}</span>`).join("")}</div>
-    </div>`).join("") : '<div class="muted small">No ships yet. They show up as they load in around you (and from your group).</div>');
+  $("#ships-summary").textContent = Object.entries(byType).sort((a, b) => b[1] - a[1]).map(([t, n]) => `${n} × ${t}`).join(" · ")
+    || "none nearby right now";
+  $("#c-ships").textContent = active.length || "";
+  const list = all.filter((s) => (showParked || !s.parked) && (!onlyActive || s.active) && (!q || s.ship.toLowerCase().includes(q))).slice(0, 60);
+  html("#ships-near", list.length ? list.map((s) => `<div class="srow ${s.active ? "" : "stale"}">
+      <div><b>${esc(s.ship)}</b>${s.active ? ' <span class="now">● now</span>' : ""}</div>
+      <div class="muted small">${s.by.map((b) => b === "you" ? "near you" : "near " + esc(b)).join(", ")}${s.place ? " · " + esc(s.place) : ""} · ${tLocal(s.first)}${s.parked ? " · parked" : ""}${s.here ? "" : " · another server"}</div>
+    </div>`).join("") : '<div class="empty">No ships yet - they show up as they load in around you (and from your group).</div>');
 }
 $("#ships-parked").onchange = () => renderShips();
 
 function renderChat() {
-  const C = S.chat || { players: [], here: {} }, h = C.here || {};
-  $("#chat-here").textContent = h.total ? `${h.total} player${h.total === 1 ? "" : "s"} known on this server · ${h.friendly || 0} friendly · ${h.chat || 0} in Global chat · ${h.seen || 0} seen nearby` : "";
-  const ST = { hostile: '<span class="bad-text">hostile</span>', friendly: '<span style="color:var(--good)">friendly</span>', unknown: '<span class="muted">unknown</span>' };
-  table("#chat-players", ["Player", "Status", "First heard", "Last heard", "Also nearby"], C.players.map((p) =>
-    `<tr><td><b>${esc(p.name)}</b></td><td>${ST[p.status] || ST.unknown}</td><td class="small">${tLocal(p.first)}</td>
-     <td class="small">${tLocal(p.last)}</td><td>${p.nearby ? "yes" : ""}</td></tr>`),
-    S.settings.hud_ocr === false ? "Reading Global chat is off (Settings)." : "Nobody has talked on Global chat on this server yet (while the game was in front).");
+  const C = S.chat || { players: [], here: {} }, h = C.here || {}, q = sightQuery();
+  $("#chat-here").textContent = h.total ? `${h.total} player${h.total === 1 ? "" : "s"} known on this server (${h.friendly || 0} friendly)` : "";
+  $("#c-chat").textContent = (C.players || []).length || "";
+  const list = (C.players || []).filter((p) => !q || p.name.toLowerCase().includes(q));
+  html("#chat-players", list.length ? list.map((p) => `<div class="srow ${p.status}">
+      <div><span class="sdot"></span><b>${esc(p.name)}</b>${p.nearby ? ' <span class="tag">also nearby</span>' : ""}</div>
+      <div class="muted small">${esc(p.status)} · last heard ${tLocal(p.last)}</div></div>`).join("")
+    : `<div class="empty">${S.settings.hud_ocr === false ? "Reading Global chat is off (Settings)." : "Nobody has talked on Global yet (read while the game is in front)."}</div>`);
 }
+
+const STATUS_RANK = { hostile: 0, unknown: 1, friendly: 2 };
+function renderPlayers() {
+  const q = sightQuery(), onlyActive = $("#esp-active-only").checked;
+  const list = S.esp.filter((p) => (!q || p.name.toLowerCase().includes(q)) && (!onlyActive || p.active));
+  list.sort((a, b) => (STATUS_RANK[a.status] ?? 1) - (STATUS_RANK[b.status] ?? 1) || (b.active - a.active)
+    || String(b.last_seen).localeCompare(String(a.last_seen)));
+  const n = { hostile: 0, unknown: 0, friendly: 0 };
+  for (const p of list) n[p.status in n ? p.status : "unknown"]++;
+  $("#c-players").textContent = list.length || "";
+  html("#players-split", `<span class="bad-text">${n.hostile} hostile</span> · ${n.unknown} unknown · <span class="good-text">${n.friendly} friendly</span>`);
+  html("#esp-list", list.length ? list.slice(0, 200).map((p) => {
+    const last = p.events[p.events.length - 1] || {};
+    const fl = Object.keys(p.flies || {}).length ? `flies ${shipList(p.flies)}` : "";
+    const hurt = [p.killed_me ? `destroyed your ship ×${p.killed_me}` : "", p.disabled_me ? `disabled your ship ×${p.disabled_me}` : ""].filter(Boolean).join(" · ");
+    return `<div class="prow ${p.status} ${p.active ? "" : "stale"}">
+      <div class="prow-top"><span class="sdot"></span><b class="pname">${esc(p.name)}</b> ${orgHtml(p.org, S.settings.org_lookup)}
+        ${p.active ? '<span class="now">● nearby now</span>' : `<span class="muted small">${esc(ago(p.last_seen))}</span>`}
+        <span class="btns">
+          <button data-name="${esc(p.name)}" data-st="friendly" title="Mark friendly">Friendly</button>
+          <button data-name="${esc(p.name)}" data-st="hostile" title="Mark hostile">Hostile</button>
+          ${p.manual ? `<button data-name="${esc(p.name)}" data-st="" title="Back to automatic">Reset</button>` : ""}</span></div>
+      <div class="prow-detail">${esc(last.detail || "")} <span class="muted small">${tLocal(last.ts)}${p.first_seen && p.first_seen !== p.last_seen ? " · first seen " + dLocal(p.first_seen) : ""}</span></div>
+      ${hurt ? `<div class="small bad-text">${hurt}</div>` : ""}
+      <div class="prow-tags">${fl ? `<span class="muted small">${fl}</span> ` : ""}${Object.entries(p.sources).map(([s, k]) => `<span class="tag">${esc(SRC_LABEL[s] || s)}${k > 1 ? " ×" + k : ""}</span>`).join("")}
+        ${p.manual ? '<span class="tag">set by you</span>' : ""}${(p.via || []).map((v) => `<span class="tag good" title="shared by a group member">via ${esc(v)}</span>`).join("")}</div>
+    </div>`;
+  }).join("") : `<div class="empty">No players${onlyActive ? " nearby right now" : q ? " match" : " yet this session"}.</div>`);
+}
+
 function renderEsp() {
-  renderParty();
-  renderShips();
-  renderChat();
-  renderIntel();
-  $("#esp-win").textContent = S.settings.esp_active_minutes;
-  const q = $("#esp-search").value.trim().toLowerCase();
-  const onlyActive = $("#esp-active-only").checked;
-  const groups = { hostile: [], unknown: [], friendly: [] };
-  for (const p of S.esp) {
-    if (q && !p.name.toLowerCase().includes(q)) continue;
-    if (onlyActive && !p.active) continue;
-    (groups[p.status] || groups.unknown).push(p);
-  }
-  for (const [k, list] of Object.entries(groups)) {
-    list.sort((a, b) => (b.active - a.active) || String(b.last_seen).localeCompare(String(a.last_seen)));
-    $("#c-" + k).textContent = list.length;
-    html("#esp-" + k, list.length ? list.map((p) => {
-      const last = p.events[p.events.length - 1] || {};
-      return `<div class="pcard ${p.active ? "" : "stale"}">
-        <div class="name"><span>${esc(p.name)}</span>${p.active ? '<span class="now">● nearby now</span>' : `<span class="meta">${esc(ago(p.last_seen))}</span>`}</div>
-        <div>${orgHtml(p.org, S.settings.org_lookup)}</div>
-        ${Object.keys(p.flies || {}).length ? `<div class="meta">flies: ${shipList(p.flies)}</div>` : ""}
-        ${p.killed_me || p.disabled_me ? `<div class="meta" style="color:var(--bad)">${[p.killed_me ? `destroyed your ship ×${p.killed_me}` : "", p.disabled_me ? `disabled your ship ×${p.disabled_me}` : ""].filter(Boolean).join(" · ")}</div>` : ""}
-        <div class="meta">${Object.entries(p.sources).map(([s, n]) => `<span class="tag">${esc(SRC_LABEL[s] || s)}${n > 1 ? " ×" + n : ""}</span>`).join("")}
-          ${p.manual ? '<span class="tag">set by you</span>' : ""}
-          ${(p.via || []).map((v) => `<span class="tag good" title="shared by a party member">via ${esc(v)}</span>`).join("")}</div>
-        <div class="last">${esc(last.detail || "")} <span class="muted small">${tLocal(last.ts)}</span></div>
-        ${p.first_seen && p.first_seen !== p.last_seen ? `<div class="meta">first seen ${dLocal(p.first_seen)}</div>` : ""}
-        <div class="btns">
-          <button data-name="${esc(p.name)}" data-st="friendly">Friendly</button>
-          <button data-name="${esc(p.name)}" data-st="hostile">Hostile</button>
-          ${p.manual ? `<button data-name="${esc(p.name)}" data-st="">Reset</button>` : ""}
-        </div></div>`;
-    }).join("") : `<div class="empty">None${onlyActive ? " nearby right now" : ""}.</div>`);
-  }
+  $$("#sight-tabs .chip").forEach((c) => c.classList.toggle("on", c.dataset.sub === sightSub));
+  for (const k of ["main", "dossier", "group"]) $("#sub-" + k).hidden = k !== sightSub;
+  $("#c-dossier").textContent = (S.intel && S.intel.dossier.length) || "";
+  $("#c-group").textContent = ((S.party && S.party.members) || []).length || "";
+  if (sightSub === "main") { renderThreatStrip(); renderPlayers(); renderShips(); renderChat(); }
+  else if (sightSub === "dossier") renderIntel();
+  else renderParty();
 }
 $("#tab-esp").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-name]"); if (!b) return;

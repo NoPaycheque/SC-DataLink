@@ -24,22 +24,6 @@ from .ships import Loadout, gear_value, merge_prices
 HOSTILE, FRIENDLY, UNKNOWN = "hostile", "friendly", "unknown"
 
 
-# Ship classes that mean a fight (fighters, gunships, bombers, interdiction, capitals): a nearby one raises an
-# alert; anything else just goes in the feed. Matched as words in the class name (AEGS_Sabre_Raven -> Sabre).
-COMBAT_SHIPS = ("Sabre", "Eclipse", "Gladius", "Gladiator", "Vanguard", "Hammerhead", "Redeemer", "Retaliator",
-                "Hornet", "Arrow", "Scorpius", "Lightning", "Starfighter", "Buccaneer", "Talon", "Blade", "Khartu",
-                "Glaive", "Scythe", "Prowler", "Cutlass", "Cutlass_Black", "Cutlass_Steel", "Perseus", "Polaris", "Idris",
-                "Javelin", "Hurricane", "Mantis", "Defender", "Fury", "Harbinger", "Warden", "Sentinel", "Paladin",
-                "Guardian", "Ironclad_Assault", "Inferno", "Ion", "Warlock", "Stalker", "Peregrine", "Corsair",
-                "Valkyrie", "Hawk", "Super_Hornet", "Ares", "Meteor", "Hermes", "Corsair", "Wolf", "Shiv")
-
-
-def is_combat_ship(cls: str) -> bool:
-    """AEGS_Sabre_Raven -> True (Sabre); MISC_Hull_A -> False. Whole words of the class name only."""
-    padded = "_" + (cls or "") + "_"
-    return any(f"_{w}_" in padded for w in COMBAT_SHIPS)
-
-
 def _now_iso() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())
 
@@ -1028,8 +1012,9 @@ class AppState:
 
     def _on_ship_near(self, ev, replay):
         """A player ship loaded in around you (its ATC reset). At a station (armistice zone) these are the parked
-        ships - listed quietly, not shared. Out in the field each one is a ship arriving near you: feed, alert for
-        combat ships, and shared with the group unless someone there reported this very ship first."""
+        ships - listed quietly, not shared. Out in the field each one is a ship arriving near you: a feed item, and
+        shared with the group unless someone there reported this very ship first. No alerts: like the Unknown list,
+        it's about knowing they're there."""
         sid = ev["ship_id"]
         if sid in self.ships_near:
             self.ships_near[sid]["last"] = ev["ts"]
@@ -1040,10 +1025,9 @@ class AppState:
         # ships keep loading in as you fly off (seen leaving Orison: four more ships in the next two minutes).
         parked = self.location.get("armistice") is not False or             0 <= ts_epoch(ev["ts"]) - getattr(self, "_left_station", -1e12) < 180
         where = self.place_now() or self.location.get("jurisdiction")
-        combat = is_combat_ship(ev["vehicle_class"])
         self.ships_near[sid] = {"id": sid, "ship": ev["ship"], "cls": ev["vehicle_class"], "first": ev["ts"],
                                 "last": ev["ts"], "place": where, "shard": self.shard, "parked": parked,
-                                "combat": combat, "by": ["you"]}
+                                "by": ["you"]}
         if len(self.ships_near) > 400:   # bounded: drop the oldest
             for k in sorted(self.ships_near, key=lambda k: self.ships_near[k]["first"] or "")[:100]:
                 self.ships_near.pop(k, None)
@@ -1053,9 +1037,7 @@ class AppState:
             self._outbox.append({"k": "ship", "id": sid, "ship": ev["ship"], "cls": ev["vehicle_class"],
                                  "ts": ev["ts"], "place": where, "shard": self.shard,
                                  "server": self._server_label(self.shard)})
-        return [self._feed(ev, f"Nearby ship: {ev['ship']}" + (f" at {where}" if where else ""),
-                           "warn" if combat else "info", alert=combat and not replay,
-                           detail="a combat ship" if combat else None)]
+        return [self._feed(ev, f"Nearby ship: {ev['ship']}" + (f" at {where}" if where else ""), "info")]
 
     def _remote_ship(self, peer: str, p: dict) -> list:
         """A group member's nearby ship. The same ship reported by several members (crew of one capital ship, or
@@ -1071,10 +1053,8 @@ class AppState:
             return []
         cls = str(p.get("cls") or "")[:60]
         place = (str(p["place"])[:60] if p.get("place") else None)
-        combat = is_combat_ship(cls)
         self.ships_near[sid] = {"id": sid, "ship": ship, "cls": cls, "first": p["ts"], "last": p["ts"],
-                                "place": place, "shard": p.get("shard"), "parked": False, "combat": combat,
-                                "by": [peer]}
+                                "place": place, "shard": p.get("shard"), "parked": False, "by": [peer]}
         same = p.get("shard") == self.shard
         fresh = time.time() - ts_epoch(p["ts"]) < self.SHIP_FRESH_S
         if not fresh:
@@ -1082,15 +1062,14 @@ class AppState:
         where = f" at {place}" if place else ""
         return [self._feed({"ts": p["ts"], "cat": "esp", "type": "party_ship"},
                            f"{ship} near {peer}{where}" + ("" if same else f" ({p.get('server') or 'another server'})"),
-                           "warn" if combat and same else "info", alert=combat and same,
-                           detail="a combat ship" if combat else None)]
+                           "info")]
 
     def _ships_view(self) -> list:
         now = time.time()
         rows = []
         for e in self.ships_near.values():
             rows.append({"id": e["id"], "ship": e["ship"], "first": e["first"], "last": e["last"], "place": e["place"],
-                         "parked": e["parked"], "combat": e["combat"], "by": list(e["by"]),
+                         "parked": e["parked"], "by": list(e["by"]),
                          "here": e["shard"] == self.shard,
                          "active": e["shard"] == self.shard and now - ts_epoch(e["last"]) < self.SHIP_FRESH_S})
         rows.sort(key=lambda r: r["first"] or "", reverse=True)
