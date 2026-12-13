@@ -63,7 +63,7 @@ class ControlWindow:
         style.map("A.TButton", background=[("active", "#7CE2FF")])
         style.configure("B.TButton", background=BTN, foreground=FG, borderwidth=0,
                         font=("Segoe UI", 10), padding=(10, 6))
-        style.map("B.TButton", background=[("active", BTN_HOVER)])
+        style.map("B.TButton", background=[("active", BTN_HOVER)], foreground=[("disabled", MUTED)])
 
         wrap = tk.Frame(self.root, bg=BG, padx=16, pady=14)
         wrap.pack(fill="both", expand=True)
@@ -88,8 +88,10 @@ class ControlWindow:
         self.srv_name.pack(anchor="w")
         self.srv_region = tk.Label(srv, text="", bg=PANEL, fg=MUTED, font=("Segoe UI", 10))
         self.srv_region.pack(anchor="w")
-        self.srv_banner = tk.Label(srv, text="", bg=PANEL, fg=FG, font=("Segoe UI Semibold", 11), padx=8, pady=3)
-        self.srv_banner.pack(anchor="w", pady=(6, 2))
+        # Players on this server: the log has no population count, so this is everyone it showed you here this
+        # visit (strangers + friends). A floor, not the server's real player count.
+        self.srv_players = tk.Label(srv, text="", bg=PANEL, fg=MUTED, font=("Segoe UI", 10))
+        self.srv_players.pack(anchor="w")
         self.srv_meta = tk.Label(srv, text="", bg=PANEL, fg=MUTED, font=("Segoe UI", 9), justify="left")
         self.srv_meta.pack(anchor="w")
         # shown only while the current server has no saved name
@@ -110,7 +112,7 @@ class ControlWindow:
         panel.pack(fill="x")
         self.rows = {}
         self._shown = {}
-        for key, label in [("server", "Dashboard server"), ("log", "Game log"), ("game", "Star Citizen"),
+        for key, label in [("server", "Dashboard server"), ("game", "Star Citizen"),
                            ("player", "Player"), ("stats", "Game.log read"), ("clients", "Browser tabs")]:
             r = tk.Frame(panel, bg=PANEL)
             r.pack(fill="x", pady=2)
@@ -120,6 +122,9 @@ class ControlWindow:
                      font=("Segoe UI", 9)).pack(side="left", padx=(4, 0))
             val = tk.Label(r, text="-", bg=PANEL, fg=FG, anchor="w", font=("Segoe UI", 9), wraplength=300,
                            justify="left")
+            if key == "server":   # open the dashboard right from its address
+                ttk.Button(r, text="Open", style="B.TButton", width=6,
+                           command=self.open_dashboard).pack(side="right")
             val.pack(side="left", fill="x")
             self.rows[key] = (dot, val)
 
@@ -217,7 +222,6 @@ class ControlWindow:
         self.clip_btn.pack(fill="x", pady=(0, 6))
         self._clip_shown = None
         self._clip_msg_until = 0.0
-        ttk.Button(btns, text="Open Dashboard", style="A.TButton", command=self.open_dashboard).pack(fill="x")
         row2 = tk.Frame(btns, bg=BG, pady=6)
         row2.pack(fill="x")
         ttk.Button(row2, text="Session logs", style="B.TButton",
@@ -244,7 +248,8 @@ class ControlWindow:
         if self._clip_shown == (text, enabled):
             return
         self._clip_shown = (text, enabled)
-        self.clip_btn.configure(text=text)
+        # bright only when it can save; dark (and readable) while it's greyed out with the reason
+        self.clip_btn.configure(text=text, style="A.TButton" if enabled else "B.TButton")
         self.clip_btn.state(["!disabled"] if enabled else ["disabled"])
 
     def _refresh_clip(self):
@@ -252,9 +257,10 @@ class ControlWindow:
             return
         c = self.app.clips
         if not self.app.settings.get("clips_on"):
-            self._show_clip("Save clip  (clips are off - turn on in the Clips tab)", False)
+            self._show_clip("Save clip  -  clips are off (turn on in the Clips tab)", False)
         elif not c.buffer_on:
-            self._show_clip("Save clip  (" + ("start OBS" if not c.connected else "OBS replay buffer starting") + ")", False)
+            self._show_clip("Save clip  -  " + ("start OBS (Clips tab)" if not c.connected else "OBS replay buffer starting"),
+                            False)
         else:
             hk = (self.app.settings.get("clip_hotkey") or "").upper()
             self._show_clip(f"●  Save clip" + (f"   ({hk})" if hk else ""), True)
@@ -526,9 +532,6 @@ class ControlWindow:
                 self._set("server", f"OK  {h['url']}", GOOD)
             else:
                 self._set("server", f"NOT RESPONDING  {h['url']}", BAD)
-            st = h["log_status"]
-            color = GOOD if "following" in st else WARN if ("replay" in st or "waiting" in st or "history" in st) else BAD
-            self._set("log", f"{st}\n{h['log_path'] or 'no install found'}", color)
             g = h["game"] or {}
             if h["game_running"]:
                 extra = f"  CPU {g.get('cpu', '?')}%  RAM {g.get('ram_mb', 0) / 1024:.1f} GB" if g else ""
@@ -569,7 +572,7 @@ class ControlWindow:
         if not s:
             self.srv_name.configure(text="not connected", fg=MUTED)
             self.srv_region.configure(text="join a server in-game and it shows up here")
-            self.srv_banner.configure(text="", bg=PANEL)
+            self.srv_players.configure(text="")
             self.srv_meta.configure(text="")
             self.name_row.pack_forget()
             return
@@ -587,15 +590,12 @@ class ControlWindow:
                 self.name_entry.delete(0, "end")
                 if s.get("suggest"):
                     self.name_entry.insert(0, s["suggest"]["name"])
-        if s["visited_today"]:
-            self.srv_banner.configure(
-                text=f"ALREADY BEEN HERE THIS SESSION  ({s['visited_today']}x, last joined {self._clock(s['last_visit'])})",
-                bg=WARN, fg=ON_ACCENT)
-        else:
-            self.srv_banner.configure(text="NEW - first time on this server this session", bg=GOOD, fg=ON_ACCENT)
+        n = (s.get("strangers") or 0) + (s.get("friends") or 0)
+        self.srv_players.configure(text=f"{n} player{'s' if n != 1 else ''} seen on this server"
+                                        + (f"  ({s['friends']} friendly)" if s.get("friends") else ""))
         errs = f"  ·  {s['errors']} server error(s)" if s["errors"] else ""
         errs += f"  ·  {s['crashes']} game crash(es)" if s.get("crashes") else ""
-        self.srv_meta.configure(text=f"joined {self._clock(s['since'])}  ·  {s['strangers']} other players seen{errs}"
+        self.srv_meta.configure(text=f"joined {self._clock(s['since'])}{errs}"
                                      f"\n{s['scan']}")
 
     def quit(self):

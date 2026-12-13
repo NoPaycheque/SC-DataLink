@@ -16,7 +16,7 @@ It never touches the game. It only reads the log file Star Citizen writes, so it
 1. **Download** `SCDataLink.exe` from the [latest release](https://github.com/NoPaycheque/SC-DataLink/releases/latest). It's one file with nothing to install.
 2. **Run it.** Windows asks for admin, which the FPS counter needs.
    - If SmartScreen says *"Windows protected your PC"*, click **More info → Run anyway**. The exe isn't signed with a paid certificate.
-3. **The dashboard opens in your browser.** A small control window shows the current server and has **Open Dashboard**. **Closing that window stops everything.**
+3. **The dashboard opens in your browser.** A small control window shows the current server and how many players you've seen on it, has **Open** next to the dashboard address, and a **Save clip** button. **Closing that window stops everything.**
 
 The app updates itself. Each update is signed, and an update is only installed if its signature checks out.
 

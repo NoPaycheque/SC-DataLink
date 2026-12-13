@@ -4,6 +4,15 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.18.1] - 2026-12-13
+### Changed
+- **A tidier SC DataLink window.**
+  - The dashboard address has an **Open** button right next to it, which replaces the separate Open Dashboard button.
+  - The "Game log" line is gone: it always shows the same file.
+  - The "already been here / first time on this server" banner is gone from the window, which now just shows what you're connected to. The dashboard's Servers tab still has it.
+- **Players on this server:** under the server and region, the window shows how many players your log has shown you on this server this visit, and how many are friendly. Star Citizen doesn't write the server's real population anywhere (checked across 123 logs), so this counts everyone the app saw around you, which is a lower bound.
+- The Save clip button is dark and readable while it's greyed out, and turns bright only when it can save.
+
 ## [0.18.0] - 2026-12-13
 ### Added
 - **Start OBS from SC DataLink.** The Clips settings have a **Start OBS** button and a **start OBS automatically with SC DataLink** option. Both start OBS minimised to the tray, so clips work without opening OBS yourself first. SC DataLink looks for every OBS on the PC: the regular install (obsproject.com / winget), the registry, and every Steam library. If there are several, the regular install is used, since most people use that one, unless you pick another under **Which OBS**. SC DataLink never closes OBS: OBS's game capture hooks into the game, and closing such tools mid-game has crashed it before.
