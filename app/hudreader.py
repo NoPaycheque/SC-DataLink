@@ -28,7 +28,7 @@ log = logging.getLogger("scdatalink.hud")
 # regions as fractions of the game window: (left, top, right, bottom)
 TARGET_BOX = (0.44, 0.53, 0.56, 0.60)      # the label under the crosshair: handle, then distance
 PANEL_BOX = (0.80, 0.15, 0.99, 0.26)       # target panel: ship name, FACTION, VELOCITY
-CHAT_BOX = (0.0, 0.30, 0.30, 0.75)         # the chat box (default place, bottom left of the middle)
+CHAT_BOX = (0.0, 0.30, 0.30, 0.75)         # the chat box: middle left (0.04-0.23 x 0.40-0.58 on the test screenshot)
 BRIGHT = 225                               # keep pixels at least this bright (0-255) - the HUD text
 TARGET_RED = 210                           # the target label, red channel only (200-215 read cleanly; 235+ nothing)
 

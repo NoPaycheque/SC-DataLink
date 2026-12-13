@@ -9,7 +9,7 @@ you're on a server **and** Star Citizen is the foreground window. Setting: `hud_
 |---|---|---|
 | `TARGET_BOX` 0.44-0.56 × 0.53-0.60, every 1 s | the label under the crosshair: the target's handle, then its distance (`SOMEPILOT99` / `8.8km`) | a sighting, source `target`: "you targeted them in Aegis Idris-P, 8.8 km away". The same target isn't reported again within 60 s |
 | `PANEL_BOX` 0.80-0.99 × 0.15-0.26, only after a target was read | the target panel: ship name, `FACTION ▸ UNKNOWN`, velocity | ship and faction for that sighting |
-| `CHAT_BOX` 0.0-0.30 × 0.30-0.75, every 3 s | the chat box: `[GLOBAL] Name: message` | a per-server tally of who talked on Global (`AppState.chat_players`). Global chat is per server, so they're all on yours. A dossier / hostile player talking raises one alert per server |
+| `CHAT_BOX` 0.0-0.30 × 0.30-0.75, every 3 s | the chat box, middle left (0.04-0.23 × 0.40-0.58 on the test screenshot): `[GLOBAL] Name: message` | a per-server tally of who talked on Global (`AppState.chat_players`). Global chat is per server, so they're all on yours. A dossier / hostile player talking raises one alert per server |
 
 The window's player count (`AppState.players_here`) is the sightings on this shard plus the Global chat speakers,
 each counted once. The game doesn't log the server's population, so this is still a lower bound, but chat adds
