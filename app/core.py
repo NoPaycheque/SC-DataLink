@@ -31,7 +31,7 @@ from .intel import IntelLedger, pretty_dest
 from .intel import clean_record as clean_intel
 from .mining import MiningData, MiningLedger, MiningReader, clean_record
 from .usercfg import UserCfg
-from .clips import Clips, Hotkey, parse_hotkey
+from .clips import Clips, Hotkey, find_obs_installs, launch_obs, parse_hotkey
 from .servers import LOG_SCOPES, ServerHistory
 from .server import Broadcaster, DashboardServer, static_fingerprint
 from .session_store import SessionStore
@@ -168,6 +168,7 @@ class Companion:
         self.mining.start()
         self.clips.start()
         self._sync_hotkey()
+        self._obs_autostart()
         # A crash / forced close can leave our ETW trace session running in Windows: end it. (When the overlay
         # starts on its own, PresentMon's --stop_existing_session replaces the old session instead - running
         # the cleanup then could race with and end the fresh session.)
@@ -696,6 +697,10 @@ class Companion:
                 changes["browser"] = b
         if "clip_hotkey" in changes and not parse_hotkey(str(changes["clip_hotkey"] or "")):
             return {"ok": False, "error": "hotkey: use something like alt+f10, ctrl+shift+s or f9"}
+        if "obs_path" in changes:   # only a real OBS install (it's started as a program)
+            p = str(changes["obs_path"] or "")
+            if p and not any(i["path"].lower() == p.lower() for i in find_obs_installs()):
+                changes.pop("obs_path")
         if "clip_quality" in changes and changes["clip_quality"] not in ("Stream", "Small", "HQ", "Lossless"):
             changes.pop("clip_quality")
         for k, lo, hi in (("clip_seconds", 10, 600), ("clip_delay", 5, 30)):
@@ -727,6 +732,8 @@ class Companion:
         vals = self.settings.update(changes)
         if "clips_on" in changes or "clip_hotkey" in changes:
             self._sync_hotkey()
+        if changes.get("clips_on") or changes.get("obs_autostart"):
+            self._obs_autostart()
         if "log_scope" in changes:
             self.servers.scope = self._log_scope()   # merged views notice it via ServerHistory.files_key()
         if changes.get("perf_live") is False:
@@ -773,6 +780,17 @@ class Companion:
         if want:
             self._hotkey = Hotkey(want, lambda: self.clips.save("Clip"))
             self._hotkey.start()
+
+    def _obs_autostart(self):
+        if IS_WINDOWS and self.settings.get("clips_on") and self.settings.get("obs_autostart"):
+            chosen = self.settings.get("obs_path")
+            threading.Thread(target=lambda: log.info("OBS autostart: %s", launch_obs(chosen)), daemon=True).start()
+
+    def obs_launch(self) -> dict:
+        """POST /api/obs_launch: the Clips tab's "Start OBS" button."""
+        r = launch_obs(self.settings.get("obs_path"))
+        self._mark_dirty()
+        return r
 
     def clip_save(self) -> dict:
         """POST /api/clip_save: save the last N seconds now (the dashboard's button)."""

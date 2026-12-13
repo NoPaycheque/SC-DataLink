@@ -200,6 +200,8 @@ def make_handler(app: "Companion"):
                 return self._json(app.mining_tally(str(body.get("action", ""))))
             if path == "/api/clip_save":
                 return self._json(app.clip_save())
+            if path == "/api/obs_launch":
+                return self._json(app.obs_launch())
             if path == "/api/open_dashboard":
                 return self._json(app.open_dashboard())
             if path == "/api/version":

@@ -1089,6 +1089,19 @@ function renderClips(st) {
     : !st.clips_on ? "" : hk.ok === false ? "not a valid hotkey" : hk.ok
       ? (hk.presses ? `active · last pressed ${tLocal(hk.last)}` : "active · works inside the game") : "";
   $("#clip-save").disabled = !C.buffer_on;
+  keep("#obs-auto", !!st.obs_autostart);
+  const inst = C.obs_installs, win = Array.isArray(inst);   // OBS launching is Windows only
+  $("#obs-row").style.display = win ? "" : "none"; $("#obs-auto-row").style.display = win ? "" : "none";
+  $("#obs-pick-row").style.display = win && inst.length > 1 ? "" : "none";
+  if (win && inst.length > 1) {
+    const opts = inst.map((i) => `<option value="${esc(i.path)}">${i.steam ? "Steam" : "Regular install"}${i.version ? " " + esc(i.version) : ""} - ${esc(i.path)}</option>`).join("");
+    if ($("#obs-pick").dataset.opts !== opts) { html("#obs-pick", opts); $("#obs-pick").dataset.opts = opts; }
+    const cur = inst.find((i) => i.path.toLowerCase() === (st.obs_path || "").toLowerCase()) || inst[0];
+    keep("#obs-pick", cur.path);
+  }
+  $("#obs-start").disabled = !win || !inst.length || C.obs_running;
+  $("#obs-state").textContent = !win ? "" : !inst.length ? "OBS Studio isn't installed - get it free from obsproject.com"
+    : C.obs_running ? "OBS is running" : `OBS isn't running${inst.length === 1 ? ` (${inst[0].steam ? "Steam" : "regular install"})` : ""}`;
   table("#clip-recent", ["Saved", "Clip"], (C.recent || []).map((c) =>
     `<tr><td class="small">${esc(dLocal(c.ts))}</td><td>${esc(c.reason)}<div class="muted small" title="${esc(c.path)}">${esc(c.name)}</div></td></tr>`),
     st.clips_on ? "No clips yet this session." : "Clips are off.");
@@ -1099,6 +1112,12 @@ $("#clip-quality").onchange = (e) => saveSettings({ clip_quality: e.target.value
 $("#clip-hotkey").onchange = async (e) => { const r = await saveSettings({ clip_hotkey: e.target.value.trim().toLowerCase() }); if (r && r.ok === false) toast(r.error, "bad"); };
 $("#clip-death").onchange = (e) => saveSettings({ clip_on_death: e.target.checked });
 $("#clip-kill").onchange = (e) => saveSettings({ clip_on_kill: e.target.checked });
+$("#obs-pick").onchange = (e) => saveSettings({ obs_path: e.target.value });
+$("#obs-auto").onchange = (e) => saveSettings({ obs_autostart: e.target.checked });
+$("#obs-start").onclick = async () => {
+  const r = await post("/api/obs_launch", {});
+  toast(r && r.ok ? (r.already ? "OBS is already running" : "Starting OBS…") : (r && r.error) || "couldn't start OBS", r && r.ok ? "good" : "bad");
+};
 $("#clip-delay").onchange = (e) => saveSettings({ clip_delay: Number(e.target.value) || 12 });
 $("#top-clip").onclick = () => $("#clip-save").onclick();
 $("#clip-save").onclick = async () => { const r = await post("/api/clip_save", {}); toast(r && r.ok ? "Saving a clip…" : (r && r.error) || "couldn't save", r && r.ok ? "good" : "bad"); };

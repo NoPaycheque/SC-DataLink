@@ -367,6 +367,9 @@
       <div id="clip-setup" class="note small" style="display:none;color:var(--warn)"></div>
       <div class="form">
         <label class="toggle"><input type="checkbox" id="clip-on"> keep a replay buffer running (clips on)</label>
+        <div id="obs-row"><button id="obs-start">Start OBS</button> <span class="muted small" id="obs-state"></span></div>
+        <label id="obs-pick-row">Which OBS <select id="obs-pick"></select></label>
+        <label class="toggle" id="obs-auto-row"><input type="checkbox" id="obs-auto"> start OBS automatically with SC DataLink (minimised to the tray)</label>
         <label>Clip length (seconds) <input type="number" id="clip-seconds" min="10" max="600" style="width:80px"></label>
         <label>Quality <select id="clip-quality">
           <option value="Small">High (smaller files)</option><option value="HQ">Very high (big files)</option>

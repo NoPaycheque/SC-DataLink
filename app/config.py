@@ -27,6 +27,8 @@ DEFAULT_SETTINGS = {
     "window_pos": None,         # [x, y] of the control window, restored on start (and after updates)
     "rtss_close_on_exit": True, # end RivaTuner when SC DataLink closes (untick if you use RTSS for other games)
     "server_name_ocr": True,    # read the server name off the 'Connecting to <name>.' dialog (main menu only)
+    "obs_path": "",             # which OBS to start ("" = the first found: the regular install before Steam's)
+    "obs_autostart": False,     # start OBS (minimised to the tray) with SC DataLink while clips are on (Windows)
     "clips_on": False,          # keep OBS's replay buffer running for clips (clips.py; needs OBS with WebSocket on)
     "clip_seconds": 60,         # clip length = how much OBS keeps in its replay buffer
     "clip_quality": "Small",    # OBS Simple output: Stream / Small / HQ / Lossless (Advanced mode: set in OBS)

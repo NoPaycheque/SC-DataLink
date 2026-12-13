@@ -4,6 +4,11 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.18.0] - 2026-12-13
+### Added
+- **Start OBS from SC DataLink.** The Clips settings have a **Start OBS** button and a **start OBS automatically with SC DataLink** option. Both start OBS minimised to the tray, so clips work without opening OBS yourself first. SC DataLink looks for every OBS on the PC: the regular install (obsproject.com / winget), the registry, and every Steam library. If there are several, the regular install is used, since most people use that one, unless you pick another under **Which OBS**. SC DataLink never closes OBS: OBS's game capture hooks into the game, and closing such tools mid-game has crashed it before.
+- **Save clip button in the small SC DataLink window**, above Open Dashboard. You can save a clip with one click when you're not on the dashboard tab. It shows your hotkey, and while clips are off or OBS isn't recording it's greyed out with the reason.
+
 ## [0.17.10] - 2026-12-13
 ### Fixed
 - **The live feed no longer labels sightings "ESP".** The tab was renamed to Sightings earlier, because the old name sounded like a wallhack, but feed items still showed their internal category in capitals. They now say "SIGHTINGS". The leftover mentions in the app's texts, the README, the docs and the relay server's README are gone too. Everything here comes from the game log and your own screen.

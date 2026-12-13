@@ -43,6 +43,175 @@ EVENT_OUTPUTS = 1 << 6      # obs-websocket EventSubscription.Outputs (ReplayBuf
 MAX_DEFER = 40.0            # s - a fight keeps pushing the auto-save back, but never this far past its first event
 
 
+# ------------------------------------------------------------------ starting OBS
+OBS_EXE = "obs64.exe"
+
+
+def _reg_values() -> list[Path]:
+    """Folders the registry knows OBS under: its own key (written by the installer and by Steam) and the
+    'OBS Studio' uninstall entries (InstallLocation, DisplayIcon, UninstallString)."""
+    out: list[Path] = []
+    try:
+        import winreg
+    except ImportError:
+        return out
+    roots = [(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\OBS Studio"), (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\OBS Studio"),
+             (winreg.HKEY_CURRENT_USER, r"SOFTWARE\OBS Studio")]
+    for hive, key in roots:
+        try:
+            with winreg.OpenKey(hive, key) as k:
+                out.append(Path(winreg.QueryValue(k, None)))
+        except OSError:
+            pass
+    for hive, base in [(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+                       (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
+                       (winreg.HKEY_CURRENT_USER, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall")]:
+        try:
+            with winreg.OpenKey(hive, base) as k:
+                names = [winreg.EnumKey(k, i) for i in range(winreg.QueryInfoKey(k)[0])]
+        except OSError:
+            continue
+        for n in names:
+            try:
+                with winreg.OpenKey(hive, base + "\\" + n) as k:
+                    if not str(winreg.QueryValueEx(k, "DisplayName")[0]).startswith("OBS Studio"):
+                        continue
+                    for v in ("InstallLocation", "DisplayIcon", "UninstallString"):
+                        try:
+                            val = str(winreg.QueryValueEx(k, v)[0]).split(",")[0].strip().strip('"')
+                        except OSError:
+                            continue
+                        if val and "steam.exe" not in val.lower():
+                            out.append(Path(val))
+            except OSError:
+                pass
+    return out
+
+
+def _steam_libraries() -> list[Path]:
+    """Every Steam library folder (libraryfolders.vdf), for the Steam copy of OBS."""
+    libs: list[Path] = []
+    steam = None
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as k:
+            steam = Path(winreg.QueryValueEx(k, "SteamPath")[0])
+    except (ImportError, OSError):
+        pass
+    for root in filter(None, [steam, Path(os.environ.get("ProgramFiles(x86)", "")) / "Steam"]):
+        libs.append(root)
+        try:
+            txt = (root / "steamapps" / "libraryfolders.vdf").read_text(encoding="utf-8", errors="replace")
+            libs += [Path(m.replace("\\\\", "\\")) for m in re.findall(r'"path"\s+"([^"]+)"', txt)]
+        except OSError:
+            pass
+    return libs
+
+
+def _obs_exe_in(p: Path) -> Path | None:
+    """obs64.exe for a folder / file the registry gave (the install folder, the exe, an uninstaller...)."""
+    for d in [p] + list(p.parents)[:3]:
+        if d.name.lower() == OBS_EXE and d.is_file():
+            return d
+        exe = d / "bin" / "64bit" / OBS_EXE
+        if exe.is_file():
+            return exe
+    return None
+
+
+def find_obs_installs() -> list[dict]:
+    """Every OBS Studio on this PC: [{path, steam, version}], the regular install (obsproject.com / winget) first,
+    Steam copies last - most people use the regular one. Windows only."""
+    if not IS_WINDOWS:
+        return []
+    cands: list[Path] = []
+    for env in ("ProgramFiles", "ProgramW6432", "ProgramFiles(x86)", "LOCALAPPDATA"):
+        if os.environ.get(env):
+            cands.append(Path(os.environ[env]) / "obs-studio")
+            cands.append(Path(os.environ[env]) / "Programs" / "obs-studio")
+    cands += _reg_values()
+    cands += [lib / "steamapps" / "common" / "OBS Studio" for lib in _steam_libraries()]
+    seen, out = set(), []
+    for c in cands:
+        try:
+            exe = _obs_exe_in(c)
+        except OSError:
+            exe = None
+        if not exe:
+            continue
+        key = str(exe.resolve()).lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({"path": str(exe), "steam": "steamapps" in key, "version": _file_version(exe)})
+    out.sort(key=lambda i: i["steam"])
+    return out
+
+
+def _file_version(exe: Path) -> str | None:
+    try:
+        import ctypes
+        from ctypes import wintypes
+        size = ctypes.windll.version.GetFileVersionInfoSizeW(str(exe), None)
+        buf = ctypes.create_string_buffer(size)
+        ctypes.windll.version.GetFileVersionInfoW(str(exe), 0, size, buf)
+        ptr, n = ctypes.c_void_p(), wintypes.UINT()
+        ctypes.windll.version.VerQueryValueW(buf, "\\", ctypes.byref(ptr), ctypes.byref(n))
+        ms, ls = ctypes.cast(ptr, ctypes.POINTER(wintypes.DWORD * 4)).contents[2:4]
+        return f"{ms >> 16}.{ms & 0xFFFF}.{ls >> 16}"
+    except Exception:
+        return None
+
+
+def pick_obs(chosen: str | None = None) -> Path | None:
+    """The OBS to start: the one picked in the Clips settings if it still exists, else the first found."""
+    installs = find_obs_installs()
+    if chosen and any(i["path"].lower() == chosen.lower() for i in installs):
+        return Path(chosen)
+    return Path(installs[0]["path"]) if installs else None
+
+
+_obs_proc = {"t": 0.0, "running": False, "installs": []}
+
+
+def obs_running(max_age: float = 5.0) -> bool:
+    """Is OBS running? Cached for a few seconds (with the install scan): the dashboard asks on every refresh."""
+    if time.time() - _obs_proc["t"] > max_age:
+        try:
+            import psutil
+            _obs_proc["running"] = any((p.info.get("name") or "").lower() == OBS_EXE
+                                       for p in psutil.process_iter(["name"]))
+        except Exception:
+            _obs_proc["running"] = False
+        if time.time() - _obs_proc.get("scanned", 0) > 60:
+            _obs_proc["installs"], _obs_proc["scanned"] = find_obs_installs(), time.time()
+        _obs_proc["t"] = time.time()
+    return _obs_proc["running"]
+
+
+def launch_obs(chosen: str | None = None) -> dict:
+    """Start OBS minimised to the tray. It must start in its own bin folder (it looks for its locale files
+    relative to the working folder and refuses to start otherwise). --disable-shutdown-check skips the "OBS didn't
+    shut down properly, start in safe mode?" question, which would otherwise sit there invisibly in the tray.
+    SC DataLink doesn't close OBS when it closes: OBS's game capture hooks into the game too, and closing things
+    that hook the game while it runs has crashed it before (RivaTuner)."""
+    if obs_running(max_age=0):
+        return {"ok": True, "already": True}
+    exe = pick_obs(chosen)
+    if not exe:
+        return {"ok": False, "error": "OBS Studio isn't installed - get it free from obsproject.com"}
+    import subprocess
+    flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    try:
+        subprocess.Popen([str(exe), "--minimize-to-tray", "--disable-shutdown-check"], cwd=str(exe.parent),
+                         creationflags=flags, close_fds=True)
+    except OSError as e:
+        return {"ok": False, "error": f"couldn't start OBS: {e}"}
+    log.info("started OBS: %s", exe)
+    _obs_proc["t"] = 0.0
+    return {"ok": True, "path": str(exe)}
+
+
 # ------------------------------------------------------------------ OBS's own settings
 def obs_config_path() -> Path:
     base = Path(os.environ.get("APPDATA") or Path.home()) if IS_WINDOWS else \
@@ -199,6 +368,7 @@ class Clips(threading.Thread):
         return {"status": self.status, "connected": self.connected, "buffer_on": self.buffer_on,
                 "output_mode": self.output_mode, "obs_found": bool(o), "obs_server_enabled": o.get("enabled", False),
                 "recent": self.recent[:20], "auto_pending": bool(self._auto),
+                "obs_running": obs_running(), "obs_installs": _obs_proc["installs"] if IS_WINDOWS else None,
                 "hotkey_supported": IS_WINDOWS}
 
     # ----- the thread

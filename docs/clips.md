@@ -11,6 +11,12 @@ sound, and quality. SC DataLink tells it when to save, and names the file after 
 3. **In the dashboard:** Settings -> Clips -> tick **keep a replay buffer running**.
 
 Then:
+- **Starting OBS:** the Clips settings have a **Start OBS** button and **start OBS automatically with SC DataLink**.
+  Both start it minimised to the tray. With several copies installed (the regular one from obsproject.com and the
+  Steam one), the regular install is used unless you pick another under **Which OBS**. SC DataLink never closes
+  OBS: OBS's game capture hooks into the game too, and closing such tools mid-game has crashed it before.
+- **The Save clip button in the small SC DataLink window** saves a clip without finding the dashboard tab. It's
+  greyed out, with the reason, while clips are off or OBS isn't recording.
 - **The hotkey** (default **Alt+F10**, Windows) saves the last N seconds, whenever something looked good.
   OBS's own hotkeys don't work inside Star Citizen, because the game runs as administrator and OBS doesn't. You
   don't need them: SC DataLink's hotkey works in game and tells OBS to save.
@@ -26,6 +32,13 @@ Then:
 - **Linux:** the same works, except the global hotkey. Set one in OBS instead: Settings -> Hotkeys -> "Save Replay".
 
 ## For developers (app/clips.py)
+- **Finding OBS** (`find_obs_installs`, Windows): `Program Files\obs-studio` (all Program Files folders, and
+  `%LOCALAPPDATA%\Programs`), the registry (`HKLM\SOFTWARE\OBS Studio` default value, and every "OBS Studio" uninstall
+  entry's InstallLocation / DisplayIcon / UninstallString) and every Steam library (`libraryfolders.vdf`). Deduplicated,
+  regular installs before Steam's. Note: when a Steam copy exists, the regular installer reuses its folder (it reads
+  the registry), so both can be the same files. `pick_obs` uses the `obs_path` setting if that install still exists.
+- **Starting OBS** (`launch_obs`): `obs64.exe --minimize-to-tray --disable-shutdown-check`, with the working folder set to
+  its `bin\64bit` (OBS won't start from another folder). The process scan is cached for 5 s, the install scan for 60 s.
 - **obs-websocket v5:**
   - Hello (op 0) -> Identify (op 1) with `auth_string()`, which is base64(sha256(base64(sha256(password + salt)) + challenge)) and is tested against the protocol docs' example -> Identified (op 2).
   - Requests are op 6, responses op 7, events op 5. Subscribed to `Outputs` (1 << 6) for `ReplayBufferSaved` and `ReplayBufferStateChanged`.

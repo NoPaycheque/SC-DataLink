@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 import tkinter as tk
 import urllib.request
 
@@ -210,6 +211,12 @@ class ControlWindow:
 
         btns = tk.Frame(wrap, bg=BG, pady=12)
         btns.pack(fill="x")
+        # Save a clip without finding the dashboard tab (OBS replay buffer, clips.py). Greyed out with the reason
+        # while clips are off or OBS isn't recording.
+        self.clip_btn = ttk.Button(btns, text="Save clip", style="A.TButton", command=self.save_clip)
+        self.clip_btn.pack(fill="x", pady=(0, 6))
+        self._clip_shown = None
+        self._clip_msg_until = 0.0
         ttk.Button(btns, text="Open Dashboard", style="A.TButton", command=self.open_dashboard).pack(fill="x")
         row2 = tk.Frame(btns, bg=BG, pady=6)
         row2.pack(fill="x")
@@ -227,6 +234,30 @@ class ControlWindow:
         dot, val = self.rows[key]
         dot.configure(fg=color)
         val.configure(text=text)
+
+    def save_clip(self):
+        r = self.app.clip_save()
+        self._clip_msg_until = time.time() + 2.5
+        self._show_clip("Saving clip..." if r.get("ok") else "Couldn't save - " + (r.get("error") or "?")[:40], False)
+
+    def _show_clip(self, text: str, enabled: bool):
+        if self._clip_shown == (text, enabled):
+            return
+        self._clip_shown = (text, enabled)
+        self.clip_btn.configure(text=text)
+        self.clip_btn.state(["!disabled"] if enabled else ["disabled"])
+
+    def _refresh_clip(self):
+        if time.time() < self._clip_msg_until:
+            return
+        c = self.app.clips
+        if not self.app.settings.get("clips_on"):
+            self._show_clip("Save clip  (clips are off - turn on in the Clips tab)", False)
+        elif not c.buffer_on:
+            self._show_clip("Save clip  (" + ("start OBS" if not c.connected else "OBS replay buffer starting") + ")", False)
+        else:
+            hk = (self.app.settings.get("clip_hotkey") or "").upper()
+            self._show_clip(f"●  Save clip" + (f"   ({hk})" if hk else ""), True)
 
     def open_dashboard(self):
         n = self.app.broadcaster.count
@@ -483,6 +514,10 @@ class ControlWindow:
                 self._apply_overlay(req)   # switched from the dashboard's Performance tab
             except Exception:
                 pass
+        try:
+            self._refresh_clip()
+        except Exception:
+            pass
         try:
             h = self.app.health()
             if self.server_ok is None:
