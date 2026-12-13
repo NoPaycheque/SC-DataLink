@@ -58,6 +58,11 @@ signature = Ed25519(AAD | t | handle.lower() | payload JSON)  with the sender's 
     change. See [mining.md](mining.md#group-tally).
   - `intel` (0.17.6+): a player destroyed or disabled your ship (`e: "lost"`), or you did theirs (`e: "kill"`), with
     ship, place and server. Same `id` rules as `mine`. See [intel.md](intel.md).
+  - `ship` (0.18.6+): a player ship that loaded in near you out in the field (not parked at a station):
+    `{id, ship, cls, ts, place, shard, server}`. `id` is the ship's ATC id, the same in every player's game, so:
+    the send queue drops a ship any member already reported (`ShareQueue.note_remote`; with the 0-3 s send jitter, one
+    of ten crewmates in a capital ship goes first and the rest stay quiet), and receivers merge reports of one ship
+    into one entry "seen by" each member (`AppState._remote_ship`).
 
 The handling code is `AppState.apply_remote`.
 

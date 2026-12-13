@@ -417,6 +417,24 @@ function renderIntel() {
 }
 $("#dossier-search").oninput = () => renderIntel();
 
+function renderShips() {
+  const showParked = $("#ships-parked").checked;
+  const all = S.ships_near || [];
+  const active = all.filter((s) => s.active && !s.parked);
+  const byType = {};
+  for (const s of active) byType[s.ship] = (byType[s.ship] || 0) + 1;
+  const sum = Object.entries(byType).sort((a, b) => b[1] - a[1]).map(([t, n]) => `${n} × ${t}`).join(" · ");
+  $("#ships-summary").textContent = sum ? `nearby now: ${sum}` : "";
+  const list = all.filter((s) => showParked || !s.parked).slice(0, 60);
+  html("#ships-near", list.length ? list.map((s) => `<div class="pcard ${s.active ? "" : "stale"} ${s.combat ? "combat" : ""}">
+      <div class="name"><span>${esc(s.ship)}</span>${s.active ? '<span class="now">● nearby now</span>' : `<span class="meta">${esc(ago(s.first))}</span>`}</div>
+      <div class="meta">${s.place ? esc(s.place) + " · " : ""}${tLocal(s.first)}${s.here ? "" : " · another server"}</div>
+      <div class="meta">${s.combat ? '<span class="tag bad">combat ship</span>' : ""}${s.parked ? '<span class="tag">parked</span>' : ""}
+        ${s.by.map((b) => `<span class="tag ${b === "you" ? "" : "good"}">${b === "you" ? "seen by you" : "near " + esc(b)}</span>`).join("")}</div>
+    </div>`).join("") : '<div class="muted small">No ships yet. They show up as they load in around you (and from your group).</div>');
+}
+$("#ships-parked").onchange = () => renderShips();
+
 function renderChat() {
   const C = S.chat || { players: [], here: {} }, h = C.here || {};
   $("#chat-here").textContent = h.total ? `${h.total} player${h.total === 1 ? "" : "s"} known on this server · ${h.friendly || 0} friendly · ${h.chat || 0} in Global chat · ${h.seen || 0} seen nearby` : "";
@@ -428,6 +446,7 @@ function renderChat() {
 }
 function renderEsp() {
   renderParty();
+  renderShips();
   renderChat();
   renderIntel();
   $("#esp-win").textContent = S.settings.esp_active_minutes;
@@ -1238,3 +1257,25 @@ async function post(url, body) {
 showTab(activeTab);
 connect();
 setInterval(() => { if (S && activeTab === "esp" && visible()) renderEsp(); }, 30000);
+
+// ---------------------------------------------- executive hangar timer (top bar; exechangar.py has the numbers)
+function tickExec() {
+  const E = S && S.exec_hangar, el = $("#st-exec");
+  if (!E || !el) return;
+  const t = ((Date.now() - new Date(E.anchor).getTime()) % E.cycle_ms + E.cycle_ms) % E.cycle_ms;
+  const open = t < E.open_ms, left = Math.round(((open ? E.open_ms : E.cycle_ms) - t) / 1000);
+  const hms = `${Math.floor(left / 3600) ? Math.floor(left / 3600) + "h " : ""}${String(Math.floor(left / 60) % 60).padStart(2, "0")}m ${String(left % 60).padStart(2, "0")}s`;
+  el.textContent = open ? `exec hangar: OPEN · closes in ${hms}` : `exec hangar: closed · opens in ${hms}`;
+  el.className = "pill clickable " + (open ? "good" : "");
+  el.title = el.title.split(" [")[0] + (E.synced_by_you ? " [synced by you]" : " [shared community timing]");
+}
+setInterval(tickExec, 1000);
+$("#st-exec").onclick = async () => {
+  if (!confirm("Did the executive hangar doors open just now?" + String.fromCharCode(10, 10) + "OK sets the timer from this moment.")) return;
+  await post("/api/exec_sync", {}); toast("Executive hangar timer synced", "good");
+};
+$("#st-exec").oncontextmenu = async (e) => {
+  e.preventDefault();
+  if (!confirm("Go back to the shared community timing for the executive hangar?")) return;
+  await post("/api/exec_sync", { clear: true }); toast("Executive hangar timer: shared timing", "good");
+};

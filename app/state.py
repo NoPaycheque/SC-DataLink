@@ -12,6 +12,7 @@ from collections import Counter, deque
 from .config import JsonFile, Settings
 from .hudreader import name_key, same_player
 from .intel import pretty_dest
+from .exechangar import config as exec_config
 from .nostr import DEFAULT_RELAYS as DEFAULT_NOSTR_RELAYS
 from .parsers.common import (entity_killer, is_kill, is_npc, pretty_item, pretty_ship, remember_shop_request,
                              take_shop_request, ts_epoch)
@@ -21,6 +22,22 @@ from .session_store import SessionStore
 from .ships import Loadout, gear_value, merge_prices
 
 HOSTILE, FRIENDLY, UNKNOWN = "hostile", "friendly", "unknown"
+
+
+# Ship classes that mean a fight (fighters, gunships, bombers, interdiction, capitals): a nearby one raises an
+# alert; anything else just goes in the feed. Matched as words in the class name (AEGS_Sabre_Raven -> Sabre).
+COMBAT_SHIPS = ("Sabre", "Eclipse", "Gladius", "Gladiator", "Vanguard", "Hammerhead", "Redeemer", "Retaliator",
+                "Hornet", "Arrow", "Scorpius", "Lightning", "Starfighter", "Buccaneer", "Talon", "Blade", "Khartu",
+                "Glaive", "Scythe", "Prowler", "Cutlass", "Cutlass_Black", "Cutlass_Steel", "Perseus", "Polaris", "Idris",
+                "Javelin", "Hurricane", "Mantis", "Defender", "Fury", "Harbinger", "Warden", "Sentinel", "Paladin",
+                "Guardian", "Ironclad_Assault", "Inferno", "Ion", "Warlock", "Stalker", "Peregrine", "Corsair",
+                "Valkyrie", "Hawk", "Super_Hornet", "Ares", "Meteor", "Hermes", "Corsair", "Wolf", "Shiv")
+
+
+def is_combat_ship(cls: str) -> bool:
+    """AEGS_Sabre_Raven -> True (Sabre); MISC_Hull_A -> False. Whole words of the class name only."""
+    padded = "_" + (cls or "") + "_"
+    return any(f"_{w}_" in padded for w in COMBAT_SHIPS)
 
 
 def _now_iso() -> str:
@@ -101,7 +118,8 @@ class AppState:
             self.rocks = Counter()
             self.rock_ids: set = set()
             self.rock_recent: deque = deque(maxlen=60)
-            self.rock_seen: dict[str, dict] = {}   # rock type -> {rock, kind, n, first, last, places: Counter}
+            self.rock_seen: dict[str, dict] = {}
+            self.ships_near: dict[str, dict] = {}   # ship id -> {id, ship, cls, first, last, place, shard, parked, by}   # rock type -> {rock, kind, n, first, last, places: Counter}
             self._pending_shop: dict[str, dict] = {}
             self._recent_destroyed: deque = deque(maxlen=80)
             self._last_collision: dict | None = None
@@ -238,6 +256,8 @@ class AppState:
                 rec = self.intel_remote(peer, p)
                 if rec:
                     items.extend(self._remote_intel(peer, rec))
+            elif k == "ship":
+                items.extend(self._remote_ship(peer, p))
             elif k == "incident":
                 same = p.get("shard") == self.shard
                 near = ", ".join(p.get("nearby") or []) or "nobody logged nearby"
@@ -453,6 +473,8 @@ class AppState:
 
     def _on_armistice(self, ev, replay):
         self.location["armistice"] = ev["inside"]
+        if not ev["inside"]:
+            self._left_station = ts_epoch(ev["ts"])   # nearby ships: the station keeps loading in for a bit
         return [self._feed(ev, "Entered armistice zone" if ev["inside"] else "Left armistice zone - combat allowed",
                            "muted" if ev["inside"] else "warn")]
 
@@ -1002,6 +1024,78 @@ class AppState:
             return None
         return [self._sight(ev["name"], ev["ts"], "crew", "in your ship when it jumped", replay=replay)]
 
+    SHIP_FRESH_S = 10 * 60   # a nearby ship counts as "nearby now" for this long
+
+    def _on_ship_near(self, ev, replay):
+        """A player ship loaded in around you (its ATC reset). At a station (armistice zone) these are the parked
+        ships - listed quietly, not shared. Out in the field each one is a ship arriving near you: feed, alert for
+        combat ships, and shared with the group unless someone there reported this very ship first."""
+        sid = ev["ship_id"]
+        if sid in self.ships_near:
+            self.ships_near[sid]["last"] = ev["ts"]
+            return None
+        if self.location.get("ship") and ev["ship"] == self.location["ship"]:
+            return None          # the ship you're in / just boarded
+        # In a station / landing zone (or not known yet), or within 3 minutes of leaving one: the station's parked
+        # ships keep loading in as you fly off (seen leaving Orison: four more ships in the next two minutes).
+        parked = self.location.get("armistice") is not False or             0 <= ts_epoch(ev["ts"]) - getattr(self, "_left_station", -1e12) < 180
+        where = self.place_now() or self.location.get("jurisdiction")
+        combat = is_combat_ship(ev["vehicle_class"])
+        self.ships_near[sid] = {"id": sid, "ship": ev["ship"], "cls": ev["vehicle_class"], "first": ev["ts"],
+                                "last": ev["ts"], "place": where, "shard": self.shard, "parked": parked,
+                                "combat": combat, "by": ["you"]}
+        if len(self.ships_near) > 400:   # bounded: drop the oldest
+            for k in sorted(self.ships_near, key=lambda k: self.ships_near[k]["first"] or "")[:100]:
+                self.ships_near.pop(k, None)
+        if parked:
+            return None
+        if not replay:
+            self._outbox.append({"k": "ship", "id": sid, "ship": ev["ship"], "cls": ev["vehicle_class"],
+                                 "ts": ev["ts"], "place": where, "shard": self.shard,
+                                 "server": self._server_label(self.shard)})
+        return [self._feed(ev, f"Nearby ship: {ev['ship']}" + (f" at {where}" if where else ""),
+                           "warn" if combat else "info", alert=combat and not replay,
+                           detail="a combat ship" if combat else None)]
+
+    def _remote_ship(self, peer: str, p: dict) -> list:
+        """A group member's nearby ship. The same ship reported by several members (crew of one capital ship, or
+        two of you at one place) is one entry, "seen by" each of them."""
+        sid = str(p.get("id") or "")[:20]
+        ship = str(p.get("ship") or "")[:60]
+        if not sid.isdigit() or not ship or not ts_epoch(p.get("ts")):
+            return []
+        e = self.ships_near.get(sid)
+        if e:
+            if peer not in e["by"]:
+                e["by"].append(peer)
+            return []
+        cls = str(p.get("cls") or "")[:60]
+        place = (str(p["place"])[:60] if p.get("place") else None)
+        combat = is_combat_ship(cls)
+        self.ships_near[sid] = {"id": sid, "ship": ship, "cls": cls, "first": p["ts"], "last": p["ts"],
+                                "place": place, "shard": p.get("shard"), "parked": False, "combat": combat,
+                                "by": [peer]}
+        same = p.get("shard") == self.shard
+        fresh = time.time() - ts_epoch(p["ts"]) < self.SHIP_FRESH_S
+        if not fresh:
+            return []
+        where = f" at {place}" if place else ""
+        return [self._feed({"ts": p["ts"], "cat": "esp", "type": "party_ship"},
+                           f"{ship} near {peer}{where}" + ("" if same else f" ({p.get('server') or 'another server'})"),
+                           "warn" if combat and same else "info", alert=combat and same,
+                           detail="a combat ship" if combat else None)]
+
+    def _ships_view(self) -> list:
+        now = time.time()
+        rows = []
+        for e in self.ships_near.values():
+            rows.append({"id": e["id"], "ship": e["ship"], "first": e["first"], "last": e["last"], "place": e["place"],
+                         "parked": e["parked"], "combat": e["combat"], "by": list(e["by"]),
+                         "here": e["shard"] == self.shard,
+                         "active": e["shard"] == self.shard and now - ts_epoch(e["last"]) < self.SHIP_FRESH_S})
+        rows.sort(key=lambda r: r["first"] or "", reverse=True)
+        return rows[:150]
+
     def _on_player_close(self, ev, replay):
         """A player on foot right next to you (their character's animation / position warnings). Written in bursts:
         reported at most once every 2 minutes per player."""
@@ -1362,6 +1456,8 @@ class AppState:
                 "ships": ships,
                 "esp": esp,
                 "chat": self._chat_view(),
+                "ships_near": self._ships_view(),
+                "exec_hangar": exec_config(self.settings.get("exec_anchor")),
                 "rocks_seen": sorted(({"rock": r["rock"], "kind": r["kind"], "n": r["n"], "first": r["first"],
                                        "last": r["last"], "places": [[p, c] for p, c in r["places"].most_common(3)]}
                                       for r in self.rock_seen.values()), key=lambda r: r["last"] or "", reverse=True)[:40],

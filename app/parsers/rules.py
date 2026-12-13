@@ -103,6 +103,18 @@ SALVAGE_USER_RE = re.compile(r"<SetSalvageRepairAmmoCount_NoTarget> Weapon \[([A
 QT_CREW_RE = re.compile(r"<Trying to QT when not in Idle> .*?User: ([^,\s]+), Client: ([^,\s]+)")
 
 
+# A ship's ATC (landing control) resetting as the ship loads in around you - every player ship near you, parked
+# at a station or flying in (98 different ships in one evening's log; never an AI ship). The number is the same in
+# every player's game, which lets the group merge reports of one ship. Station / outpost ATCs (no "Ship") are skipped.
+#   <ATC_Reset_VehiclesBeingStoredCleared> ATC 'AEGS_Sabre_Raven_ShipATCDataManager_972...' [972...] clearing 0 ...
+SHIP_ATC_RE = re.compile(r"<ATC_Reset_VehiclesBeingStoredCleared> ATC '([A-Za-z0-9_]+?)_ShipATCDataManager_(\d+)'")
+
+
+def _ship_near(m):
+    cls, sid = m.groups()
+    return {"type": "ship_near", "cat": "esp", "vehicle_class": cls, "ship": pretty_ship(cls), "ship_id": sid}
+
+
 def _grid(m):
     grid, zone, ent = m.groups()
     if not player_name_ok(ent) or re.search(r"_\d{6,}$", ent) or "_tool_" in ent:
@@ -291,6 +303,7 @@ LINE_RULES = [
     ("<Too many actions>", TOO_MANY_ACTIONS_RE, _player_close("actions")),
     ("<Actor Position Divergence>", DIVERGENCE_RE, _player_close("desync")),
     ("CPhysicalProxy::OnPhysicsPostStep", GRID_RE, _grid),
+    ("<ATC_Reset_VehiclesBeingStoredCleared>", SHIP_ATC_RE, _ship_near),
     ("<SetSalvageRepairAmmoCount_NoTarget>", SALVAGE_USER_RE, _salvage_user),
     ("<Trying to QT when not in Idle>", QT_CREW_RE, _qt_crew),
     ("<Vehicle Control Flow>", VEHICLE_RELEASE_RE,

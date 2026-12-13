@@ -55,6 +55,8 @@ The dashboard usually sits on a second monitor next to the game, and it once cos
 | `ships` | `{current}`: the ship you're in, for the status bar. (The Ships tab was removed in 0.17.0: what players fly is on their Sightings card with `flies`, `killed_me`, `disabled_me`; your ships' losses and claims are `ships` in `/api/economy`) |
 | `esp` | List of players |
 | `chat` | `{players: [{name, first, last, status, nearby}] (max 200, newest first), here: {total, chat, seen, friendly}}`: who talked on Global chat on the current server (`AppState._chat_view`, hudreader.py) |
+| `ships_near` | `[{id, ship, first, last, place, parked, combat, by: ["you" / member], here, active}]` (max 150, newest first): Nearby ships (Sightings tab) |
+| `exec_hangar` | `{anchor, open_ms, close_ms, cycle_ms, synced_by_you}`: the top bar's executive hangar countdown, run in the page (`exechangar.py`) |
 | `rocks_seen` | `[{rock, kind (hand / ROC / ship), n, first, last, places: [[place, count]]}]` (max 40): rocks the log named near you this session |
 | `contacts` | Players you marked |
 | `economy`, `blueprints` | Money, contracts and blueprints |

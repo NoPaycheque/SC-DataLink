@@ -8,7 +8,7 @@ import threading
 import time
 from collections import deque
 from itertools import chain
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import APP_NAME, __version__, browsers
@@ -791,6 +791,12 @@ class Companion:
         if IS_WINDOWS and self.settings.get("clips_on") and self.settings.get("obs_autostart"):
             chosen = self.settings.get("obs_path")
             threading.Thread(target=lambda: log.info("OBS autostart: %s", launch_obs(chosen)), daemon=True).start()
+
+    def exec_sync(self, clear: bool = False) -> dict:
+        """POST /api/exec_sync: the executive hangar doors opened just now (or clear: back to the default timing)."""
+        self.settings.update({"exec_anchor": None if clear else datetime.now(timezone.utc).isoformat()})
+        self._mark_dirty()
+        return {"ok": True}
 
     def obs_launch(self) -> dict:
         """POST /api/obs_launch: the Clips tab's "Start OBS" button."""

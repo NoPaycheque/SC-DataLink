@@ -224,3 +224,7 @@ button.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 5
 .bad-text { color: var(--bad); }
 tr.clickable { cursor: pointer; }
 tr.clickable:hover td { background: rgba(255,255,255,0.04); }
+.pill.clickable { cursor: pointer; }
+.ships-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.ships-grid .pcard { margin-bottom: 0; border-left: 3px solid var(--border); }
+.ships-grid .pcard.combat { border-left-color: var(--bad); }

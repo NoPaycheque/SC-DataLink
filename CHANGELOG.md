@@ -4,6 +4,12 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.18.6] - 2026-12-13
+### Added
+- **Nearby ships** card on the Sightings tab: every player ship that loads in around you, named by type (the log has no owner). Out in the field each new ship is a feed item, and fighters, gunships, bombers, interdictors and capitals raise an alert. Ships parked at a station, including the ones that keep loading in for 3 minutes after you leave, are listed quietly (tick "show parked ships"). The header sums up what's around right now, for example "nearby now: 5 × Aegis Gladius, 2 × Anvil Arrow". Every ship counts separately, so five identical ships are five cards, and a pilot who respawns and comes back counts as a new ship. The source is a log line no other tool uses, found by comparing other log readers' markers against our logs: 98 ships in one evening, and never an AI ship.
+- **Nearby ships are shared with your group:** everyone gets "Esperia Prowler near PartialLaugh" as soon as one of you sees it. The same ship carries the same id in every player's game, so a ship a group member already reported isn't sent again. Ten crew in one capital ship send it once, not ten times. Reports that cross in flight show as one ship, "seen by" each of you. Parked station ships are never shared.
+- **Executive hangar timer** in the top bar: "exec hangar: OPEN, closes in 41m" or "closed, opens in 1h 12m". It uses the Pyro executive hangar's 185-minute cycle (open about 65 min, closed 120) with the community's shared timing. If it drifts, click it the moment you see the doors open to re-sync. Right-click returns to the shared timing.
+
 ## [0.18.5] - 2026-12-13
 > **Re-published.** The first 0.18.5 upload had other players' names in its code comments, docs and release notes (examples read off the chat while testing). That commit was removed from the history and force-pushed over, and this release was rebuilt from the clean code. The names are replaced with made-up ones.
 

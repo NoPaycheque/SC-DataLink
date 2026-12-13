@@ -21,6 +21,7 @@
     <span class="pill" id="st-game">game: ?</span>
     <span class="pill" id="st-player">player: -</span>
     <span class="pill" id="st-loc">location: -</span>
+    <span class="pill clickable" id="st-exec" title="Pyro executive hangar (PYAM-EXHANG-0-1) door cycle. Click the moment you see the doors open to re-sync it; right-click to go back to the shared timing.">exec hangar: -</span>
   </div>
   <div class="actions">
     <select id="version-select" title="Game version"></select>
@@ -136,6 +137,15 @@
       <div class="esp-col hostile"><h2><span class="sdot"></span>Hostile <span class="count" id="c-hostile"></span></h2><div id="esp-hostile"></div></div>
       <div class="esp-col unknown"><h2><span class="sdot"></span>Unknown <span class="count" id="c-unknown"></span></h2><div id="esp-unknown"></div></div>
       <div class="esp-col friendly"><h2><span class="sdot"></span>Friendly <span class="count" id="c-friendly"></span></h2><div id="esp-friendly"></div></div>
+    </div>
+    <div class="card" id="ships-card">
+      <div class="card-head"><h2>Nearby ships</h2><span class="muted small" id="ships-summary"></span>
+        <label class="toggle small"><input type="checkbox" id="ships-parked"> show parked ships at stations</label></div>
+      <div class="note small" style="margin-top:0">Every player ship that loads in around you (the log names the ship, not
+        its owner). Each ship counts once, so five Gladiuses are five cards - and a pilot who respawns and comes back is a
+        new one. Shared with your group: everyone sees "Prowler near PartialLaugh", and a ship your crewmates already
+        reported isn't sent again.</div>
+      <div class="ships-grid" id="ships-near"></div>
     </div>
     <div class="card" id="chat-card">
       <div class="card-head"><h2>Players in Global chat</h2><span class="muted small" id="chat-here"></span></div>
