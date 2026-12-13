@@ -24,8 +24,9 @@ from .parsers.common import entity_killer, is_kill, is_npc, local_day, pretty_sh
 
 HANDLE_RE = re.compile(r"^[A-Za-z0-9_-]{2,60}$")
 FRIENDLY_EVENTS = {"party_join", "party_leave", "party_leader", "friend_added", "crew_join", "crew_leave",
-                   "qt_party", "qt_incoming", "uec_received", "uec_request"}
-SEEN_EVENTS = FRIENDLY_EVENTS | {"carriage"}
+                   "qt_party", "qt_incoming", "uec_received", "uec_request", "uec_sent", "party_presence",
+                   "party_invite"}
+SEEN_EVENTS = FRIENDLY_EVENTS | {"carriage", "player_close"}
 
 
 class EncounterBuilder:

@@ -188,9 +188,8 @@ class Companion:
         self.stop_event.set()
         self.fps.stop()  # PresentMon is also in a kill-on-close job object, this is the polite path
         if self.settings.get("rtss_close_on_exit"):
-            # Closed gently (as from its tray menu), so it unhooks from the game first. 0.17.6 and older ended it
-            # by force, and a player's game crashed when an update restarted SC DataLink. Not when restarting
-            # into a new version: that one uses RTSS right away.
+            # Never while the game runs (closing RTSS under Star Citizen crashed / froze it - see RtssManager.stop).
+            # Not when restarting into a new version either: that one uses RTSS right away.
             if self._restarting:
                 log.info("left RivaTuner running (restarting into the new version)")
             else:

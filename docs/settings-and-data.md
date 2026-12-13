@@ -22,7 +22,7 @@
 | `identity.json` | `party.Identity` | This install's Ed25519 signing key for shared ESP. **Never sent anywhere** |
 | `party_peers.json` | `party.Pins` | Group members' public keys (trust on first use) |
 | `updates\` | `Updater` | Downloads in progress |
-| `app.log` | `main._setup_logging` | Debug log, overwritten each run |
+| `app.log` | `main._setup_logging` | Debug log of this run. The previous run's is kept as `app.prev.log` |
 
 ## Settings (`config.DEFAULT_SETTINGS`)
 **To add a setting, add it to `DEFAULT_SETTINGS` with a comment.** Keys not listed there are dropped silently, both when loading and in `Settings.update`.

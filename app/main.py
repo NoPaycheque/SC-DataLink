@@ -14,10 +14,16 @@ REUSE_TAB_WAIT = 6.0  # s - how long to wait for an already-open dashboard tab t
 
 
 def _setup_logging():
+    log_path = data_dir() / "app.log"
+    try:   # keep the previous run's log: after a problem the app is usually restarted, which would overwrite it
+        if log_path.exists():
+            log_path.replace(log_path.with_name("app.prev.log"))
+    except OSError:
+        pass
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-        handlers=[logging.FileHandler(data_dir() / "app.log", mode="w", encoding="utf-8")]
+        handlers=[logging.FileHandler(log_path, mode="w", encoding="utf-8")]
         + ([logging.StreamHandler()] if sys.stderr else []),
     )
 

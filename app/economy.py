@@ -87,6 +87,8 @@ class EconomyBuilder:
                                     "qty": req["quantity"], "price": req["price"], "shop": req["shop"]})
         elif t == "uec_received":
             self.events.append({"ts": ev.get("ts"), "k": "recv", "from": ev["name"], "amount": ev["amount"]})
+        elif t == "uec_sent":
+            self.events.append({"ts": ev.get("ts"), "k": "sent", "to": ev["name"], "amount": ev["amount"]})
         elif t == "contract" and ev.get("status") in ("complete", "completed"):
             self.events.append({"ts": ev.get("ts"), "k": "contract", "name": ev.get("name"), "rep": ev.get("rep") or 0})
 
@@ -220,6 +222,7 @@ def summarize(chunks: list[list[dict]], lo: float, hi: float, max_rows: int = 50
     buys = [e for e in events if e["k"] == "buy"]
     sells = [e for e in events if e["k"] == "sell"]
     recv = [e for e in events if e["k"] == "recv"]
+    sent = [e for e in events if e["k"] == "sent"]
     contracts = [e for e in events if e["k"] == "contract"]
 
     spent = sum(e["price"] for e in buys)
@@ -266,12 +269,15 @@ def summarize(chunks: list[list[dict]], lo: float, hi: float, max_rows: int = 50
     return {
         "spent": round(total), "spent_shops": round(spent), "spent_unlogged": extra, "sold": round(sold),
         "received": received, "income_unlogged": income,
-        "net": round(sold + received + income - total), "purchases_count": len(buys),
+        "sent": sum(e["amount"] for e in sent),
+        "net": round(sold + received + income - total - sum(e["amount"] for e in sent)), "purchases_count": len(buys),
         "contracts_done": len(contracts), "rep": sum(e["rep"] for e in contracts),
         "categories": cats, "top_items": items[:25], "repeat_items": [r for r in items if r["times"] > 1][:25],
         "by_day": [{"day": d, "spent": round(v)} for d, v in sorted(by_day.items())],
         "purchases": rows[:max_rows], "purchases_total": len(rows),
-        "transfers": [{"ts": e["ts"], "from": e["from"], "amount": e["amount"]} for e in reversed(recv)][:200],
+        "transfers": sorted([{"ts": e["ts"], "from": e["from"], "amount": e["amount"]} for e in recv]
+                            + [{"ts": e["ts"], "to": e["to"], "amount": -e["amount"]} for e in sent],
+                            key=lambda e: e["ts"] or "", reverse=True)[:200],
         "first": events[0]["ts"] if events else None, "last": events[-1]["ts"] if events else None,
         "ships": ships,
         "wallet": {"balance": w["balance"], "readings": w["readings"],

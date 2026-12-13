@@ -147,12 +147,15 @@ class RtssManager:
             return False
 
     def stop(self, game_running: bool = False) -> int:
-        """End RivaTuner (and its hook loader and encoder) when SC DataLink closes, so nothing is left running.
+        """End RivaTuner (and its hook loader and encoder) when SC DataLink closes, so nothing is left running -
+        but NEVER while Star Citizen runs. RTSS's hooks live inside the game: ending RTSS by force crashed a
+        player's game (0.17.6), and even the gentle close below froze the owner's game (0.17.8, 2026-12-13; Windows
+        closed it as "stopped interacting"). Mid-game it is left running; the auto-close after the game ends (or
+        the next close without the game) takes it down.
 
-        Gently first: RTSS's own windows get WM_CLOSE, which is what "Exit" in its tray menu does - RTSS then
-        unhooks from running games and its helper processes exit with it (about 1 s on the user's PC). Only when
-        that fails are the processes ended by force, and never while Star Citizen runs: RTSS's hooks live inside
-        the game, and ending RTSS by force there can crash it. Returns how many processes were running."""
+        Without the game: gently first - RTSS's own windows get WM_CLOSE, which is what "Exit" in its tray menu does,
+        and its helper processes exit with it (about 1 s on the user's PC) - then by force. Returns how many
+        processes were ended (0 when left running)."""
         global _running_cache
         try:
             import psutil
@@ -161,14 +164,15 @@ class RtssManager:
         procs = _rtss_procs(psutil)
         if not procs:
             return 0
+        if game_running:
+            log.info("left RivaTuner running: Star Citizen is running, and closing RivaTuner under it can freeze "
+                     "or crash the game")
+            return 0
         if _close_windows({p.pid for p in procs if (p.info.get("name") or "").lower() == "rtss.exe"}):
             gone, alive = psutil.wait_procs(procs, timeout=5)
         else:
             alive = procs
-        if alive and game_running:
-            log.warning("RivaTuner didn't close when asked; left running (ending it by force under the game "
-                        "can crash Star Citizen)")
-        elif alive:
+        if alive:
             for p in alive:
                 try:
                     p.terminate()

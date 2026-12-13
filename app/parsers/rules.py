@@ -80,6 +80,21 @@ def player_name_ok(name: str) -> bool:
     return bool(HANDLE_RE.match(name)) and not is_npc(name) and not NOT_A_PLAYER_RE.search(name)
 
 
+# Two animation / network warnings name characters your game is animating up close - players on foot right next
+# to you, which no other line shows (verified on the user's 4.x logs: party members and strangers, never NPCs):
+#   <Too many actions> Attempting to queue too many actions (11) on entity 'Someone'. Can't remove anything
+#   <Actor Position Divergence> [Someone] [AI 0] diverging 75.7m (threshold 4m) for over 10.0s ...
+TOO_MANY_ACTIONS_RE = re.compile(r"<Too many actions> Attempting to queue too many actions \(\d+\) on entity '([^']+)'")
+DIVERGENCE_RE = re.compile(r"<Actor Position Divergence> \[([^\]]+)\] \[AI 0\]")
+
+
+def _player_close(how):
+    def handler(m):
+        name = m.group(1).strip()
+        return {"type": "player_close", "cat": "esp", "name": name, "how": how} if player_name_ok(name) else None
+    return handler
+
+
 def _owner_removed(m):
     kind, cid, cname, pid, pname = m.groups()
     out = []
@@ -236,6 +251,8 @@ LINE_RULES = [
      lambda m: {"type": "client_crash", "cat": "server", "detail": m.group(1)}),
     ("MineableRock_", ROCK_RE, _rock),
     ("<CEntity::OnOwnerRemoved", OWNER_REMOVED_RE, _owner_removed),
+    ("<Too many actions>", TOO_MANY_ACTIONS_RE, _player_close("actions")),
+    ("<Actor Position Divergence>", DIVERGENCE_RE, _player_close("desync")),
     ("<Vehicle Control Flow>", VEHICLE_RELEASE_RE,
      lambda m: {"type": "vehicle_release", "cat": "ship", "geid": m.group(1), "vehicle_class": m.group(2),
                 "vehicle_id": m.group(4), "ship": pretty_ship(m.group(2))}),

@@ -73,6 +73,8 @@ class AppState:
             self.me = {"name": None, "geid": None}
             self.shard = None
             self._my_car = None        # the elevator car you're in (from your own carriage lines)
+            self._close_seen: dict[str, float] = {}   # player_close: last time each name was reported
+            self._brick_alert = 0.0    # bricking: one alert per burst (each item has its own notification)
             self.location = {"jurisdiction": None, "armistice": None, "monitored": None, "ship": None,
                              "qt_dest": None, "arrived": None}
             self.feed: deque = deque(maxlen=600)
@@ -309,7 +311,8 @@ class AppState:
 
     def _on_party_reset(self, ev, replay):
         self.party.clear()
-        return [self._feed(ev, "You left / were removed from the party", "muted")]
+        return [self._feed(ev, "The party was disbanded" if "Disbanded" in (ev.get("notification") or "")
+                           else "You left / were removed from the party", "muted")]
 
     # --------------------------------------------------------------- apply
     def apply(self, ev: dict, replay: bool = False, record: bool = True) -> list[dict]:
@@ -329,8 +332,8 @@ class AppState:
                 items.append(self._feed({"ts": ev["ts"], "cat": "server", "type": "server_error"},
                                         f"{server_err['kind'].capitalize()} {server_err['code']}{where}", "bad",
                                         detail=server_err["reason"]))
-            if record:
-                self.store.write(ev)
+            if record and not (ev["type"] == "player_close" and self._is_me(ev["name"])):
+                self.store.write(ev)      # (your own character shows up in those lines constantly)
             return items
 
     # session ---------------------------------------------------------------
@@ -447,6 +450,42 @@ class AppState:
         self.location["armistice"] = ev["inside"]
         return [self._feed(ev, "Entered armistice zone" if ev["inside"] else "Left armistice zone - combat allowed",
                            "muted" if ev["inside"] else "warn")]
+
+    def _on_impound_warning(self, ev, replay):
+        return [self._feed(ev, "Restricted area - leave now or your vehicle will be impounded", "bad", alert=True)]
+
+    def _on_relocated(self, ev, replay):
+        return [self._feed(ev, "Moved out of a restricted area by the game", "warn")]
+
+    def _on_crime(self, ev, replay):
+        self._last_crime = (ts_epoch(ev["ts"]), ev["crime"])
+        return [self._feed(ev, f"Crime committed: {ev['crime']}", "warn")]
+
+    def _on_crimestat(self, ev, replay):
+        where = self.location.get("jurisdiction")
+        t, crime = getattr(self, "_last_crime", (0, None))
+        why = f" for {crime}" if crime and abs(ts_epoch(ev["ts"]) - t) < 10 else ""
+        if ev["change"] == "increased":
+            return [self._feed(ev, f"CrimeStat increased{why}" + (f" ({where} jurisdiction)" if where else ""), "bad",
+                               alert=True, detail="security forces and bounty hunters can now target you")]
+        return [self._feed(ev, f"CrimeStat {ev['change']}", "good")]
+
+    def _on_bricking(self, ev, replay):
+        if ev["done"]:
+            return [self._feed(ev, f"{ev['item']} is now bricked (no longer works)", "warn")]
+        t = ts_epoch(ev["ts"])
+        first = t - self._brick_alert > 30
+        if first:
+            self._brick_alert = t
+        return [self._feed(ev, f"{ev['item']} is bricking - stops working in {ev['secs']}s", "bad" if first else "warn",
+                           alert=first, detail="it was taken out of the area it belongs to - take it back or drop it")]
+
+    def _on_hangar_queue(self, ev, replay):
+        wait = f", up to {ev['wait_s'] // 60} min {ev['wait_s'] % 60} s" if ev["wait_s"] >= 60 else             f", up to {ev['wait_s']} s"
+        return [self._feed(ev, f"Hangar queue: you are number {ev['place']}{wait}", "info")]
+
+    def _on_rewards(self, ev, replay):
+        return [self._feed(ev, f"Earned {ev['what']} - collect at your home location's inventory", "good")]
 
     def _on_monitored(self, ev, replay):
         self.location["monitored"] = ev["inside"]
@@ -820,6 +859,29 @@ class AppState:
             items.append(self._sight(name, ev["ts"], "lift", detail, replay=replay))
         return items
 
+    def _on_party_presence(self, ev, replay):
+        """'Party: X connected / disconnected' - a party member logged in or out of the game."""
+        if self._is_me(ev["name"]):
+            return None
+        self.party.add(ev["name"])
+        on = ev["online"]
+        return [self._sight(ev["name"], ev["ts"], "party", "came online" if on else "went offline", FRIENDLY, on,
+                            replay),
+                self._feed(ev, f"{ev['name']} {'came online' if on else 'went offline'} (party)", "muted")]
+
+    def _on_party_invite(self, ev, replay):
+        return [self._sight(ev["name"], ev["ts"], "party", "invited you to their party", FRIENDLY, False, replay),
+                self._feed(ev, f"Party invite from {ev['name']}", "info")]
+
+    def _on_player_close(self, ev, replay):
+        """A player on foot right next to you (their character's animation / position warnings). Written in bursts:
+        reported at most once every 2 minutes per player."""
+        name, t = ev["name"], ts_epoch(ev["ts"])
+        if self._is_me(name) or t - self._close_seen.get(name, 0) < 120:
+            return None
+        self._close_seen[name] = t
+        return [self._sight(name, ev["ts"], "close", "on foot right next to you", replay=replay)]
+
     def _on_party_join(self, ev, replay):
         self.party.add(ev["name"])
         return [self._sight(ev["name"], ev["ts"], "party", "joined your party", FRIENDLY, True, replay),
@@ -916,6 +978,13 @@ class AppState:
         self.transfers.append({"ts": ev["ts"], "from": ev["name"], "amount": ev["amount"]})
         return [self._sight(ev["name"], ev["ts"], "money", f"sent you {ev['amount']:,} aUEC", FRIENDLY, True, replay),
                 self._feed(ev, f"Received {ev['amount']:,} aUEC from {ev['name']}", "good")]
+
+    def _on_uec_sent(self, ev, replay):
+        self.money["sent"] += ev["amount"]
+        self.transfers.append({"ts": ev["ts"], "to": ev["name"], "amount": -ev["amount"]})
+        return [self._sight(ev["name"], ev["ts"], "money", f"you sent them {ev['amount']:,} aUEC", FRIENDLY, True,
+                            replay),
+                self._feed(ev, f"Sent {ev['amount']:,} aUEC to {ev['name']}", "muted")]
 
     def _on_shop_request(self, ev, replay):
         remember_shop_request(self._pending_shop, ev)
@@ -1155,7 +1224,9 @@ class AppState:
                 "economy": {"purchases": list(self.purchases)[::-1], "transfers": list(self.transfers)[::-1],
                             "spent": self.money["spent"], "sold": self.money["sold"],
                             "received": self.money["received"], "payouts": payouts,
-                            "net": self.money["received"] + self.money["sold"] + payouts - self.money["spent"],
+                            "sent": self.money["sent"],
+                            "net": self.money["received"] + self.money["sold"] + payouts - self.money["spent"]
+                            - self.money["sent"],
                             "contracts_done": self.money["contracts_done"], "rep": self.money["rep"],
                             "contracts": clist},
                 "blueprints": {"session": self.session_blueprints[::-1], "all": self.store.blueprints[::-1]},

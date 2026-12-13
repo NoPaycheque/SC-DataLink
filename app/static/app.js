@@ -189,7 +189,7 @@ function renderOverview() {
     tile("Hostiles nearby", fmtN(nearH), `${fmtN(nearU)} unknown nearby`),
     tile("Players seen", fmtN(esp.length), "this session"),
     tile("Spent", fmtN(eco.spent), "aUEC in shops"),
-    tile("Received", fmtN(eco.received + eco.payouts), "transfers + payouts"),
+    tile("Received", fmtN(eco.received + eco.payouts), `transfers + payouts${eco.sent ? " · " + fmtN(eco.sent) + " sent" : ""}`),
     tile("Contracts done", fmtN(eco.contracts_done), `+${fmtN(eco.rep)} rep`),
     tile("Blueprints", fmtN(S.blueprints.session.length), `${fmtN(S.blueprints.all.length)} all-time`),
   ].join(""));
@@ -278,7 +278,7 @@ function renderEspBadge() {
   const n = S.esp.filter((p) => p.active && p.status === "hostile").length;
   $("#esp-badge").textContent = n ? String(n) : "";
 }
-const SRC_LABEL = { nearby: "nearby", "ship lost": "lost ship", shared: "shared", "ship kill": "kill", party: "party", friend: "friend", crew: "crew", quantum: "QT", money: "money", lift: "elevator", tram: "elevator", death: "death", kill: "kill", killed: "killed" };
+const SRC_LABEL = { nearby: "nearby", close: "on foot, close", "ship lost": "lost ship", shared: "shared", "ship kill": "kill", party: "party", friend: "friend", crew: "crew", quantum: "QT", money: "money", lift: "elevator", tram: "elevator", death: "death", kill: "kill", killed: "killed" };
 function memberChips(P) {
   const members = P.members || [];
   return P.state !== "on" ? `<div class="muted small">${esc(P.state || "")}</div>`
@@ -656,9 +656,9 @@ function renderEconomyRange() {
       <td class="small">${r.last_lost ? (session ? tLocal(r.last_lost) : dLocal(r.last_lost)) : ""}</td>
       <td class="small muted">${r.by.map(esc).join(", ")}</td></tr>`),
     "None of your ships lost or claimed in this range.");
-  table("#transfers", ["When", "From", "Amount#"],
-    d.transfers.map((t) => `<tr><td class="small">${session ? tLocal(t.ts) : dLocal(t.ts)}</td><td>${esc(t.from)}</td><td class="num">${fmtN(t.amount)}</td></tr>`),
-    "No money received in this range.");
+  table("#transfers", ["When", "From / to", "Amount#"],
+    d.transfers.map((t) => `<tr><td class="small">${session ? tLocal(t.ts) : dLocal(t.ts)}</td><td>${t.to ? "to " + esc(t.to) : esc(t.from)}</td><td class="num ${t.amount < 0 ? "bad-text" : ""}">${fmtN(t.amount)}</td></tr>`),
+    "No money sent or received in this range.");
 }
 function setEcoRange(r) {
   ecoRange = r;

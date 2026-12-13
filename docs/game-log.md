@@ -65,6 +65,9 @@ Don't build features that assume these exist; we have looked:
 | `<Player entered carriage> [TRANSPORT] Player Name[id] entered this carriage, which is NOT authoritative`, then on the **next line** `LOGGER: on (class SCTransportCarriage entity StreamingSOC_transport_carriage_<place>_elev_default[<car id>]) on manager (<manager>)` | someone using an **elevator** in the same station or spaceport. In all 901 lines in the user's logs it was an elevator (Orison, Area18 / GrimHex spaceport hangars, Levski), never a tram. "NOT authoritative" means your game only mirrors it: it's anyone using any elevator of that transport system, not necessarily yours. Only when your own carriage line has the same car id were you in it together. The parser holds the first line until the next one arrives (`LineParser.flush()` at the end of a file). Also teaches us that player's id |
 | `<CEntity::OnOwnerRemoved - (unblock removal\|entity attachment\|Item)> ... id = N name = X to unblock removal of parent id = M name = Y` | a player's entity moved or removed nearby: a passer-by. Also gives the account id, which names ship owners. **Filter out** `StreamingSOC_*`, `PU_*`, beds and furniture, `*-000` and `body_*` names (`rules.NOT_A_PLAYER_RE`, `player_name_ok`). Child name equal to parent name means that player's body was removed |
 | Notifications: `New Member Joined` / `X has joined the party.`, `Friend Added`, `X has sent you: N aUEC`, `Quantum Travel Calibration Started By X` | friendly |
+| `<Too many actions> Attempting to queue too many actions (11) on entity 'X'` and `<Actor Position Divergence> [X] [AI 0] diverging ...` | **a player on foot right next to you** (your game is animating their character up close). The only on-foot proximity lines; party members and strangers, never NPCs (`[AI 1]` lines are skipped). Mostly written for **your own** character (about 1,700 of 1,750 lines in the user's logs), which is dropped and not stored. Reported at most once per player every 2 minutes (`player_close`, sighting source `close`). Added in 0.17.9 |
+| Notifications `Party` / `X connected.` and `X disconnected.` | a party member logged in or out (friendly, `party_presence`) |
+| Notification `X` / `Party Invite Received: Accept Invitation?` | party invite (friendly) |
 | `You have joined channel '<Ship> : <owner>'` | boarding someone's ship (friendly). Boarding **your own** ship marks it as "flying now" |
 | `<Vehicle Destroyed>` killer and owner | hostile when they killed you or a friend, or you or a friend killed them in a fight |
 
@@ -94,6 +97,13 @@ RSI handles have no spaces, so a "name" with whitespace is a ship or object (e.g
 | `<EndMission> ... CompletionType[Fail]` | failed contract |
 | Notification `Received Blueprint: <name>: ` | blueprints, linked to the last contract |
 | `Entered <X> Jurisdiction`, `Entering/Leaving Armistice Zone`, `Entered Monitored Space` | location context |
+| Notification `You sent X:` / `250,000 aUEC` | money you sent (`uec_sent`); counted against net |
+| Notifications `Crime Committed: Trespassing (First Degree)` then `CrimeStat Rating Increased` | alert, with the crime as the reason |
+| Notifications `Item Bricking Initiated: Your <item or ship> is bricking it will stop functioning in 10s.` / `Item Bricked: Your <item> is now bricked ...` | gear or a ship taken out of the area it belongs to stops working. One notification per item, so one alert per 30 s burst |
+| Notifications `Restricted Area - Vehicles Will Be Impounded` (alert) and `Restricted Area` / `For your safety, you've been relocated.` | restricted areas |
+| Notification `Joined hangar queue.` / `Your place: 1. Max. estimated wait: 100.000000 s.` | hangar queue position |
+| Notification `You've Earned: 12 Rewards` / `Access Them at Your Primary Residence's Inventory` | rewards waiting at home |
+| `Monitored Space Down` / `Monitored Space Restored` | **noise, ignored:** always restored within about 0.2 s (2,166 pairs measured), not a comm array going down |
 
 ### Read off the screen instead (wallet.py)
 What the log lacks about money is read with Windows OCR (checked on 4K screenshots of each screen):

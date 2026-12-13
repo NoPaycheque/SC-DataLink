@@ -17,11 +17,12 @@
   - `rtss_setup.py` installs, updates and starts RTSS through `winget` (`Guru3D.RTSS`), **only after asking the user once**. It is never bundled or redistributed.
   - The app checks for RTSS updates once a day.
   - `RtssManager.stop()` ends `RTSS.exe`, `RTSSHooksLoader(64).exe` and `EncoderServer(64).exe` on exit when `rtss_close_on_exit` is on.
-    - **Gently:** WM_CLOSE to RTSS's own `Afx:` windows (`_close_windows`), which is what "Exit" in its tray menu
-      does. RTSS unhooks from running games, and its hook loader and encoder exit with it (0.6 s on the owner's PC).
-    - **Force only as a fallback, and never while Star Citizen runs:** RTSS's hooks live inside the game, and ending
-      RTSS by force can crash it. A player's game crashed this way when an update restarted SC DataLink (0.17.6 and
-      older force-ended RTSS on the way out). If RTSS ignores the close while the game runs, it's left running.
+    - **Never while Star Citizen runs.** RTSS's hooks live inside the game. Ending RTSS by force crashed a player's
+      game when an update restarted SC DataLink (0.17.6 and older), and even the gentle close below froze the owner's
+      game (0.17.8, 2026-12-13: Windows closed it as "stopped interacting"). Mid-game, RTSS is left running; the
+      auto-close after the game ends (`auto_close_minutes`) takes it down with the app.
+    - **Without the game, gently:** WM_CLOSE to RTSS's own `Afx:` windows (`_close_windows`), which is what "Exit" in
+      its tray menu does; its hook loader and encoder exit with it (0.6 s on the owner's PC). Force is the fallback.
     - Not at all when restarting into an update: the new version uses RTSS right away.
 - **Window overlay, the fallback.** `app/overlay.py` shows a click-through, always-on-top Tk window over the game, visible only while the game is in the foreground.
   - Measured: any window over a borderless game forces Windows to compose the game. That costs about 6-7 ms of latency and worse frame pacing.

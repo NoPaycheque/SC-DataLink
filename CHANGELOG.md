@@ -4,6 +4,24 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.17.9] - 2026-12-13
+### Added
+- **Players on foot right next to you now show up as sightings** (source "on foot, close"). On-foot encounters were the biggest gap: kills on foot aren't logged and nobody has a name over their head. Two warnings the game writes for characters it animates up close name them. In your logs these were party members and strangers, never NPCs. Each player is reported at most once every 2 minutes, and shared with your group like other sightings.
+- **Party members coming online and going offline** ("X came online (party)"), and **party invites**. Both mark the player friendly.
+- **CrimeStat alert**, with the crime that caused it (for example "CrimeStat increased for Trespassing (First Degree)"), so you notice before security or bounty hunters do.
+- **Gear bricking alert**: when gear or a ship you took out of its area starts bricking, you get one alert with 10 s to react, instead of finding it dead later.
+- **Restricted area alert** ("leave now or your vehicle will be impounded"), plus a note when the game relocates you.
+- **Hangar queue position and wait**, **rewards waiting at home**, and **withdrawn objectives** in the feed.
+- **Money you send** is now tracked (Economy: "to <name>" rows, counted against net). Before, only money received was counted.
+
+### Fixed
+- **Closing SC DataLink mid-game no longer touches RivaTuner.** In 0.17.8 closing the app asked RivaTuner to exit even while you played. That froze Star Citizen on the owner's PC, and Windows closed the game. RivaTuner's hooks live inside the game, so no way of closing it under the game is safe. Now it's left running while Star Citizen runs and closed only when the game isn't. If you leave SC DataLink open, its auto-close after the game ends takes RivaTuner with it, so nothing stays running.
+
+### Changed
+- The previous run's log is kept as `app.prev.log`, so restarting after a problem doesn't erase what happened.
+- Old logs are indexed again once (server history cache version 12), so player and server history include the new markers.
+- `docs/game-log.md` lists the new markers. It also records that "Monitored Space Down" is ignored on purpose: it is always restored within about 0.2 s, so it doesn't mean a comm array went down.
+
 ## [0.17.8] - 2026-12-12
 ### Changed
 - **Closing SC DataLink closes RivaTuner again, even mid-game, but gently.** SC DataLink now asks RivaTuner to exit the way its own tray menu does. RivaTuner then unhooks from the game itself, and its helpers close with it, so nothing is left running. Before 0.17.7 it was ended by force, which could crash the game. Force is now only a fallback when the game isn't running. If RivaTuner ever ignores the request while you're playing, it's left alone rather than risk the game. When SC DataLink restarts to update, RivaTuner stays, because the new version uses it right away.
