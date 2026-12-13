@@ -43,6 +43,20 @@ def name_key(name: str) -> str:
     return re.sub(r"[\s_-]", "", (name or "").lower()).translate(_FOLD)
 
 
+def same_player(a: str, b: str) -> bool:
+    """Two OCR reads of (probably) the same handle: equal after name_key, or - for names of 5+ characters - at
+    least 80% alike. Chat text sits on a moving background, so one name comes out as "Wingrider" and "Wingrkder", or
+    "Starhopper" and "Starhoppcr", on consecutive reads (seen live, 2026-12-13). Different names that happen to be
+    this close ("Pilot_One" / "Pilot_Two" is 75%) stay apart."""
+    ka, kb = name_key(a), name_key(b)
+    if ka == kb:
+        return True
+    if min(len(ka), len(kb)) < 5 or abs(len(ka) - len(kb)) > 2:
+        return False
+    from difflib import SequenceMatcher
+    return SequenceMatcher(None, ka, kb).ratio() >= 0.8
+
+
 def parse_target(lines: list[str]) -> tuple[str, str] | None:
     """(handle, distance) from the crosshair label: a one-word handle on the line right above a distance."""
     for i, t in enumerate(lines):

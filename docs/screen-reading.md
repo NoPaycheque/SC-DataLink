@@ -11,7 +11,8 @@ you're on a server **and** Star Citizen is the foreground window. Setting: `hud_
 | `PANEL_BOX` 0.80-0.99 × 0.15-0.26, only after a target was read | the target panel: ship name, `FACTION ▸ UNKNOWN`, velocity | ship and faction for that sighting |
 | `CHAT_BOX` 0.0-0.30 × 0.30-0.75, every 3 s | the chat box, middle left (0.04-0.23 × 0.40-0.58 on the test screenshot): `[GLOBAL] Name: message` | a per-server tally of who talked on Global (`AppState.chat_players`). Global chat is per server, so they're all on yours. A dossier / hostile player talking raises one alert per server |
 
-The window's player count (`AppState.players_here`) is the sightings on this shard plus the Global chat speakers,
+The Sightings tab lists the Global chat speakers ("Players in Global chat": status, first / last heard, whether the
+log also saw them nearby). The window's player count (`AppState.players_here`) is the sightings on this shard plus the Global chat speakers,
 each counted once. The game doesn't log the server's population, so this is still a lower bound, but chat adds
 the many players who are never near you.
 
@@ -23,6 +24,8 @@ the many players who are never near you.
   spaces, `_` and `-`. "Pilotl 122" and "Pilot1122" are the same player. A read is matched to the spelling the
   app already knows (sightings, contacts, dossier) before it's stored (`AppState._canonical`). The crosshair label
   is upper case.
+- **Chat reads of one name vary** (moving background): "Wingrider" / "Wingrkder". `same_player` treats names of 5+
+  characters that are 80%+ alike as one player, and the spelling read most often is shown (each read is a vote).
 - The target label must be a one-word handle on the line right above a distance (`parse_target`), so HUD words such
   as "NO POWER" or "CAVE" never become players.
 - **The target label is read in the red channel only:** white (neutral) and red (hostile) labels stay; blue ones

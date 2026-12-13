@@ -137,6 +137,12 @@
       <div class="esp-col unknown"><h2><span class="sdot"></span>Unknown <span class="count" id="c-unknown"></span></h2><div id="esp-unknown"></div></div>
       <div class="esp-col friendly"><h2><span class="sdot"></span>Friendly <span class="count" id="c-friendly"></span></h2><div id="esp-friendly"></div></div>
     </div>
+    <div class="card" id="chat-card">
+      <div class="card-head"><h2>Players in Global chat</h2><span class="muted small" id="chat-here"></span></div>
+      <div class="note small" style="margin-top:0">Global chat is per server, so everyone who talks there is on your server, even if
+        they're never near you. Read off the chat box while you play (Settings → "read my target's name and Global chat").</div>
+      <table class="tbl" id="chat-players"></table>
+    </div>
   </section>
 
   <!-- FREQUENT FLYERS -->
@@ -350,6 +356,10 @@
       <div class="note small" style="margin-top:0"><b>Mostly</b> = share of that kind's rocks there that are mainly this ore.
         <b>Some</b> = rocks with any of it. Click a place to make it your mining location.</div>
       <table class="tbl" id="ore-find"></table></div>
+    <div class="card"><div class="card-head"><h2>Rocks seen near you</h2><span class="muted small">this session</span></div>
+      <div class="note small" style="margin-top:0">The game log names some rocks as they load in around you (not every rock,
+        and not where - "where" is where you were at the time).</div>
+      <table class="tbl" id="rocks-seen"></table></div>
     <div class="grid2">
       <div class="card"><div class="card-head"><h2>Cargo hold</h2></div><div id="mine-cargo-head"></div><table class="tbl" id="mine-cargo"></table></div>
       <div class="card"><div class="card-head"><h2>Rocks you scanned here</h2></div><table class="tbl" id="mine-tally"></table>

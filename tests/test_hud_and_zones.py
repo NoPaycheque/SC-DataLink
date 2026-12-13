@@ -28,6 +28,13 @@ class ParseTests(unittest.TestCase):
     def test_chat(self):
         self.assertEqual(parse_chat(CHAT_OCR), ["crashname", "Talker_Two", "Third-One", "Talker_Two", "Pilotl122"])
 
+    def test_same_player_across_misreads(self):
+        from app.hudreader import same_player
+        self.assertTrue(same_player("Wingrider", "Wingrkder"))
+        self.assertTrue(same_player("Starhopper", "Starhoppcr"))
+        self.assertFalse(same_player("Pilot_One", "Pilot_Two"))
+        self.assertFalse(same_player("Max", "Mox"))          # too short to guess
+
     def test_name_key_folds_ocr_confusions(self):
         self.assertEqual(name_key("Pilotl 122"), name_key("Pilot1122"))
         self.assertEqual(name_key("SOMEPILOTgg"), name_key("SomePilot99"))
@@ -103,8 +110,29 @@ class StateTests(unittest.TestCase):
                          ["HOSTILE on your server: SomePilot99 (talked in Global chat)"])
         self.state.screen_chat(["SomePilot99"])
         self.assertEqual(self.state.take_pending_items(), [])               # one alert per server
+        self.state.screen_chat(["crashnane"])                               # a misread of someone already heard
+        self.state.screen_chat(["crashname"])
+        self.assertEqual(sorted(c["name"] for c in self.state.chat_players[self.state.shard].values()),
+                         ["Pilotl122", "SomePilot99", "crashname"])
         p = self.state.players_here()
         self.assertEqual((p["chat"], p["seen"], p["total"]), (3, 1, 3))     # the target also talked: counted once
+        view = self.state.snapshot()["chat"]
+        self.assertEqual({r["name"] for r in view["players"]}, {"crashname", "Pilotl122", "SomePilot99"})
+        row = next(r for r in view["players"] if r["name"] == "SomePilot99")
+        self.assertEqual((row["status"], row["nearby"]), ("hostile", True))
+        self.assertEqual(view["here"]["total"], 3)
+
+    def test_rocks_seen_named_by_the_log(self):
+        self.state.place_now = lambda: "Daymar"
+        line = ("<2026-06-04T23:20:{s}.984Z> Entity : 'MineableRock_{c}_3528446727{s} - Class(MineableRock_{c}) - "
+                "Context(Streamable Runtime-spawned) - Socpak()' [Team_Production][Gamecode][VFX]")
+        self.feed(LOGIN, line.format(s="44", c="GroundVehicle_Carinite_small"),
+                  line.format(s="45", c="GroundVehicle_Carinite_large"), line.format(s="46", c="FPS_Saldynium"),
+                  line.format(s="46", c="FPS_Saldynium"))                   # the same rock twice: counted once
+        rows = {(r["rock"], r["kind"]): r for r in self.state.snapshot()["rocks_seen"]}
+        self.assertEqual(set(rows), {("Carinite", "ROC"), ("Saldynium", "hand")})
+        self.assertEqual(rows[("Carinite", "ROC")]["n"], 2)
+        self.assertEqual(rows[("Saldynium", "hand")]["places"], [["Daymar", 1]])
 
 
 if __name__ == "__main__":

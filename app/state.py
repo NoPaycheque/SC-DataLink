@@ -10,7 +10,7 @@ import time
 from collections import Counter, deque
 
 from .config import JsonFile, Settings
-from .hudreader import name_key
+from .hudreader import name_key, same_player
 from .intel import pretty_dest
 from .nostr import DEFAULT_RELAYS as DEFAULT_NOSTR_RELAYS
 from .parsers.common import (entity_killer, is_kill, is_npc, pretty_item, pretty_ship, remember_shop_request,
@@ -76,7 +76,7 @@ class AppState:
             self.shard = None
             self._my_car = None        # the elevator car you're in (from your own carriage lines)
             self._close_seen: dict[str, float] = {}   # player_close: last time each name was reported
-            self.chat_players: dict[str, dict[str, str]] = {}   # shard -> {name_key: name} who talked on [GLOBAL]
+            self.chat_players: dict[str, dict[str, dict]] = {}  # shard -> {name_key: {name, first, last}} on [GLOBAL]
             self._chat_alerted: set[tuple[str, str]] = set()     # (shard, name_key) hostiles already alerted
             self._brick_alert = 0.0    # bricking: one alert per burst (each item has its own notification)
             self.location = {"jurisdiction": None, "armistice": None, "monitored": None, "ship": None,
@@ -101,6 +101,7 @@ class AppState:
             self.rocks = Counter()
             self.rock_ids: set = set()
             self.rock_recent: deque = deque(maxlen=60)
+            self.rock_seen: dict[str, dict] = {}   # rock type -> {rock, kind, n, first, last, places: Counter}
             self._pending_shop: dict[str, dict] = {}
             self._recent_destroyed: deque = deque(maxlen=80)
             self._last_collision: dict | None = None
@@ -832,12 +833,23 @@ class AppState:
             if not shard:
                 return
             seen = self.chat_players.setdefault(shard, {})
+            now = _now_iso()
             for read in names:
                 name = self._canonical(read)
                 k = name_key(name)
-                if self._is_me(name) or k in seen:
+                if self._is_me(name):
                     continue
-                seen[k] = name
+                if k not in seen:   # a misread of someone already heard? (OCR varies between reads)
+                    k = next((key for key, c in seen.items() if same_player(name, c["name"])), k)
+                if k in seen:
+                    c = seen[k]
+                    c["last"] = now
+                    c["variants"][name] += 1
+                    c["name"] = c["variants"].most_common(1)[0][0]   # the spelling read most often wins
+                    continue
+                if len(seen) >= 500:
+                    continue      # bounded (a full server is ~100 players)
+                seen[k] = {"name": name, "first": now, "last": now, "variants": Counter({name: 1})}
                 hostile = (self.intel is not None and self.intel.is_foe(name)) or                     (self.contacts.data.get(name) or {}).get("status") == HOSTILE
                 if hostile and (shard, k) not in self._chat_alerted:
                     self._chat_alerted.add((shard, k))
@@ -852,12 +864,35 @@ class AppState:
         """How many players we know are on the current server: seen by the log (sightings on this shard) plus
         everyone who talked on Global chat here, each counted once."""
         with self.lock:
-            shard = self.shard
-            if not shard:
-                return {"total": 0, "chat": 0, "seen": 0}
-            seen = {name_key(n) for n, e in self.esp.items() if e.get("shard") == shard}
-            chat = set((self.chat_players.get(shard) or {}).keys())
-            return {"total": len(seen | chat), "chat": len(chat), "seen": len(seen)}
+            return self._players_here()
+
+    def _players_here(self) -> dict:
+        shard = self.shard
+        if not shard:
+            return {"total": 0, "chat": 0, "seen": 0, "friendly": 0}
+        here = {name_key(n): n for n, e in self.esp.items() if e.get("shard") == shard}
+        chat = self.chat_players.get(shard) or {}
+        everyone = {**{k: c["name"] for k, c in chat.items()}, **here}
+        friendly = sum(1 for n in everyone.values() if self._status_of(n) == FRIENDLY)
+        return {"total": len(everyone), "chat": len(chat), "seen": len(here), "friendly": friendly}
+
+    def _status_of(self, name: str) -> str:
+        e = self.esp.get(name)
+        if e:
+            return self._status_for(e)
+        c = (self.contacts.data.get(name) or {}).get("status")
+        if c in (HOSTILE, FRIENDLY):
+            return c
+        return HOSTILE if self.intel is not None and self.intel.is_foe(name) else UNKNOWN
+
+    def _chat_view(self) -> dict:
+        """Who talked on Global chat on the current server (newest first) and the server's player tally."""
+        chat = self.chat_players.get(self.shard) or {} if self.shard else {}
+        nearby = {name_key(n) for n, e in self.esp.items() if e.get("shard") == self.shard}
+        rows = [{"name": c["name"], "first": c["first"], "last": c["last"], "status": self._status_of(c["name"]),
+                 "nearby": k in nearby} for k, c in chat.items()]
+        rows.sort(key=lambda r: r["last"] or "", reverse=True)
+        return {"players": rows[:200], "here": self._players_here()}
 
     def known_names(self) -> set[str]:
         with self.lock:
@@ -1188,6 +1223,18 @@ class AppState:
         self.rocks[ev["rock"]] += 1
         self.rock_recent.append({"ts": ev["ts"], "rock": ev["rock"],
                                  "location": self.location.get("jurisdiction")})
+        # the log names the type ("MineableRock_FPS_Jaclium_small") but only now and then (when its effect streams
+        # in) and not where - so we note where you were: your mining place / last quantum target, else jurisdiction
+        mineral = ev["rock"].split(" (")[0]
+        kind = ev["rock_class"].replace("MineableRock_", "").split("_")[0]
+        kind = "hand" if kind == "FPS" else "ROC" if kind == "GroundVehicle" else "ship"
+        r = self.rock_seen.setdefault(f"{mineral}|{kind}", {"rock": mineral, "kind": kind, "n": 0, "first": ev["ts"],
+                                                            "last": ev["ts"], "places": Counter()})
+        r["n"] += 1
+        r["last"] = max(r["last"] or "", ev["ts"] or "")
+        where = (self.place_now() if self.place_now else None) or self.location.get("jurisdiction")
+        if where:
+            r["places"][where] += 1
 
     # ---------------------------------------------------------- external input
     def set_contact(self, name: str, status: str | None):
@@ -1314,6 +1361,10 @@ class AppState:
                            "deaths": deaths},
                 "ships": ships,
                 "esp": esp,
+                "chat": self._chat_view(),
+                "rocks_seen": sorted(({"rock": r["rock"], "kind": r["kind"], "n": r["n"], "first": r["first"],
+                                       "last": r["last"], "places": [[p, c] for p, c in r["places"].most_common(3)]}
+                                      for r in self.rock_seen.values()), key=lambda r: r["last"] or "", reverse=True)[:40],
                 "contacts": self.contacts.data,
                 "economy": {"purchases": list(self.purchases)[::-1], "transfers": list(self.transfers)[::-1],
                             "spent": self.money["spent"], "sold": self.money["sold"],

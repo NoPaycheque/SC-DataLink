@@ -4,6 +4,17 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.18.5] - 2026-12-13
+> **Re-published.** The first 0.18.5 upload had other players' names in its code comments, docs and release notes (examples read off the chat while testing). That commit was removed from the history and force-pushed over, and this release was rebuilt from the clean code. The names are replaced with made-up ones.
+
+### Added
+- **Players in Global chat** is a separate card on the Sightings tab: everyone who has talked on [GLOBAL] on your current server, with their status (hostile, friendly or unknown), when you first and last heard them, and whether the log also saw them nearby. Its header shows the server's player count: "N players known on this server, X friendly, Y in Global chat, Z seen nearby".
+- **Rocks seen near you** is a new card on the Mining tab. The game log names some rocks as they load in around you, such as Carinite (ROC), Jaclium (hand) or Gold. The app already noticed these lines but never showed them. The card counts them per type and notes where you were. The log doesn't say where a rock is, and it doesn't name every rock.
+- **First seen** time on each Sightings card, next to the last time.
+
+### Fixed
+- **One chat name no longer counts as two players.** Chat text sits on a moving background, so a name can read slightly differently between passes ("Wingrider" and "Wingrkder" on the first live test). Names that are 80% or more alike now count as one player, and the spelling read most often is shown. Clearly different names such as "Pilot_One" and "Pilot_Two" stay apart.
+
 ## [0.18.4] - 2026-12-13
 ### Fixed
 - **Travel points are no longer taken for players.** The label under your crosshair also names nav points (an "OLP" orbital laser platform showed up as a player in 0.18.3). Two checks now stop that:

@@ -417,8 +417,18 @@ function renderIntel() {
 }
 $("#dossier-search").oninput = () => renderIntel();
 
+function renderChat() {
+  const C = S.chat || { players: [], here: {} }, h = C.here || {};
+  $("#chat-here").textContent = h.total ? `${h.total} player${h.total === 1 ? "" : "s"} known on this server · ${h.friendly || 0} friendly · ${h.chat || 0} in Global chat · ${h.seen || 0} seen nearby` : "";
+  const ST = { hostile: '<span class="bad-text">hostile</span>', friendly: '<span style="color:var(--good)">friendly</span>', unknown: '<span class="muted">unknown</span>' };
+  table("#chat-players", ["Player", "Status", "First heard", "Last heard", "Also nearby"], C.players.map((p) =>
+    `<tr><td><b>${esc(p.name)}</b></td><td>${ST[p.status] || ST.unknown}</td><td class="small">${tLocal(p.first)}</td>
+     <td class="small">${tLocal(p.last)}</td><td>${p.nearby ? "yes" : ""}</td></tr>`),
+    S.settings.hud_ocr === false ? "Reading Global chat is off (Settings)." : "Nobody has talked on Global chat on this server yet (while the game was in front).");
+}
 function renderEsp() {
   renderParty();
+  renderChat();
   renderIntel();
   $("#esp-win").textContent = S.settings.esp_active_minutes;
   const q = $("#esp-search").value.trim().toLowerCase();
@@ -443,6 +453,7 @@ function renderEsp() {
           ${p.manual ? '<span class="tag">set by you</span>' : ""}
           ${(p.via || []).map((v) => `<span class="tag good" title="shared by a party member">via ${esc(v)}</span>`).join("")}</div>
         <div class="last">${esc(last.detail || "")} <span class="muted small">${tLocal(last.ts)}</span></div>
+        ${p.first_seen && p.first_seen !== p.last_seen ? `<div class="meta">first seen ${dLocal(p.first_seen)}</div>` : ""}
         <div class="btns">
           <button data-name="${esc(p.name)}" data-st="friendly">Friendly</button>
           <button data-name="${esc(p.name)}" data-st="hostile">Hostile</button>
@@ -823,7 +834,15 @@ function decodedRows(rows, withP) {
   return rows.map((c) => `<tr class="${c.fits ? "" : "muted"}"><td><b>${c.count} &times;</b> ${esc(c.label)} ${rarityTag(c.rarity)}</td>
     <td class="small muted">${esc(c.group)}</td><td class="num">${fmtN(c.sig)} each</td>${withP ? `<td class="num">${pctTxt(c.p)}</td>` : ""}</tr>`);
 }
+function renderRocksSeen() {
+  const KIND = { hand: "hand", ROC: "ROC", ship: "ship" };
+  table("#rocks-seen", ["Rock", "Mined by", "Times#", "Last seen", "Where you were"], (S.rocks_seen || []).map((r) =>
+    `<tr><td><b>${esc(r.rock)}</b></td><td>${esc(KIND[r.kind] || r.kind)}</td><td class="num">${r.n}</td>
+     <td class="small">${tLocal(r.last)}</td><td class="small">${esc(r.places.map(([p, c]) => p + (c > 1 ? " ×" + c : "")).join(", ")) || '<span class="muted">-</span>'}</td></tr>`),
+    "No rocks named in the log yet this session.");
+}
 function renderMining() {
+  renderRocksSeen();
   const M = S.mining;
   if (!M) return;
   if (minePlaces === null) { minePlaces = []; loadMinePlaces(); }
