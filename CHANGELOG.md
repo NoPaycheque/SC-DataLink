@@ -4,6 +4,12 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.17.7] - 2026-12-12
+### Fixed
+- **Updating SC DataLink could crash Star Citizen.** When SC DataLink closed, including when it restarts to install an update, it ended RivaTuner (the in-game FPS counter). RivaTuner's hooks are loaded inside the running game, and ending it there can take the game down with it: a player's game crashed this way. Now RivaTuner is never ended while Star Citizen is running, or when SC DataLink restarts into a new version. It stays in the tray instead, and closes with SC DataLink next time the game isn't running.
+- **A required update no longer installs itself mid-game.** It waits until you close Star Citizen. The update button still installs it any time, and that's now safe.
+- **Ore finder: hand mining was missing most places.** The game data skipped the 21 outposts, which is where most hand-mining spots are. They're in now, with their system. The ore list also follows the kind of mining you pick, grouped as ship, ROC and hand ores. Apps already on 0.17.6 get the new data from GitHub within a day.
+
 ## [0.17.6] - 2026-12-12
 ### Added
 - **Hostile dossier (Sightings tab).** Everyone who has destroyed or disabled a group member's ship in the last 30 days, built from every member's own log and shared in the group's encrypted messages. For each player: how often they hit the group, who and which ships, how often you got them back and what they fly, where it happened, and when they were last seen. Before you take on someone, check whether they've been hunting your friends.

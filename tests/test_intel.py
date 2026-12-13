@@ -161,6 +161,14 @@ class OreFinderTests(unittest.TestCase):
         self.assertEqual(d.find_ore("Hadanite", "Ship Mining"), [])
         self.assertTrue(all(loc.get("system") in ("Stanton", "Pyro", "Nyx") for s, loc in d.locations.items()
                             if loc.get("type") != "Star"))
+        by = d.ores_by_group()
+        self.assertIn("Hadanite", by["FPS Mining"])
+        self.assertNotIn("Titanium (Ore)", by["FPS Mining"])
+        self.assertIn("Titanium (Ore)", by["Ship Mining"])
+        # outposts are in the data (most hand-mining spots), with their moon's system
+        outposts = [l for l in d.locations.values() if l.get("type") == "Outpost"]
+        self.assertTrue(outposts)
+        self.assertTrue(any(r["type"] == "Outpost" for r in d.find_ore("Hadanite", "FPS Mining", limit=500)))
 
 
 if __name__ == "__main__":

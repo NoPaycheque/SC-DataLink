@@ -17,6 +17,9 @@
   - `rtss_setup.py` installs, updates and starts RTSS through `winget` (`Guru3D.RTSS`), **only after asking the user once**. It is never bundled or redistributed.
   - The app checks for RTSS updates once a day.
   - `RtssManager.stop()` ends `RTSS.exe`, `RTSSHooksLoader(64).exe` and `EncoderServer(64).exe` on exit when `rtss_close_on_exit` is on.
+    - **Never while Star Citizen runs, and never when restarting into an update** (`Companion._may_end_rtss`). RTSS's
+      hooks are loaded inside the game, and ending RTSS under it can crash the game: a player's game crashed when an
+      update restarted SC DataLink (0.17.6 and older ended RTSS on the way out). RTSS then stays in the tray.
 - **Window overlay, the fallback.** `app/overlay.py` shows a click-through, always-on-top Tk window over the game, visible only while the game is in the foreground.
   - Measured: any window over a borderless game forces Windows to compose the game. That costs about 6-7 ms of latency and worse frame pacing.
   - That's why RTSS is the default in `overlay_mode=auto`.

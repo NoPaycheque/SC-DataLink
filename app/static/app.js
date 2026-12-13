@@ -926,15 +926,23 @@ async function loadOreFind() {
 }
 function renderOreFind() {
   if (oreFind === null) { oreFind = { ores: [], rows: [] }; loadOreFind(); return; }
-  const sel = $("#ore-pick");
-  if (sel.options.length <= 1 && oreFind.ores.length)
-    sel.innerHTML = `<option value="">Pick an ore...</option>` + oreFind.ores.map((o) => `<option>${esc(o)}</option>`).join("");
+  // the picker lists what the chosen kind of mining can find (all kinds: one group each)
+  const sel = $("#ore-pick"), want = $("#ore-kind").value, cur = sel.value;
+  const KIND = { "Ship Mining": "Ship mining", "Vehicle Mining": "ROC (vehicle) mining", "FPS Mining": "Hand (FPS) mining" };
+  const by = oreFind.by_group || {};
+  const opts = `<option value="">Pick an ore...</option>` + Object.entries(by).filter(([g]) => !want || g === want)
+    .map(([g, ores]) => `<optgroup label="${esc(KIND[g] || g)}">${ores.map((o) => `<option>${esc(o)}</option>`).join("")}</optgroup>`).join("");
+  if (sel.dataset.sig !== opts) {
+    sel.innerHTML = opts; sel.dataset.sig = opts;
+    sel.value = [...sel.options].some((o) => o.value === cur) ? cur : "";
+  }
   const kind = { "Ship Mining": "ship", "Vehicle Mining": "ROC", "FPS Mining": "hand" };
   table("#ore-find", ["Place", "Kind", "Mostly#", "Some#", "Best quality#", "Rocks it's in"], oreFind.rows.map((r) => `<tr class="clickable" data-slug="${esc(r.slug)}" title="Make this your mining location">
     <td><b>${esc(r.name)}</b> <span class="muted small">${esc([r.type, r.parent && r.parent !== r.system ? r.parent : "", r.system].filter(Boolean).join(" · "))}</span></td>
     <td>${esc(kind[r.group] || r.group)}</td><td class="num">${r.main ? r.main + "%" : "-"}</td><td class="num">${r.any}%</td>
     <td class="num">${r.q || "-"}</td><td class="small">${esc(r.rocks.join(", "))}</td></tr>`),
     $("#ore-pick").value ? "That ore doesn't spawn for this kind of mining." : "Pick an ore to see where it spawns.");
+  $("#ore-find-note").textContent = `${(oreFind.ores || []).length} ores in the game data (${S.mining ? S.mining.data_version : "?"})`;
 }
 $("#ore-pick").onchange = loadOreFind;
 $("#ore-kind").onchange = loadOreFind;

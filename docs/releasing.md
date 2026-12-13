@@ -20,7 +20,7 @@
    - writes `release_out/manifest.json` (version, sha256, size, notes, date, and optionally `min_version`) and signs it with `keys/release_signing_key.pem`;
    - commits anything left, tags `v<version>`, and pushes;
    - creates the GitHub release with the exe and the manifest, using the CHANGELOG section as the body.
-7. **Optional, `--required`:** every app installs this release automatically. Use it for fixes that matter to the whole group (e.g. wrong data being shared).
+7. **Optional, `--required`:** every app installs this release automatically. Use it for fixes that matter to the whole group (e.g. wrong data being shared). From 0.17.7 an app waits until Star Citizen isn't running before installing it (`Companion._required_update`).
 
 **Linux:** publishing the release starts `.github/workflows/linux.yml` on GitHub. It builds `SCDataLink-x86_64.AppImage`, checks that it starts, and attaches it to the same release a few minutes later. No key is needed, because the AppImage doesn't install updates itself. Check the Actions tab if it doesn't appear. See [linux.md](linux.md).
 

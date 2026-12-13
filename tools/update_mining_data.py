@@ -125,9 +125,7 @@ def main() -> int:
     print(f"{len(locs)} locations, game data {version}")
     out = {}
     for i, r in enumerate(sorted(locs, key=lambda r: r["slug"])):
-        typ = (r.get("type") or {}).get("classification")
-        if typ == "Outpost":
-            continue
+        typ = (r.get("type") or {}).get("classification")   # outposts too: that's where most hand mining is
         groups = parse_page(get(PAGE.format(slug=r["slug"])))
         time.sleep(PAUSE)
         if not groups:

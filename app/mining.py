@@ -75,6 +75,11 @@ class MiningData:
         for loc in self.locations.values():
             if not loc.get("system"):   # the wiki's API leaves it empty (4.10): from the parent body
                 loc["system"] = _system_of(loc)
+        by_name = {(l.get("name") or "").lower(): l for l in self.locations.values()}
+        for loc in self.locations.values():
+            if not loc.get("system"):   # an outpost: its moon's system (Daymar -> Stanton)
+                parent = by_name.get((loc.get("parent") or "").lower())
+                loc["system"] = (parent or {}).get("system") or _system_of(parent or {})
         for slug, loc in self.locations.items():
             self._by_norm[_norm(slug)] = slug
             self._by_norm[_norm(loc.get("name"))] = slug
@@ -207,8 +212,17 @@ class MiningData:
     # ------------------------------------------------------------ ore finder
     def ores(self) -> list[str]:
         """Every ore that spawns anywhere (for the ore finder's picker)."""
-        return sorted({c["ore"] for loc in self.locations.values() for g in loc.get("groups", [])
-                       for d in g.get("deposits", []) for c in d.get("comp", []) if c.get("ore")})
+        return sorted({o for ores in self.ores_by_group().values() for o in ores})
+
+    def ores_by_group(self) -> dict[str, list[str]]:
+        """The ores each kind of mining can find: {"Ship Mining": [...], "Vehicle Mining": [...], "FPS Mining": [...]}."""
+        out: dict[str, set] = {}
+        for loc in self.locations.values():
+            for g in loc.get("groups", []):
+                if g["group"] in FINDER_GROUPS:
+                    out.setdefault(g["group"], set()).update(
+                        c["ore"] for d in g.get("deposits", []) for c in d.get("comp", []) if c.get("ore"))
+        return {k: sorted(out[k]) for k in FINDER_GROUPS if k in out}
 
     def find_ore(self, ore: str, group: str | None = None, limit: int = 40) -> list[dict]:
         """Where to go for an ore, best first: [{slug, name, system, type, parent, group, main, any, q, rocks}].
@@ -220,7 +234,7 @@ class MiningData:
         rows = []
         for slug, loc in self.locations.items():
             for g in loc.get("groups", []):
-                if g["group"] in ("Salvage", "Harvestables") or (group and g["group"] != group):
+                if g["group"] not in FINDER_GROUPS or (group and g["group"] != group):
                     continue
                 main = anyp = 0.0
                 q, rocks = 0, []
@@ -244,6 +258,7 @@ class MiningData:
         return rows[:limit]
 
 
+FINDER_GROUPS = ("Ship Mining", "Vehicle Mining", "FPS Mining")
 STANTON_BODIES = {"stanton", "hurston", "crusader", "arccorp", "microtech"}
 
 

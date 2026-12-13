@@ -131,7 +131,9 @@ class Companion:
             self.settings.update({"group_code": normalize_code(self.settings.get("update_code") or "")})
         self.state.party_status = self._party_status
         self._party_thread = threading.Thread(target=self._party_loop, name="PartyLoop", daemon=True)
-        self.updater = Updater(self.root, self.stop_event, self._mark_dirty, auto_install=self.update_install)
+        self.updater = Updater(self.root, self.stop_event, self._mark_dirty, auto_install=self._required_update)
+        self._update_waiting = False   # a required update waits for Star Citizen to close (see _required_update)
+        self._restarting = False       # closing because the new version is starting
         self.quit_requested = False  # set after an update is installed; the control window then closes
         self._game_seen = time.time()  # the game was last running (or the app started): see auto_close_in()
         self.state.update_info = self.updater.info
@@ -186,10 +188,17 @@ class Companion:
         self.stop_event.set()
         self.fps.stop()  # PresentMon is also in a kill-on-close job object, this is the polite path
         if self.settings.get("rtss_close_on_exit"):
-            try:
-                self.rtss.stop()  # don't leave RivaTuner running in the tray after we close
-            except Exception:
-                log.exception("rtss stop")
+            # Never end RivaTuner under a running game: its hooks are loaded INSIDE StarCitizen.exe, and ending
+            # RTSS then can crash the game (a player's game crashed when an update restarted SC DataLink, which
+            # ended RTSS on the way out). Nor when restarting into a new version: that one uses it right away.
+            if not self._may_end_rtss():
+                log.info("left RivaTuner running (%s)", "restarting into the new version" if self._restarting
+                         else "Star Citizen is running - ending RTSS under the game can crash it")
+            else:
+                try:
+                    self.rtss.stop()  # don't leave RivaTuner running in the tray after we close
+                except Exception:
+                    log.exception("rtss stop")
         if self.party:
             self.party.halt()
         if self.tailer:
@@ -517,9 +526,38 @@ class Companion:
 
     def update_install(self) -> dict:
         def restart(exe):
+            self._restarting = True      # leave RivaTuner alone: the new version keeps using it
             restart_into(exe)
             self.quit_requested = True   # control window notices and shuts everything down
         return self.updater.install(restart)
+
+    def _required_update(self):
+        """A required update (the publisher's min_version) installs by itself - but never mid-game: it waits
+        until Star Citizen isn't running (checked by the push loop). The button still installs it any time."""
+        if self._game_live():
+            if not self._update_waiting:
+                log.info("required update waits until Star Citizen closes")
+            self._update_waiting = True
+            self.updater.status = (f"v{(self.updater.available or {}).get('version', '?')} required - "
+                                   "installs when you close Star Citizen")
+            self._mark_dirty()
+            return
+        self._update_waiting = False
+        self.update_install()
+
+    def _may_end_rtss(self) -> bool:
+        """May SC DataLink end RivaTuner as it closes? Not while the game runs, nor when restarting to update."""
+        return not (self._restarting or self._game_live())
+
+    def _game_live(self) -> bool:
+        """Is Star Citizen running right now? The process monitor's view, checked again directly."""
+        if self.state.game_running:
+            return True
+        try:
+            import psutil
+            return any((p.info.get("name") or "").lower() == "starcitizen.exe" for p in psutil.process_iter(["name"]))
+        except Exception:  # noqa: BLE001 - no psutil / access: trust the monitor
+            return False
 
     def _sample(self, sample: dict):
         """Process CPU/RAM sample (every 2 s) + live FPS when the overlay's frame monitor runs."""
@@ -578,6 +616,9 @@ class Companion:
                 self.store.flush()
                 self.intel.flush()
                 last_flush = time.time()
+            if self._update_waiting and not self.state.game_running and not self.updater.busy:
+                threading.Thread(target=self._required_update, name="RequiredUpdate", daemon=True).start()
+                self._update_waiting = False
             left = self.auto_close_in()
             if left is not None and left <= 0 and not self.quit_requested:
                 log.info("Star Citizen hasn't run for %s min: closing (setting auto_close_minutes)",
@@ -867,7 +908,8 @@ class Companion:
         """GET /api/mining_find?ore=Quantainium%20(Raw)[&group=Ship%20Mining]: the ore finder."""
         d = self.mining_data
         group = group if group in ("Ship Mining", "Vehicle Mining", "FPS Mining") else None
-        return {"ores": d.ores(), "ore": ore, "group": group, "rows": d.find_ore(ore, group) if ore else []}
+        return {"ores": d.ores(), "by_group": d.ores_by_group(), "ore": ore, "group": group,
+                "rows": d.find_ore(ore, group) if ore else []}
 
     def mining_decode(self, value: str, place: str = "") -> dict:
         """GET /api/mining_decode?sig=8000[&place=cru-l1]: decode a signature typed in by hand."""
