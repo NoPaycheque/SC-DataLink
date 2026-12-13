@@ -4,6 +4,10 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.18.2] - 2026-12-13
+### Fixed
+- **The ore finder lists every mineable, including Carinite.** Five mineables were missing: Carinite, Carinite (Pure), Jaclium, Saldynium and Sadaryx. The game data the finder is built from has no spawn table for them, because they come from event caves and station asteroids rather than regular location spawns. They're now in the picker with what's known: Carinite and Carinite (Pure) come from the Hathor Align & Mine caves on Daymar and Aberdeen (hand mining, and ROC for big Carinite rocks). Sadaryx comes from the cave sections of the QV Breaker Station asteroids in Nyx's Keeger Belt. For Jaclium and Saldynium the location isn't known yet, and the finder says so instead of leaving them out. There are no odds or quality numbers for these, since the data has none.
+
 ## [0.18.1] - 2026-12-13
 ### Changed
 - **A tidier SC DataLink window.**

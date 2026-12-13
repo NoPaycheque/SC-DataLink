@@ -169,6 +169,15 @@ class OreFinderTests(unittest.TestCase):
         outposts = [l for l in d.locations.values() if l.get("type") == "Outpost"]
         self.assertTrue(outposts)
         self.assertTrue(any(r["type"] == "Outpost" for r in d.find_ore("Hadanite", "FPS Mining", limit=500)))
+        # mineables with no spawn table in the game data (event caves) are still listed, with a note
+        self.assertIn("Carinite", by["FPS Mining"])
+        self.assertIn("Carinite", by["Vehicle Mining"])
+        self.assertNotIn("Carinite", by["Ship Mining"])
+        notes = d.find_ore("Carinite", "FPS Mining")
+        self.assertEqual(len(notes), 1)
+        self.assertTrue(notes[0]["note"] and "Daymar" in notes[0]["name"])
+        self.assertEqual(d.find_ore("Carinite", "Ship Mining"), [])
+        self.assertIn("not known", d.find_ore("Jaclium (Ore)")[0]["name"])
 
 
 if __name__ == "__main__":

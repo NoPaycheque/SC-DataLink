@@ -58,6 +58,11 @@ group's records.
   if its `game_version` is newer than the one it shipped with. The copy is kept as `mining_data.json` in the data
   folder. Every player fetching one static file from GitHub costs the wiki nothing, which is why the app doesn't read
   the wiki itself.
+- **Not in the data:** Carinite, Carinite (Pure), Jaclium, Saldynium and Sadaryx have no spawn table at all (the
+  wiki's commodity pages say "no location data available", checked for 4.10.3). They come from event caves and station
+  asteroids, not location spawns. `mining.SPECIAL_ORES` lists them by hand: where they're known to be (Hathor Align &
+  Mine caves on Daymar / Aberdeen; QV Breaker Station asteroids in Nyx's Keeger Belt) or "not known yet". The ore
+  finder shows them as a note row without odds. Once the data covers one, the data wins.
 - Other community tools (Starvein, Prospector Index, Strata) show the same base values. Strata's data needs a site
   key; we don't use it.
 

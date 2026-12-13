@@ -222,6 +222,11 @@ class MiningData:
                 if g["group"] in FINDER_GROUPS:
                     out.setdefault(g["group"], set()).update(
                         c["ore"] for d in g.get("deposits", []) for c in d.get("comp", []) if c.get("ore"))
+        known = {_norm(o) for ores in out.values() for o in ores}
+        for ore, sp in SPECIAL_ORES.items():
+            if _norm(ore) not in known:
+                for g in sp["groups"]:
+                    out.setdefault(g, set()).add(ore)
         return {k: sorted(out[k]) for k in FINDER_GROUPS if k in out}
 
     def find_ore(self, ore: str, group: str | None = None, limit: int = 40) -> list[dict]:
@@ -255,10 +260,32 @@ class MiningData:
                                  "share": g.get("p"),     # % of everything that spawns there that's this kind
                                  "rocks": sorted(set(rocks))[:6]})
         rows.sort(key=lambda r: (-r["main"], -r["any"], -(r["share"] or 0), -r["q"], r["name"] or ""))
+        if not rows:
+            sp = next((v for k, v in SPECIAL_ORES.items() if _norm(k) == want), None)
+            if sp:   # no spawn table for it: say what is known instead (note=True: no numbers, not a place to pick)
+                rows = [{"slug": None, "name": sp["where"] or "Spawn location not known yet - not in the game data",
+                         "system": sp["system"], "type": None, "parent": None, "group": g, "main": 0, "any": 0,
+                         "q": 0, "share": None, "rocks": [], "note": True}
+                        for g in sp["groups"] if not group or g == group]
         return rows[:limit]
 
 
 FINDER_GROUPS = ("Ship Mining", "Vehicle Mining", "FPS Mining")
+
+# Mineables the game data has NO spawn table for (the wiki says "no location data available" - checked 4.10.3):
+# event caves and station asteroids, not regular location spawns. Placed by hand from what is known, shown in the
+# ore finder as a note instead of numbers; ignored for any ore the data does cover (so a later data update wins).
+_HATHOR = ("Hathor Align & Mine caves on Daymar and Aberdeen: realign the orbital mining lasers to open the caves")
+SPECIAL_ORES = {
+    # rock classes MineableRock_FPS_Carinite(_small/_large) and a ROC-size rock (MineableRock_GroundVehicle_*)
+    "Carinite": {"groups": ("FPS Mining", "Vehicle Mining"), "system": "Stanton", "where": _HATHOR},
+    "Carinite (Pure)": {"groups": ("FPS Mining",), "system": "Stanton", "where": _HATHOR + " (small rocks only)"},
+    # from the in-game Shubin mining contract text
+    "Sadaryx": {"groups": ("FPS Mining",), "system": "Nyx",
+                "where": "cave sections of the asteroids holding the QV Breaker Stations, Keeger Belt - outlaws may be there"},
+    "Jaclium (Ore)": {"groups": ("FPS Mining",), "system": None, "where": None},
+    "Saldynium (Ore)": {"groups": ("FPS Mining",), "system": None, "where": None},
+}
 STANTON_BODIES = {"stanton", "hurston", "crusader", "arccorp", "microtech"}
 
 

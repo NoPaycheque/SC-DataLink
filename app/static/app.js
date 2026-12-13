@@ -938,7 +938,10 @@ function renderOreFind() {
     sel.value = [...sel.options].some((o) => o.value === cur) ? cur : "";
   }
   const kind = { "Ship Mining": "ship", "Vehicle Mining": "ROC", "FPS Mining": "hand" };
-  table("#ore-find", ["Place", "Kind", "Mostly#", "Some#", "Best quality#", "Rocks it's in"], oreFind.rows.map((r) => `<tr class="clickable" data-slug="${esc(r.slug)}" title="Make this your mining location">
+  table("#ore-find", ["Place", "Kind", "Mostly#", "Some#", "Best quality#", "Rocks it's in"], oreFind.rows.map((r) => r.note
+    ? `<tr><td colspan="6"><b>${esc(r.name)}</b>${r.system ? ` <span class="muted small">${esc(r.system)}</span>` : ""}
+       <span class="muted small"> · ${esc(kind[r.group] || r.group)} · not in the game's spawn data, so no odds or quality</span></td></tr>`
+    : `<tr class="clickable" data-slug="${esc(r.slug)}" title="Make this your mining location">
     <td><b>${esc(r.name)}</b> <span class="muted small">${esc([r.type, r.parent && r.parent !== r.system ? r.parent : "", r.system].filter(Boolean).join(" · "))}</span></td>
     <td>${esc(kind[r.group] || r.group)}</td><td class="num">${r.main ? r.main + "%" : "-"}</td><td class="num">${r.any}%</td>
     <td class="num">${r.q || "-"}</td><td class="small">${esc(r.rocks.join(", "))}</td></tr>`),
