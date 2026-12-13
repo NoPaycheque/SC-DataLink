@@ -49,6 +49,40 @@ def find_rtss() -> Path | None:
 
 
 _running_cache = (0.0, False)
+RTSS_PROCS = {"rtss.exe", "rtsshooksloader64.exe", "rtsshooksloader.exe", "encoderserver.exe", "encoderserver64.exe"}
+
+
+def _rtss_procs(psutil) -> list:
+    return [p for p in psutil.process_iter(["name"]) if (p.info.get("name") or "").lower() in RTSS_PROCS]
+
+
+def _close_windows(pids: set[int]) -> bool:
+    """Post WM_CLOSE to RTSS's own top-level windows (MFC "Afx:" windows; hidden while it sits in the tray).
+    True if any got it."""
+    if not pids:
+        return False
+    try:
+        import ctypes
+        import ctypes.wintypes as W
+    except ImportError:
+        return False
+    user32 = ctypes.windll.user32
+    hits = []
+
+    @ctypes.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
+    def each(hwnd, _):
+        pid = W.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if pid.value in pids:
+            cls = ctypes.create_unicode_buffer(128)
+            user32.GetClassNameW(hwnd, cls, 128)
+            if cls.value.startswith("Afx:"):
+                hits.append(hwnd)
+        return True
+    user32.EnumWindows(each, 0)
+    for hwnd in hits:
+        user32.PostMessageW(hwnd, 0x0010, 0, 0)   # WM_CLOSE
+    return bool(hits)
 
 
 def is_running() -> bool:
@@ -112,30 +146,44 @@ class RtssManager:
             self.status = f"couldn't start RTSS: {e}"
             return False
 
-    def stop(self) -> int:
-        """End RivaTuner (and its hook loaders) when SC DataLink closes, so nothing is left running.
-        Returns how many processes were ended."""
+    def stop(self, game_running: bool = False) -> int:
+        """End RivaTuner (and its hook loader and encoder) when SC DataLink closes, so nothing is left running.
+
+        Gently first: RTSS's own windows get WM_CLOSE, which is what "Exit" in its tray menu does - RTSS then
+        unhooks from running games and its helper processes exit with it (about 1 s on the user's PC). Only when
+        that fails are the processes ended by force, and never while Star Citizen runs: RTSS's hooks live inside
+        the game, and ending RTSS by force there can crash it. Returns how many processes were running."""
         global _running_cache
         try:
             import psutil
         except ImportError:
             return 0
-        names = {"rtss.exe", "rtsshooksloader64.exe", "rtsshooksloader.exe", "encoderserver.exe", "encoderserver64.exe"}
-        procs = [p for p in psutil.process_iter(["name"]) if (p.info.get("name") or "").lower() in names]
-        for p in procs:
-            try:
-                p.terminate()
-            except (psutil.NoSuchProcess, psutil.AccessDenied):
-                pass
-        gone, alive = psutil.wait_procs(procs, timeout=2)
-        for p in alive:
-            try:
-                p.kill()
-            except (psutil.NoSuchProcess, psutil.AccessDenied):
-                pass
+        procs = _rtss_procs(psutil)
+        if not procs:
+            return 0
+        if _close_windows({p.pid for p in procs if (p.info.get("name") or "").lower() == "rtss.exe"}):
+            gone, alive = psutil.wait_procs(procs, timeout=5)
+        else:
+            alive = procs
+        if alive and game_running:
+            log.warning("RivaTuner didn't close when asked; left running (ending it by force under the game "
+                        "can crash Star Citizen)")
+        elif alive:
+            for p in alive:
+                try:
+                    p.terminate()
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    pass
+            gone, alive = psutil.wait_procs(alive, timeout=2)
+            for p in alive:
+                try:
+                    p.kill()
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    pass
+            log.info("ended RivaTuner by force (%d processes)", len(procs))
+        else:
+            log.info("closed RivaTuner (%d processes)", len(procs))
         _running_cache = (0.0, False)
-        if procs:
-            log.info("ended RivaTuner (%d processes)", len(procs))
         return len(procs)
 
     # ------------------------------------------------------- install/update

@@ -4,6 +4,10 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.17.8] - 2026-12-12
+### Changed
+- **Closing SC DataLink closes RivaTuner again, even mid-game, but gently.** SC DataLink now asks RivaTuner to exit the way its own tray menu does. RivaTuner then unhooks from the game itself, and its helpers close with it, so nothing is left running. Before 0.17.7 it was ended by force, which could crash the game. Force is now only a fallback when the game isn't running. If RivaTuner ever ignores the request while you're playing, it's left alone rather than risk the game. When SC DataLink restarts to update, RivaTuner stays, because the new version uses it right away.
+
 ## [0.17.7] - 2026-12-12
 ### Fixed
 - **Updating SC DataLink could crash Star Citizen.** When SC DataLink closed, including when it restarts to install an update, it ended RivaTuner (the in-game FPS counter). RivaTuner's hooks are loaded inside the running game, and ending it there can take the game down with it: a player's game crashed this way. Now RivaTuner is never ended while Star Citizen is running, or when SC DataLink restarts into a new version. It stays in the tray instead, and closes with SC DataLink next time the game isn't running.

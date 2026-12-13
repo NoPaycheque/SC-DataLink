@@ -56,7 +56,7 @@ class NoRtss:
     def ensure_running(self) -> bool:
         return False
 
-    def stop(self) -> int:
+    def stop(self, game_running: bool = False) -> int:
         return 0
 
     def maybe_check_update(self):
@@ -188,15 +188,14 @@ class Companion:
         self.stop_event.set()
         self.fps.stop()  # PresentMon is also in a kill-on-close job object, this is the polite path
         if self.settings.get("rtss_close_on_exit"):
-            # Never end RivaTuner under a running game: its hooks are loaded INSIDE StarCitizen.exe, and ending
-            # RTSS then can crash the game (a player's game crashed when an update restarted SC DataLink, which
-            # ended RTSS on the way out). Nor when restarting into a new version: that one uses it right away.
-            if not self._may_end_rtss():
-                log.info("left RivaTuner running (%s)", "restarting into the new version" if self._restarting
-                         else "Star Citizen is running - ending RTSS under the game can crash it")
+            # Closed gently (as from its tray menu), so it unhooks from the game first. 0.17.6 and older ended it
+            # by force, and a player's game crashed when an update restarted SC DataLink. Not when restarting
+            # into a new version: that one uses RTSS right away.
+            if self._restarting:
+                log.info("left RivaTuner running (restarting into the new version)")
             else:
                 try:
-                    self.rtss.stop()  # don't leave RivaTuner running in the tray after we close
+                    self.rtss.stop(game_running=self._game_live())
                 except Exception:
                     log.exception("rtss stop")
         if self.party:
@@ -544,10 +543,6 @@ class Companion:
             return
         self._update_waiting = False
         self.update_install()
-
-    def _may_end_rtss(self) -> bool:
-        """May SC DataLink end RivaTuner as it closes? Not while the game runs, nor when restarting to update."""
-        return not (self._restarting or self._game_live())
 
     def _game_live(self) -> bool:
         """Is Star Citizen running right now? The process monitor's view, checked again directly."""

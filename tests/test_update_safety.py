@@ -1,6 +1,7 @@
 """Updating or closing SC DataLink must never end RivaTuner under a running Star Citizen: RTSS's hooks live inside
 the game, and ending it there can crash the game (a player's game crashed when an update restarted the app).
-A required update waits for the game to close."""
+So it's closed gently (WM_CLOSE, like its tray menu's Exit), and never by force while the game runs. A required
+update waits for the game to close."""
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -17,16 +18,40 @@ def fake(running=False, restarting=False):
     return c
 
 
+class FakeProc:
+    def __init__(self, pid, name, ends_on_close=True):
+        self.pid, self.info, self.ends_on_close, self.forced = pid, {"name": name}, ends_on_close, False
+
+    def terminate(self):
+        self.forced = True
+
+    kill = terminate
+
+
 class RtssSafetyTests(unittest.TestCase):
-    def test_rtss_left_alone_while_playing_or_restarting(self):
-        with mock.patch("psutil.process_iter", return_value=[]):
-            self.assertFalse(Companion._may_end_rtss(fake(running=True)))
-            self.assertFalse(Companion._may_end_rtss(fake(restarting=True)))
-            self.assertTrue(Companion._may_end_rtss(fake()))
-        # the monitor hasn't noticed the game yet, but it's there
-        game = SimpleNamespace(info={"name": "StarCitizen.exe"})
-        with mock.patch("psutil.process_iter", return_value=[game]):
-            self.assertFalse(Companion._may_end_rtss(fake()))
+    def run_stop(self, procs, game_running, windows=True):
+        from app import rtss_setup
+        def wait(ps, timeout):
+            gone = [p for p in ps if p.ends_on_close and windows or p.forced]
+            return gone, [p for p in ps if p not in gone]
+        with mock.patch("psutil.process_iter", return_value=procs), mock.patch("psutil.wait_procs", side_effect=wait),                 mock.patch.object(rtss_setup, "_close_windows", return_value=windows) as close:
+            n = rtss_setup.RtssManager(SimpleNamespace(get=lambda k: None)).stop(game_running=game_running)
+        return n, close
+
+    def test_closed_gently_even_mid_game(self):
+        procs = [FakeProc(1, "RTSS.exe"), FakeProc(2, "RTSSHooksLoader64.exe")]
+        n, close = self.run_stop(procs, game_running=True)
+        self.assertEqual(n, 2)
+        close.assert_called_once_with({1})                  # WM_CLOSE to RTSS itself, like its tray "Exit"
+        self.assertFalse(any(p.forced for p in procs))      # its helpers left with it: nothing forced
+
+    def test_never_forced_under_the_game(self):
+        procs = [FakeProc(1, "RTSS.exe", ends_on_close=False)]
+        self.run_stop(procs, game_running=True)
+        self.assertFalse(procs[0].forced)
+        procs = [FakeProc(1, "RTSS.exe", ends_on_close=False)]
+        self.run_stop(procs, game_running=False)             # no game: forcing it is harmless
+        self.assertTrue(procs[0].forced)
 
     def test_required_update_waits_for_the_game(self):
         c = fake(running=True)
