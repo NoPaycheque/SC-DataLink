@@ -4,6 +4,12 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.18.4] - 2026-12-13
+### Fixed
+- **Travel points are no longer taken for players.** The label under your crosshair also names nav points (an "OLP" orbital laser platform showed up as a player in 0.18.3). Two checks now stop that:
+  - the label is read in the red colour channel only. White (neutral) and red (hostile) labels stay, while blue ones (travel points and friendlies) vanish before the text is read;
+  - a target only counts when the target panel shows a FACTION line, which only ships have.
+
 ## [0.18.3] - 2026-12-13
 ### Added
 - **Who you target goes on Sightings.** The log never says who you targeted, but the game prints the pilot's name and distance under your crosshair, and the ship in the target panel. SC DataLink now reads them, for example "you targeted them in Aegis Idris-P, 8.8 km away". The sighting is shared with your group like the others.

@@ -30,6 +30,7 @@ TARGET_BOX = (0.44, 0.53, 0.56, 0.60)      # the label under the crosshair: hand
 PANEL_BOX = (0.80, 0.15, 0.99, 0.26)       # target panel: ship name, FACTION, VELOCITY
 CHAT_BOX = (0.0, 0.30, 0.30, 0.75)         # the chat box (default place, bottom left of the middle)
 BRIGHT = 225                               # keep pixels at least this bright (0-255) - the HUD text
+TARGET_RED = 210                           # the target label, red channel only (200-215 read cleanly; 235+ nothing)
 
 DIST_RE = re.compile(r"^\s*(\d+(?:[.,]\d+)?)\s*(k?m)\s*$", re.I)
 HANDLE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{2,30}$")
@@ -78,10 +79,11 @@ def parse_chat(lines: list[str]) -> list[str]:
     return out
 
 
-def bright_only(raw: bytes, w: int, h: int, lo: int = BRIGHT) -> bytes:
-    """BGRA -> white text on black: a pixel is kept when its brightest channel is >= lo."""
+def bright_only(raw: bytes, w: int, h: int, lo: int = BRIGHT, red: bool = False) -> bytes:
+    """BGRA -> white text on black: a pixel is kept when its brightest channel is >= lo. red=True looks at the red
+    channel only: white (neutral) and red (hostile) target text stays, blue text (friendlies, travel points) goes."""
     mv = memoryview(raw)
-    v = bytes(map(max, mv[0::4], mv[1::4], mv[2::4])).translate(bytes(255 if c >= lo else 0 for c in range(256)))
+    v = (bytes(mv[2::4]) if red else bytes(map(max, mv[0::4], mv[1::4], mv[2::4])))         .translate(bytes(255 if c >= lo else 0 for c in range(256)))
     out = bytearray(len(raw))
     out[0::4] = v
     out[1::4] = v
@@ -105,12 +107,12 @@ class HudReader(threading.Thread):
         self.reads = 0
         self._last_target: tuple[str, float] = ("", 0.0)
 
-    def _grab(self, sct, win: dict, box) -> tuple[bytes, int, int]:
+    def _grab(self, sct, win: dict, box, red: bool = False) -> tuple[bytes, int, int]:
         w, h = win["width"], win["height"]
         region = {"left": win["left"] + int(w * box[0]), "top": win["top"] + int(h * box[1]),
                   "width": int(w * (box[2] - box[0])), "height": int(h * (box[3] - box[1]))}
         img = sct.grab(region)
-        return bright_only(bytes(img.bgra), img.width, img.height), img.width, img.height
+        return bright_only(bytes(img.bgra), img.width, img.height, TARGET_RED if red else BRIGHT, red=red),             img.width, img.height
 
     def run(self):
         if not self._ok:
@@ -152,7 +154,8 @@ class HudReader(threading.Thread):
                 sct = None
 
     def _read_target(self, reader, sct, win, now):
-        got = parse_target([t for t, *_ in reader.lines_bgra(*self._grab(sct, win, TARGET_BOX))])
+        # red channel only: blue labels (travel points, friendlies) vanish before OCR
+        got = parse_target([t for t, *_ in reader.lines_bgra(*self._grab(sct, win, TARGET_BOX, red=True))])
         self.reads += 1
         if not got:
             return

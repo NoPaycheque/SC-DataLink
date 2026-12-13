@@ -25,6 +25,8 @@ the many players who are never near you.
   is upper case.
 - The target label must be a one-word handle on the line right above a distance (`parse_target`), so HUD words such
   as "NO POWER" or "CAVE" never become players.
+- **The target label is read in the red channel only:** white (neutral) and red (hostile) labels stay; blue ones
+  (friendlies, travel points) vanish before OCR.
 - **The target panel must show a FACTION line.** The crosshair label also names nav markers and places ("OLP",
   218 km: an orbital laser platform, seen live on 2026-12-13); only ship targets have a faction.
 

@@ -36,6 +36,11 @@ class ParseTests(unittest.TestCase):
     def test_bright_only(self):
         px = bytes([250, 250, 250, 255, 40, 200, 60, 255])     # a white pixel, a dim green one
         self.assertEqual(bright_only(px, 2, 1), bytes([255, 255, 255, 255, 0, 0, 0, 255]))
+        blue = bytes([255, 200, 60, 255])                       # BGRA: a blue HUD label (travel point / friendly)
+        self.assertEqual(bright_only(blue, 1, 1), bytes([255, 255, 255, 255]))
+        self.assertEqual(bright_only(blue, 1, 1, red=True), bytes([0, 0, 0, 255]))     # gone in red-only mode
+        red_px = bytes([40, 40, 240, 255])                     # a red (hostile) label stays
+        self.assertEqual(bright_only(red_px, 1, 1, red=True), bytes([255, 255, 255, 255]))
 
 
 LOGIN = ("<2026-06-04T01:00:00.000Z> [Notice] <AccountLoginCharacterStatus_Character> Character: createdAt 1 - updatedAt 2 "
