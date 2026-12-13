@@ -50,6 +50,10 @@ class AppState:
         self.mining_remote = None   # callable (peer, payload) -> the stored record if new (core.mining_remote)
         self.mining_resend = False  # a member came online: re-send our mining records (core's party loop)
         self.clips_view = None      # callable -> the Clips card's data (core.clips_info), set by core
+        self.intel = None           # IntelLedger (group intel: dossier + threat board, intel.py), set by core
+        self.intel_remote = None    # callable (peer, payload) -> the stored record if new (core.intel_remote)
+        self.intel_resend = False   # a member came online: re-send our intel records (core's party loop)
+        self.place_now = lambda: None   # set by core: a readable name for where you are (last quantum arrival)
         self.party_status = lambda: {}  # set by core: shared-ESP link status for the snapshot
         self.update_info = lambda: {}   # set by core: updater status
         self._outbox: list[dict] = []   # things to share with linked party members
@@ -142,6 +146,9 @@ class AppState:
         if any(c.isspace() for c in name):
             return None   # RSI handles have no spaces: this is a ship/object name (e.g. "MISC Hull C")
         shard = shard or self.shard
+        foe = self.intel is not None and self.intel.is_foe(name)
+        if foe and hint is None and not self._friendly(name):
+            hint = HOSTILE          # has destroyed a group member's ship (the hostile dossier)
         e = self.esp.get(name)
         prev_status = None
         new = e is None
@@ -184,6 +191,9 @@ class AppState:
         if status != FRIENDLY and (new or status != prev_status or gap > 300):
             sev = "bad" if status == HOSTILE else "warn"
             via = f" (seen by {remote})" if remote else ""
+            if foe:
+                n = self.intel.hits(name)
+                detail = f"{detail} - on the dossier: has hit your group {n} time{'s' if n != 1 else ''}"
             return self._feed({"ts": ts, "cat": "esp", "type": "esp_alert"},
                               f"{'HOSTILE' if status == HOSTILE else 'Unknown player'} nearby: {name}{via}",
                               sev, alert=True, detail=detail)
@@ -217,6 +227,10 @@ class AppState:
                     text = (f"{peer} mined a quality {rec['q']} {rec['hq_ore']} rock{where}: "
                             f"{rec.get('hq_scu')} SCU of it ({rec.get('scu')} SCU in all)")
                     items.append(self._feed({"ts": rec["ts"], "cat": "mining", "type": "party_mining"}, text, "good"))
+            elif k == "intel" and self.intel_remote:
+                rec = self.intel_remote(peer, p)
+                if rec:
+                    items.extend(self._remote_intel(peer, rec))
             elif k == "incident":
                 same = p.get("shard") == self.shard
                 near = ", ".join(p.get("nearby") or []) or "nobody logged nearby"
@@ -230,10 +244,49 @@ class AppState:
             self.dirty = True
             self._pending_items.extend(i for i in items if i)
 
+    def _remote_intel(self, peer: str, rec: dict) -> list:
+        """A member's ship was hit by a player (the threat feed), or they hit one. Old re-sent records only
+        update the dossier; fresh ones (under 15 min) are announced."""
+        fresh = time.time() - (ts_epoch(rec["ts"]) or 0) < 900
+        if self._friendly(rec["foe"]) or self._is_me(rec["foe"]):
+            return []
+        where = f" at {rec['place']}" if rec.get("place") else ""
+        same = bool(rec.get("shard")) and rec.get("shard") == self.shard
+        srv = f" on {rec.get('server') or '?'}" + (" (YOUR server)" if same else "")
+        items = []
+        if rec["e"] == "lost":
+            items.append(self._sight(rec["foe"], rec["ts"], "shared", f"{rec['what']} {peer}'s {rec.get('ship') or 'ship'}",
+                                     hint=HOSTILE, shard=rec.get("shard"), remote=peer))
+            if fresh:
+                n = self.intel.hits(rec["foe"]) if self.intel else 1
+                items.append(self._feed({"ts": rec["ts"], "cat": "esp", "type": "party_threat"},
+                                        f"THREAT: {rec['foe']} {rec['what']} {peer}'s {rec.get('ship') or 'ship'}"
+                                        f"{where}{srv}", "bad" if same else "warn", alert=True,
+                                        detail=f"hits on your group in the last 30 days: {n}"))
+        elif fresh:
+            items.append(self._feed({"ts": rec["ts"], "cat": "esp", "type": "party_kill"},
+                                    f"{peer} {rec['what']} {rec['foe']}'s {rec.get('ship') or 'ship'}{where}{srv}",
+                                    "good"))
+        return items
+
+    def _intel(self, e: str, foe: str | None, ts: str, ship: str | None, what: str, replay: bool):
+        """Your ship was hit by a player (e="lost"), or you hit one's (e="kill"): a record for the group's intel.
+        Also written while the log is read at start (same id, so nothing doubles); shared only when live - older
+        ones reach the group with the regular re-send."""
+        if self.intel is None or not foe or is_npc(foe) or self._is_me(foe) or any(c.isspace() for c in foe) \
+                or self._friendly(foe):
+            return
+        me = self.me["name"] or "you"
+        rec = {"id": f"{me}-{e}-{ts}-{foe}", "by": me, "e": e, "ts": ts, "foe": foe, "what": what, "ship": ship,
+               "place": self.place_now(), "server": self._server_label(self.shard), "shard": self.shard}
+        if self.intel.add(rec) and not replay:
+            self._outbox.append({"k": "intel", **{k: v for k, v in rec.items() if k != "by"}})
+
     def party_event(self, kind: str, peer: str, info: dict):
         with self.lock:
             if kind == "member_online":
                 self.mining_resend = True
+                self.intel_resend = True
                 self._pending_items.append(self._feed({"ts": _now_iso(), "cat": "esp", "type": "party_member"},
                                                       f"Shared sightings: {peer} is online", "muted"))
             elif kind == "key_changed":
@@ -462,6 +515,8 @@ class AppState:
             sev, title = "info", f"{ev['ship']} {what} by {killer or 'unknown'} ({ev['reason']})"
         items.append(self._feed(ev, title, sev, killer=killer, killer_npc=killer_npc,
                                 alert=bool(by_me and not mine and combat and not victim_npc and not replay)))
+        if mine and combat and killer and not killer_npc and not by_me and not rec["self_inflicted"]:
+            self._intel("lost", killer, ts, ev["ship"], what, replay)
         if killer and not killer_npc and not by_me:
             hostile = mine and combat and self.contact_status(killer) != FRIENDLY
             items.append(self._sight(killer, ts, "ship kill",
@@ -510,6 +565,8 @@ class AppState:
         """Someone whose ship was destroyed / disabled near you. Killed by you or a friend in a fight -> hostile."""
         if self._is_me(name):
             return None
+        if p["by_me"] and p["combat"]:
+            self._intel("kill", name, p["ts"], p["ship"], p["what"], p["replay"])
         hostile = p["combat"] and p["killer_friendly"] and not self._friendly(name)
         by = "you" if p["by_me"] else (p["killer"] or "unknown")
         detail = f"their {p['ship']} was {p['what']} by {by}" + ("" if p["combat"] else " (not combat)")
@@ -669,6 +726,8 @@ class AppState:
             self._last_death = d
             if not replay and self.clips is not None:
                 self.clips.auto("death", f"Killed by {d['killer']}" if d.get("killer") else "Died")
+        elif kind == "downed" and not replay and self.clips is not None:
+            self.clips.auto("downed", "Downed")
         if not replay and kind in ("death", "downed", "injury"):
             self._outbox.append({"k": "incident", "kind": kind, "how": how, "ts": ev["ts"], "shard": self.shard,
                                  "server": d["server"],
@@ -1105,6 +1164,7 @@ class AppState:
                 "servers": self.servers.summary(),
                 "logs": self.servers.scope_info(),
                 "clips": self.clips_view() if self.clips_view else None,
+                "intel": {"threats": self.intel.threats(), "dossier": self.intel.dossier()} if self.intel else None,
                 "flyers": flyers,
                 "party": self.party_status(),
                 "update": self.update_info(),

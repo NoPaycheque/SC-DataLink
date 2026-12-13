@@ -72,6 +72,9 @@ class MiningData:
     def _index(self):
         self.locations: dict = self.data.get("locations", {})
         self._by_norm = {}
+        for loc in self.locations.values():
+            if not loc.get("system"):   # the wiki's API leaves it empty (4.10): from the parent body
+                loc["system"] = _system_of(loc)
         for slug, loc in self.locations.items():
             self._by_norm[_norm(slug)] = slug
             self._by_norm[_norm(loc.get("name"))] = slug
@@ -199,6 +202,61 @@ class MiningData:
                              "cluster": [lo, hi], "p": round((g.get("p") or 0) * (d.get("p") or 0) / 100, 2),
                              "sums": [d["sig"] * n for n in range(1, max_n + 1)]})
         return rows
+
+
+    # ------------------------------------------------------------ ore finder
+    def ores(self) -> list[str]:
+        """Every ore that spawns anywhere (for the ore finder's picker)."""
+        return sorted({c["ore"] for loc in self.locations.values() for g in loc.get("groups", [])
+                       for d in g.get("deposits", []) for c in d.get("comp", []) if c.get("ore")})
+
+    def find_ore(self, ore: str, group: str | None = None, limit: int = 40) -> list[dict]:
+        """Where to go for an ore, best first: [{slug, name, system, type, parent, group, main, any, q, rocks}].
+        main = % of that kind's rocks there that are mostly this ore (e.g. a Quantainium rock), any = % of rocks
+        with at least some of it, q = the best quality it can have there, rocks = the deposits it's in,
+        share = % of all signatures there that are this kind (ties go to the place with more of them).
+        group: "Ship Mining", "Vehicle Mining" (ROC) or "FPS Mining" - None for all three."""
+        want = _norm(ore)
+        rows = []
+        for slug, loc in self.locations.items():
+            for g in loc.get("groups", []):
+                if g["group"] in ("Salvage", "Harvestables") or (group and g["group"] != group):
+                    continue
+                main = anyp = 0.0
+                q, rocks = 0, []
+                for d in g.get("deposits", []):
+                    comp = [c for c in d.get("comp", []) if _norm(c.get("ore")) == want]
+                    if not comp:
+                        continue
+                    p = d.get("p") or 0
+                    anyp += p
+                    if _norm((d.get("comp") or [{}])[0].get("ore")) == want:
+                        main += p
+                    q = max([q] + [int((c.get("q") or [0, 0])[-1]) for c in comp])
+                    rocks.append(d["name"])
+                if anyp:
+                    rows.append({"slug": slug, "name": loc.get("name"), "system": loc.get("system"),
+                                 "type": loc.get("type"), "parent": loc.get("parent"), "group": g["group"],
+                                 "main": round(main, 1), "any": round(min(anyp, 100), 1), "q": q,
+                                 "share": g.get("p"),     # % of everything that spawns there that's this kind
+                                 "rocks": sorted(set(rocks))[:6]})
+        rows.sort(key=lambda r: (-r["main"], -r["any"], -(r["share"] or 0), -r["q"], r["name"] or ""))
+        return rows[:limit]
+
+
+STANTON_BODIES = {"stanton", "hurston", "crusader", "arccorp", "microtech"}
+
+
+def _system_of(loc: dict) -> str | None:
+    parent = (loc.get("parent") or loc.get("name") or "").strip()
+    low = parent.lower()
+    if low in STANTON_BODIES:
+        return "Stanton"
+    if low.startswith("pyro"):
+        return "Pyro"
+    if low.startswith("nyx"):
+        return "Nyx"
+    return None
 
 
 def _deposit_label(group: str, d: dict) -> str:

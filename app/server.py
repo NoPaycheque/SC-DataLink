@@ -171,6 +171,9 @@ def make_handler(app: "Companion"):
                 return self._json(app.usercfg_info())
             if path == "/api/mining_places":
                 return self._json(app.mining_places())
+            if path == "/api/mining_find":                 # ?ore=Quantainium (Raw)&group=Ship Mining
+                q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+                return self._json(app.mining_find(q.get("ore", ""), q.get("group", "")))
             if path == "/api/mining_decode":               # ?sig=8000&place=cru-l1
                 q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
                 return self._json(app.mining_decode(q.get("sig", ""), q.get("place", "")))

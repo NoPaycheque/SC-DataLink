@@ -220,3 +220,7 @@ button.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 5
 .badge.count { background: transparent; color: var(--accent); border: 1px solid var(--accent); font-weight: 600;
   padding: 0 5px; line-height: 15px; }
 .badge.attn { background: var(--warn); color: var(--on-accent); }
+/* group intel + ore finder */
+.bad-text { color: var(--bad); }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover td { background: rgba(255,255,255,0.04); }

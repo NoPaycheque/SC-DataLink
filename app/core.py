@@ -27,6 +27,8 @@ from .rtss_setup import RtssManager
 from .update import Updater, restart_into
 from .screen import ScreenWatcher, ServerNameReader
 from .wallet import WalletLedger, WalletReader
+from .intel import IntelLedger, pretty_dest
+from .intel import clean_record as clean_intel
 from .mining import MiningData, MiningLedger, MiningReader, clean_record
 from .usercfg import UserCfg
 from .clips import Clips, Hotkey, parse_hotkey
@@ -109,6 +111,10 @@ class Companion:
                                    ship=self._current_ship_class)
         self.state.mining_view = self.mining_info
         self.state.mining_remote = self.mining_remote
+        self.intel = IntelLedger(self.root / "intel.json")
+        self.state.intel = self.intel
+        self.state.intel_remote = self.intel_remote
+        self.state.place_now = self._place_now
         self.usercfg = UserCfg(self.root / "usercfg_backups")
         self.clips = Clips(self.settings, self.stop_event, self._mark_dirty)
         self.state.clips = self.clips
@@ -416,6 +422,7 @@ class Companion:
         one message every ~5 s."""
         queue = ShareQueue()
         mining_sent = 0.0          # when our mining records were last re-sent (see docs/mining.md)
+        intel_sent = 0.0           # ... and our intel records (docs/intel.md)
 
         def on_message(sender, item):
             queue.note_remote(item)                 # someone already shared it -> we won't repeat it
@@ -446,9 +453,15 @@ class Companion:
                 for msg in outbox:
                     queue.add(msg)
                 if self.party.state != "connected":
-                    # can't send right now: don't build up a backlog - except mining records (they're records)
-                    queue.pending = [p for p in queue.pending if p.get("k") == "mine"][-300:]
+                    # can't send right now: don't build up a backlog - except mining and intel records
+                    queue.pending = [p for p in queue.pending if p.get("k") in ("mine", "intel")][-300:]
                     continue
+                if self.state.intel_resend or time.time() - intel_sent > MINING_RESEND_S:
+                    # the same for intel: our records of the last day, so the dossier agrees for everyone
+                    self.state.intel_resend = False
+                    intel_sent = time.time()
+                    for r in self.intel.own(self.state.me.get("name") or "you"):
+                        queue.add({"k": "intel", **{k: v for k, v in r.items() if k != "by"}})
                 if self.state.mining_resend or time.time() - mining_sent > MINING_RESEND_S:
                     # Re-send our own mining records of the last 12 h, so members who were offline, joined
                     # late or missed a message end up with the same tally (they drop ones they already have).
@@ -536,6 +549,7 @@ class Companion:
         if kind == "replay_done":
             self.replaying = False
             self.store.flush()
+            self.intel.flush()
             self.broadcaster.send("bootstrap", self.bootstrap())
         elif kind == "log_reset":
             self.parser.reset()
@@ -562,6 +576,7 @@ class Companion:
                 self.broadcaster.send("state", self.state.snapshot())
             if time.time() - last_flush > 5:
                 self.store.flush()
+                self.intel.flush()
                 last_flush = time.time()
             left = self.auto_close_in()
             if left is not None and left <= 0 and not self.quit_requested:
@@ -804,6 +819,24 @@ class Companion:
         t = time.time() - 12 * 3600
         return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t)) + ".000Z"
 
+    def intel_remote(self, peer: str, payload: dict) -> dict | None:
+        """A group member's intel record (who hit whom): stored if new."""
+        rec = clean_intel(payload, peer)
+        if rec and self.intel.add(rec):
+            self._mark_dirty()
+            return rec
+        return None
+
+    def _place_now(self) -> str | None:
+        """Where you are, as well as the log tells: your last quantum arrival, e.g. "CRU-L1" or "Yela"."""
+        dest = self.state.location.get("arrived")
+        if not dest:
+            return None
+        slug = self.mining_data.place_for(dest)
+        if slug:
+            return self.mining_data.locations[slug].get("name") or slug
+        return pretty_dest(dest)
+
     def mining_remote(self, peer: str, payload: dict) -> dict | None:
         """A group member's mining record (decrypted, signature checked): stored if new."""
         rec = clean_record(payload, peer)
@@ -829,6 +862,12 @@ class Companion:
     def mining_places(self) -> dict:
         """GET /api/mining_places: every location with mining data (the Mining tab's location picker)."""
         return {"places": self.mining_data.place_list(), "data_version": self.mining_data.version}
+
+    def mining_find(self, ore: str = "", group: str = "") -> dict:
+        """GET /api/mining_find?ore=Quantainium%20(Raw)[&group=Ship%20Mining]: the ore finder."""
+        d = self.mining_data
+        group = group if group in ("Ship Mining", "Vehicle Mining", "FPS Mining") else None
+        return {"ores": d.ores(), "ore": ore, "group": group, "rows": d.find_ore(ore, group) if ore else []}
 
     def mining_decode(self, value: str, place: str = "") -> dict:
         """GET /api/mining_decode?sig=8000[&place=cru-l1]: decode a signature typed in by hand."""

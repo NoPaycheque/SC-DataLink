@@ -115,6 +115,19 @@
         <a href="#group" class="small" onclick="showTab('group')">manage group</a></div>
       <div id="party-links"></div>
     </div>
+    <div class="card" id="threat-card">
+      <div class="card-head"><h2>Threat board</h2><span class="muted small">your group's ships hit by players, last 30 min</span></div>
+      <table class="tbl" id="threats"></table>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Hostile dossier</h2>
+        <input id="dossier-search" placeholder="Search..." type="search">
+        <span class="muted small">everyone who destroyed or disabled a group member's ship, last 30 days</span></div>
+      <div class="note small" style="margin-top:0">Built from every member's own log and shared in the group's encrypted messages.
+        A player on it shows up as <b>hostile</b> the moment the log names them near you. "Where" is the last quantum
+        destination of the member who was hit, so it can be a little off.</div>
+      <table class="tbl" id="dossier"></table>
+    </div>
     <div class="esp-controls">
       <input id="esp-search" placeholder="Search players..." type="search">
       <label class="toggle"><input type="checkbox" id="esp-active-only"> nearby now only</label>
@@ -329,6 +342,13 @@
     <div class="card"><div class="card-head"><h2>What spawns here</h2><span class="muted small" id="mine-chart-note"></span></div>
       <div class="note small">Signature for 1-8 rocks of each kind. Bold = a cluster size that actually spawns.</div>
       <table class="tbl" id="mine-chart"></table></div>
+    <div class="card"><div class="card-head"><h2>Ore finder</h2>
+        <select id="ore-pick"><option value="">Pick an ore...</option></select>
+        <select id="ore-kind"><option value="">Ship, ROC and hand mining</option><option>Ship Mining</option>
+          <option value="Vehicle Mining">ROC (vehicle) mining</option><option value="FPS Mining">Hand (FPS) mining</option></select></div>
+      <div class="note small" style="margin-top:0"><b>Mostly</b> = share of that kind's rocks there that are mainly this ore.
+        <b>Some</b> = rocks with any of it. Click a place to make it your mining location.</div>
+      <table class="tbl" id="ore-find"></table></div>
     <div class="grid2">
       <div class="card"><div class="card-head"><h2>Cargo hold</h2></div><div id="mine-cargo-head"></div><table class="tbl" id="mine-cargo"></table></div>
       <div class="card"><div class="card-head"><h2>Rocks you scanned here</h2></div><table class="tbl" id="mine-tally"></table>

@@ -12,6 +12,7 @@ These docs are for whoever works on the code next, a person or an LLM. They expl
 | [dashboard.md](dashboard.md) | changing the web UI or the data the server sends it (SSE events, snapshot, performance rules) |
 | [fps-and-overlay.md](fps-and-overlay.md) | touching the FPS counter, PresentMon, RivaTuner or the overlay window |
 | [sharing-and-relay.md](sharing-and-relay.md) | touching groups and shared ESP (codes, encryption, Nostr relays, a group's own relay) or update downloads |
+| [intel.md](intel.md) | group intel: the hostile dossier and threat board (Sightings tab), and how its records are shared |
 | [mining.md](mining.md) | the Mining tab: signature decoding, spawn data per location (and updating it each patch), reading the mining HUD |
 | [usercfg.md](usercfg.md) | the game's USER.cfg settings on Settings → Performance: what the game accepts, how "applied / ignored" is read from Game.log |
 | [clips.md](clips.md) | game clips through OBS's replay buffer: setup, automatic clips, the OBS WebSocket protocol |

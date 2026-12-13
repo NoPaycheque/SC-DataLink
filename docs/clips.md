@@ -44,5 +44,5 @@ Then:
     administrator window is in front (checked 2026-12-12: StarCitizen.exe elevated, obs64.exe not).
   - **Why reading the key state works:** SC DataLink runs as administrator too, so it can. The game still receives
     the keys. There's one save per press, at most one every 2 s.
-- **Hooks:** `AppState._record_incident` (death) and `_on_vehicle_destroyed` (your ship lost, a ship you destroyed)
+- **Hooks:** `AppState._record_incident` (death, downed) and `_on_vehicle_destroyed` (your ship lost, a ship you destroyed)
   call `clips.auto()`. They never fire during replay.

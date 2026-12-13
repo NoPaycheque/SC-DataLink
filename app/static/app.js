@@ -392,8 +392,33 @@ $("#grp-relays-save").onclick = async () => {
   $("#grp-relays-msg").textContent = "saved - reconnecting";
   setTimeout(() => { $("#grp-relays-msg").textContent = ""; }, 4000);
 };
+// ---------------------------------------------- group intel (Sightings tab, intel.py)
+function renderIntel() {
+  const I = S.intel;
+  if (!I) return;
+  table("#threats", ["When", "Who", "What happened", "Where", "Server"], I.threats.map((r) => `<tr>
+    <td>${esc(ago(r.ts))}</td><td><b class="bad-text">${esc(r.foe)}</b></td>
+    <td>${esc(r.what)} ${esc(r.by)}'s ${esc(r.ship || "ship")}</td><td>${esc(r.place || "-")}</td>
+    <td>${esc(r.server || "-")}${r.shard && r.shard === S.shard ? ' <span class="tag bad">your server</span>' : ""}</td></tr>`),
+    "Quiet: nobody in your group lost a ship to a player in the last 30 minutes.");
+  const q = $("#dossier-search").value.trim().toLowerCase();
+  const pairs = (l) => (l || []).map(([n, c]) => `${esc(n)}${c > 1 ? " ×" + c : ""}`).join(", ");
+  const rows = I.dossier.filter((d) => !q || d.name.toLowerCase().includes(q)
+    || (d.victims || []).some(([n]) => n.toLowerCase().includes(q)));
+  table("#dossier", ["Player", "Hits#", "Hit", "Ships they took", "We got them#", "They fly", "Where", "Last seen"], rows.map((d) => `<tr>
+    <td><b>${esc(d.name)}</b></td>
+    <td class="num" title="${d.destroyed} destroyed, ${d.hits - d.destroyed} disabled">${d.hits}</td>
+    <td>${pairs(d.victims)}</td><td>${pairs(d.our_ships)}</td>
+    <td class="num">${d.lost_to_us || ""}</td><td>${pairs(d.their_ships) || '<span class="muted">-</span>'}</td>
+    <td>${pairs(d.places) || "-"}</td>
+    <td>${esc(ago(d.last))}${d.last_place ? `<div class="muted small">${esc(d.last_place)}${d.last_server ? " · " + esc(d.last_server) : ""}</div>` : ""}</td></tr>`),
+    q ? "Nobody on the dossier matches." : "Nobody has hit your group yet (or nobody in it runs SC DataLink 0.17.6+).");
+}
+$("#dossier-search").oninput = () => renderIntel();
+
 function renderEsp() {
   renderParty();
+  renderIntel();
   $("#esp-win").textContent = S.settings.esp_active_minutes;
   const q = $("#esp-search").value.trim().toLowerCase();
   const onlyActive = $("#esp-active-only").checked;
@@ -801,6 +826,7 @@ function renderMining() {
   const M = S.mining;
   if (!M) return;
   if (minePlaces === null) { minePlaces = []; loadMinePlaces(); }
+  if (oreFind === null) renderOreFind();
   const sel = $("#mine-place");
   if (document.activeElement !== sel) {
     const autoName = M.auto_place ? (minePlaces.find((p) => p.slug === M.auto_place) || {}).name || M.auto_place : "unknown";
@@ -889,6 +915,32 @@ $("#mine-grp-copy").onclick = () => {
     .concat(G.log.slice().reverse().map((r) => `  ${tLocal(r.ts)} ${r.player}: ${r.hq_ore} q${r.q}, ${r.hq_scu} SCU of it (${r.scu} in all)${r.place_name ? " at " + r.place_name : ""}`));
   if (Object.keys(G.ores).length) lines.push(`Total: ${Object.entries(G.ores).map(([k, v]) => `${k} ${v}`).join(", ")} SCU`);
   copyText(lines.join("\n"), "mining tally");
+};
+// ore finder (Mining tab)
+let oreFind = null;      // last /api/mining_find answer
+async function loadOreFind() {
+  const ore = $("#ore-pick").value, kind = $("#ore-kind").value;
+  try { oreFind = await (await fetch(`/api/mining_find?ore=${encodeURIComponent(ore)}&group=${encodeURIComponent(kind)}`)).json(); }
+  catch { oreFind = { ores: [], rows: [] }; }
+  renderOreFind();
+}
+function renderOreFind() {
+  if (oreFind === null) { oreFind = { ores: [], rows: [] }; loadOreFind(); return; }
+  const sel = $("#ore-pick");
+  if (sel.options.length <= 1 && oreFind.ores.length)
+    sel.innerHTML = `<option value="">Pick an ore...</option>` + oreFind.ores.map((o) => `<option>${esc(o)}</option>`).join("");
+  const kind = { "Ship Mining": "ship", "Vehicle Mining": "ROC", "FPS Mining": "hand" };
+  table("#ore-find", ["Place", "Kind", "Mostly#", "Some#", "Best quality#", "Rocks it's in"], oreFind.rows.map((r) => `<tr class="clickable" data-slug="${esc(r.slug)}" title="Make this your mining location">
+    <td><b>${esc(r.name)}</b> <span class="muted small">${esc([r.type, r.parent && r.parent !== r.system ? r.parent : "", r.system].filter(Boolean).join(" · "))}</span></td>
+    <td>${esc(kind[r.group] || r.group)}</td><td class="num">${r.main ? r.main + "%" : "-"}</td><td class="num">${r.any}%</td>
+    <td class="num">${r.q || "-"}</td><td class="small">${esc(r.rocks.join(", "))}</td></tr>`),
+    $("#ore-pick").value ? "That ore doesn't spawn for this kind of mining." : "Pick an ore to see where it spawns.");
+}
+$("#ore-pick").onchange = loadOreFind;
+$("#ore-kind").onchange = loadOreFind;
+$("#ore-find").onclick = (e) => {
+  const tr = e.target.closest("tr[data-slug]");
+  if (tr) { saveSettings({ mining_place: tr.dataset.slug }); $("#mine-place").value = tr.dataset.slug; }
 };
 $("#mine-decode").oninput = async (e) => {
   const v = e.target.value.replace(/[^0-9]/g, "");

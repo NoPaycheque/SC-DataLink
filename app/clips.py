@@ -181,7 +181,8 @@ class Clips(threading.Thread):
     def auto(self, kind: str, reason: str):
         """A death / ship loss / kill from the log: save a little later so the aftermath is in the clip."""
         if not self.settings.get("clips_on") or not self.settings.get(
-                {"death": "clip_on_death", "ship_lost": "clip_on_death", "kill": "clip_on_kill"}[kind]):
+                {"death": "clip_on_death", "downed": "clip_on_death", "ship_lost": "clip_on_death",
+                 "kill": "clip_on_kill"}[kind]):
             return
         delay = max(5.0, min(30.0, float(self.settings.get("clip_delay") or 12)))
         now = time.time()

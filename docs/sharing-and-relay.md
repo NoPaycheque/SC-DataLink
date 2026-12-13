@@ -56,6 +56,8 @@ signature = Ed25519(AAD | t | handle.lower() | payload JSON)  with the sender's 
     rock's best ore and quality from its scan; quality 700+ makes it a "quality rock" in the group's log. Each has a stable `id`; receivers keep it once
     (`MiningLedger.add_group`). Older apps ignore the kind, and relays can't see it, so the relay server needs no
     change. See [mining.md](mining.md#group-tally).
+  - `intel` (0.17.6+): a player destroyed or disabled your ship (`e: "lost"`), or you did theirs (`e: "kill"`), with
+    ship, place and server. Same `id` rules as `mine`. See [intel.md](intel.md).
 
 The handling code is `AppState.apply_remote`.
 
@@ -68,9 +70,10 @@ The handling code is `AppState.apply_remote`.
 - never re-sends a sighting the group already has, including ones someone else shared first;
 - re-shares an unchanged sighting at most every 15 min;
 - sends at most one bundled message per ~5 s;
-- keeps `mine` records while disconnected (they're records; everything else is dropped), up to 300;
+- keeps `mine` and `intel` records while disconnected (they're records; everything else is dropped), up to 300;
 - re-sends your own `mine` records of the last 12 h every 30 min and when a member comes online, in chunks of 40
-  per message, so members who were offline end up with the same tally.
+  per message, so members who were offline end up with the same tally; the same for your `intel` records of the
+  last 24 h.
 
 ## Transports
 `GroupNet` chooses the transport from the settings:

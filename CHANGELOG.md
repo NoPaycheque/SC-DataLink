@@ -4,6 +4,21 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.17.6] - 2026-12-12
+### Added
+- **Hostile dossier (Sightings tab).** Everyone who has destroyed or disabled a group member's ship in the last 30 days, built from every member's own log and shared in the group's encrypted messages. For each player: how often they hit the group, who and which ships, how often you got them back and what they fly, where it happened, and when they were last seen. Before you take on someone, check whether they've been hunting your friends.
+  - **Hostile on sight:** a player on the dossier counts as hostile the moment the log names them near you. The alert says how many times they've hit your group.
+  - Members of your group never show up on it (friendly fire), and neither do your friendlies.
+- **Threat board and live threat alerts.** When a group member loses a ship to a player, everyone gets "THREAT: X destroyed Dave's Golem at CRU-L1 on use1b #350" straight away, red when it's your server. Everyone knows a hostile is at that spot before they jump in. The board on the Sightings tab lists the last 30 minutes. A member's kill shows as a green line.
+  - Where it happened is the member's last quantum destination (a mining spot, station, city or jump point), so it can be a little off.
+  - Only ship destructions count: the game doesn't log on-foot kills.
+  - Older versions ignore these records, and the relay server needs no update. Each app re-sends its records of the last day every 30 minutes, so members who were offline catch up.
+- **Ore finder (Mining tab).** Pick an ore, and optionally ship, ROC or hand mining, and see where it spawns, ranked by how many of the rocks there are mainly that ore, with the best quality it comes in. Click a place to make it your mining location.
+- **Automatic clips when you're downed**, as well as when you die, lose a ship or get a kill (setting "clip when I die").
+
+### Fixed
+- **Mining locations had no star system** (the wiki's data leaves it empty), so the location picker grouped everything under "?". The system now comes from the planet or moon.
+
 ## [0.17.5] - 2026-12-12
 This release also brings **0.17.4, which wasn't published on its own: game clips through OBS Studio's replay buffer** (a hotkey that works inside Star Citizen, and automatic clips when you die, lose a ship or get a kill). See its notes below.
 
