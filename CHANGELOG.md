@@ -4,6 +4,10 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.19.1] - 2026-12-13
+### Fixed
+- **The grid background fills the whole window again.** It stopped just below the content, so short pages had a hard edge halfway down. The page now always takes at least the full window height.
+
 ## [0.19.0] - 2026-12-13
 ### Changed
 - **Mining and Economy tabs redone** to match Sightings and Combat, with one slim bar of sub-tabs and the long explanations moved into "?" tooltips.

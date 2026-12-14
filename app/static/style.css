@@ -14,6 +14,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--page); color: var(--text);
   font: 14px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif; }
+body { min-height: 100vh; }   /* the grid background is on body: it must fill the window, not stop under short content */
 code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; }
 .muted { color: var(--text-2); }
 .small { font-size: 12px; }
