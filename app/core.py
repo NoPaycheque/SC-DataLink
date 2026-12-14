@@ -1014,9 +1014,13 @@ class Companion:
         if not self._advisor_lock.acquire(blocking=False):
             return {"ok": False, "error": "a scan is already running"}
         try:
-            path = (self.install or {}).get("path")
-            exe = os.path.join(path, "Bin64", "StarCitizen.exe") if path else None
-            self._advisor_last = advisor.scan(path, exe, bool(self.state.game_running))
+            cfg = {}
+            info = self.usercfg.info(self.install, bool(self.state.game_running)) if self.install else {}
+            for r in info.get("rows") or []:
+                if r.get("value") is not None:
+                    for n in r.get("names") or [r["name"]]:
+                        cfg[n] = r["value"]
+            self._advisor_last = advisor.scan(self.install, bool(self.state.game_running), cfg)
         except Exception as e:  # never let a scan take the app down
             log.exception("advisor scan failed")
             self._advisor_last = {"ok": False, "error": str(e)}

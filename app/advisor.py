@@ -606,13 +606,27 @@ def summary(items: list[dict]) -> dict:
     return out
 
 
-def scan(install_path: str | None, game_exe: str | None = None, game_running: bool = False) -> dict:
+def scan(install: dict | None, game_running: bool = False, cfg: dict | None = None) -> dict:
+    """The PC checks plus the Star Citizen settings advice (gameperf.py, from the player's own Game.log files).
+    cfg = SC DataLink's USER.cfg values."""
     if not IS_WINDOWS:
         return {"ok": False, "error": "the PC advisor is for Windows"}
-    f = collect(install_path, game_exe, game_running)
+    t0 = time.time()
+    path = (install or {}).get("path")
+    exe = os.path.join(path, "Bin64", "StarCitizen.exe") if path else None
+    f = collect(path, exe, game_running)
     items = evaluate(f)
+    try:
+        from . import gameperf
+        ram = sum(m.get("gb") or 0 for m in (f.get("ram") or {}).get("modules") or []) or None
+        game = gameperf.scan(install, cfg, ram)
+    except Exception as e:  # the PC part still shows
+        log.exception("advisor: game settings analysis failed")
+        game = {"items": [], "error": str(e)}
+    items += game.get("items", [])
     return {"ok": True, "ts": datetime.now().astimezone().isoformat(timespec="seconds"), "items": items,
-            "summary": summary(items), "scan_s": f.get("scan_s"), "game_running": game_running}
+            "summary": summary(items), "scan_s": round(time.time() - t0, 1),
+            "game_running": game_running, "game": {k: game.get(k) for k in ("verdict", "basis", "setup")}}
 
 
 def open_target(key: str) -> dict:

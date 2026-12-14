@@ -900,7 +900,7 @@ const ADV_LABEL = { bad: "Fix this", warn: "Worth changing", info: "Suggestion",
 const ADV_OPEN = { gamemode: "Open Game Mode", graphics: "Open Graphics settings", captures: "Open Captures",
   display: "Open Display settings", storage: "Open Storage", power: "Open Power settings", powerplan: "Open Power Options",
   pagefile: "Open Performance Options", coreisolation: "Open Core isolation", taskmgr: "Open Task Manager",
-  shaders: "Open shader cache folder" };
+  shaders: "Open shader cache folder", gamecfg: "Open Game settings" };
 async function loadAdvisor() {
   adv = null;
   try { adv = await (await fetch("/api/advisor")).json(); } catch { adv = { ok: false }; }
@@ -922,14 +922,22 @@ function renderAdvisor() {
   if (!adv.ok) { html(box, `<div class="card"><div class="empty">${esc(adv.error || "The scan didn't work.")}</div></div>`); return; }
   $("#adv-when").textContent = `scanned ${tLocal(adv.ts)}${adv.game_running ? " (game running)" : ""}`;
   const items = [...adv.items].sort((a, b) => ADV_ORDER[a.status] - ADV_ORDER[b.status]);
-  const todo = items.filter((i) => i.status !== "good"), good = items.filter((i) => i.status === "good");
-  const n = adv.summary;
-  const chips = `<div class="statchips">
-    <span class="statchip bad"><b>${n.bad}</b> to fix</span><span class="statchip"><b>${n.warn}</b> worth changing</span>
-    <span class="statchip"><b>${n.info}</b> suggestions</span><span class="statchip good"><b>${n.good}</b> look good</span></div>`;
-  html(box, `<div class="card"><div class="card-head"><h2>Suggestions</h2>${chips}</div>
-      ${todo.length ? todo.map(advRow).join("") : '<div class="empty">Nothing to change - your PC is set up well for Star Citizen.</div>'}</div>
-    ${good.length ? `<div class="card"><details><summary><b>Looks good (${good.length})</b></summary>${good.map(advRow).join("")}</details></div>` : ""}`);
+  const pc = items.filter((i) => i.group !== "game"), game = items.filter((i) => i.group === "game");
+  const count = (list) => list.reduce((n, i) => (n[i.status] = (n[i.status] || 0) + 1, n), {});
+  const chips = (n) => `<div class="statchips">
+    <span class="statchip bad"><b>${n.bad || 0}</b> to fix</span><span class="statchip"><b>${n.warn || 0}</b> worth changing</span>
+    <span class="statchip"><b>${n.info || 0}</b> suggestions</span><span class="statchip good"><b>${n.good || 0}</b> look good</span></div>`;
+  const card = (title, list, intro, emptyText) => {
+    const todo = list.filter((i) => i.status !== "good"), good = list.filter((i) => i.status === "good");
+    return `<div class="card"><div class="card-head"><h2>${title}</h2>${chips(count(list))}</div>${intro}
+      ${todo.length ? todo.map(advRow).join("") : `<div class="empty">${emptyText}</div>`}
+      ${good.length ? `<details class="adv-good"><summary>Looks good (${good.length})</summary>${good.map(advRow).join("")}</details>` : ""}</div>`;
+  };
+  const g = adv.game || {};
+  const gameIntro = g.verdict ? `<div class="note small" style="margin-top:0"><b>${esc(g.verdict)}</b><br>
+    <span class="muted">Read from the performance summaries the game writes to Game.log, ${esc(g.basis || "")}.</span></div>` : "";
+  html(box, card("Your PC", pc, "", "Nothing to change - your PC is set up well for Star Citizen.")
+    + (game.length ? card("Star Citizen settings", game, gameIntro, "Your game settings suit your PC.") : ""));
 }
 $("#adv-scan").onclick = async () => {
   const b = $("#adv-scan");
@@ -941,6 +949,7 @@ $("#adv-scan").onclick = async () => {
 $("#adv-results").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-adv-open]");
   if (!b) return;
+  if (b.dataset.advOpen === "gamecfg") { showTab("gamecfg"); return; }
   const r = await post("/api/advisor_open", { key: b.dataset.advOpen });
   if (r && !r.ok) toast(r.error || "Couldn't open it", "bad");
 });

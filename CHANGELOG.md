@@ -4,6 +4,16 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.19.10] - 2026-12-14
+### Added
+- **Star Citizen settings advice in the PC advisor.** The scan now also reads the performance summary the game writes to Game.log each time a level unloads, along with the resolution, upscaler and render scale it was using. It works out whether the CPU, the graphics card or memory held the game back in your slowest areas and in lighter ones, then suggests settings for that:
+  - less upscaling when the graphics card has room to spare and upscaling only softens the picture;
+  - upscaling on, or one step further, when the graphics card is the limit;
+  - view distance, lights and particles when the CPU is the limit;
+  - your FPS cap and VSync, hitches, and memory.
+
+  Why: the right settings depend on what limits your PC. Lowering the resolution does nothing on a CPU-limited PC, and upscaling you don't need costs sharpness for nothing. The game only times the graphics card while its info overlay is on, so when that's missing the advice says so and infers the CPU limit from the CPU figures.
+
 ## [0.19.9] - 2026-12-14
 ### Added
 - **PC advisor** (Settings -> PC advisor). Click "Scan my PC" and SC DataLink checks what most often makes Star Citizen run slower than it could, then lists suggestions with the gain to expect and a button that opens the right Windows page. It checks:

@@ -40,3 +40,27 @@ inside the Terms of Service ([terms-of-service.md](terms-of-service.md)) and avo
 | Shader cache | folders from old game versions (info) | Wasted space; a clean rebuild after patches helps stutters |
 | OBS | x264 / CPU encoder (bad), 4K output (info) | Encoding on the CPU costs FPS |
 | Background programs | any program using ≥ 1.5 GB | Memory the game could use |
+
+## Star Citizen settings
+`app/gameperf.py` adds a second card to the same scan, from the player's own Game.log and the newest LogBackups
+(up to 8 files from the last 21 days). What the game writes there:
+
+| Log line | Used for |
+|---|---|
+| `=== Level Profile Statistics===` block: Frames, Memory (Committed / WorkingSet), `CPU (MainThread)`, `CPU (WholeFrame)`, `GPU`, each with FPS, ms and frame-time buckets `<16 <20 <25 <30 <35 <40 <45 <50 slower` | What limited each level, hitches, memory use |
+| `Change resolution: 3840x2160 (Borderless at 240.000Hz)` | Output resolution, window mode, refresh |
+| `FSR initialized successfully` (or DLSS / XeSS / TSR) | Which upscaler |
+| `Reallocating render resources with scale factor 0.67 (2560x1440)` | The render scale (1.00 = native) |
+| `31831MB physical memory installed, 18974MB available` | Memory free when the game started |
+
+- **The GPU row is only written while the game's info overlay is on** (`r_DisplayInfo` ≥ 1). Without it a level
+  still counts as CPU-limited when the main thread takes ≥ 90% of the frame time; otherwise "unknown", and the advice
+  asks for one session with the overlay on.
+- A level is **GPU-limited** when GPU time ≥ 85% of the frame time, **CPU-limited** at ≤ 70%, in between "both".
+  Levels under 3000 frames or with the GPU idling above 400 FPS (menu, loading) are skipped.
+- It looks at the **slowest quarter of play** (by frames) and the **faster half**, using levels with the current
+  resolution and render scale when there are at least 15 000 frames of them.
+- Suggestions: less upscaling when the CPU is the limit and the graphics card would still keep up at a higher render
+  scale in both busy and light areas (GPU time scaled by the pixel count, a rough estimate); upscaling on / one step
+  further and GPU-heavy settings when the graphics card limits; view distance, lights and particles (USER.cfg) when
+  the CPU limits; the FPS cap; VSync in USER.cfg; hitches (frames over 50 ms); memory; windowed mode.

@@ -25,7 +25,7 @@ feature against this page **before** building it. `tests/test_tos_compliance.py`
 | Shares with your group what a member would say **out loud**: "X destroyed my ship", "I destroyed X's ship", "I died / was downed", mining records | It's word of mouth, end-to-end encrypted, and kept for one day |
 | Reads **your own screen** for your balance, mining scans, the server name and death screenshots | It reads what you're looking at, the way mining tools do |
 | FPS counter (PresentMon / Windows events), RivaTuner overlay through RTSS's own interface, OBS clips, USER.cfg editor, power plan and process priority | Standard PC tools. Nothing touches the game's files or memory. USER.cfg is the game's own user config |
-| PC advisor: on request, reads hardware info, Windows settings, OBS's config and the size of the game's shader cache folders, and suggests changes | It only reads the PC's own settings and changes nothing; the player makes every change. Nothing about the game's memory, files or other players ([pc-advisor.md](pc-advisor.md)) |
+| PC advisor: on request, reads hardware info, Windows settings, OBS's config, the size of the game's shader cache folders and the performance summaries in your own Game.log, and suggests changes | It only reads the PC's own settings and changes nothing; the player makes every change. Nothing about the game's memory, files or other players ([pc-advisor.md](pc-advisor.md)) |
 | Uses community data: the Star Citizen Wiki for mining spawns, the exec hangar cycle | It's public data that doesn't come from the game |
 
 ## What SC DataLink does NOT do (removed in 0.19.4)
