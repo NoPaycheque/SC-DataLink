@@ -4,6 +4,10 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.18.10] - 2026-12-13
+### Changed
+- **Servers tab moved after Clips:** Overview, Combat, Sightings, Mining, Blueprints, Economy, Frequent Flyers, Group, Clips, Servers, Settings.
+
 ## [0.18.9] - 2026-12-13
 ### Changed
 - **Tabs reordered** to how they're used: Overview, Combat, Sightings, Mining, Blueprints, Economy, Frequent Flyers, Servers, Group, Clips, Settings.
