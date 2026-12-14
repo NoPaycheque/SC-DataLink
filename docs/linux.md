@@ -13,7 +13,7 @@ inside that Wine prefix, so the same app works there.
 |---|---|
 | Reading `Game.log` live, the dashboard, all its tabs | The **FPS counter** (PresentMon / RivaTuner). On Linux, use [MangoHud](https://github.com/flightlessmango/MangoHud) |
 | Group sighting sharing (Nostr relays, your group's own relay) | **Screen reading**: the balance off the mobiGlas, claim fees, the server name off the connect screen. (A Tesseract OCR version could come later; on Wayland, screen capture is blocked anyway) |
-| Economy (from the log), contracts, servers, frequent flyers | **Installing updates itself.** The AppImage tells you when a new version is out; download it from the release page |
+| Economy (from the log), contracts, servers | **Installing updates itself.** The AppImage tells you when a new version is out; download it from the release page |
 | Choosing a browser for the dashboard | |
 
 ## Getting it

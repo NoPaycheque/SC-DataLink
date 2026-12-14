@@ -1,7 +1,7 @@
 # Group intel: who hit the group today, and the threat board
 
 `app/intel.py` (`IntelLedger`, `clean_record`, `pretty_dest`), wired in `AppState` and `core.Companion`. Shown on the
-**Sightings** tab.
+**Group** tab (threat board) and in the live feed.
 
 ## What makes a record
 Only `<Vehicle Destroyed>` lines (see [game-log.md](game-log.md)), in `AppState._on_vehicle_destroyed`:
@@ -29,10 +29,9 @@ A record is `{id, by, e, ts, foe, what: destroyed|disabled, ship, place, server,
 - **Threat board:** the group's `lost` records of the last 30 min.
 - **No dossier.** Until 0.19.3 the records built a 30-day "hostile dossier", a long-term list of players and
   their kills. It was removed to stay well inside the Terms of Service ([terms-of-service.md](terms-of-service.md)).
-- **Live:** a fresh (< 15 min) remote `lost` record makes a `THREAT:` feed alert (red when it's your server) and a
-  hostile sighting of the foe. A remote `kill` makes a green feed line.
-- **Hostile on sight:** a player who hit a member today (`IntelLedger.is_foe`) counts as hostile when the game shows
-  them to you, and the alert says how many times they hit the group today.
+- **Live:** a fresh (< 15 min) remote `lost` record makes a `THREAT:` feed alert (red when it's your server). A remote
+  `kill` makes a green feed line.
+- **No "hostile nearby" alerts** since 0.19.8 (the Sightings page was removed): a foe is only remembered internally.
 
 ## Storage
 `intel.json` in the data folder: `{records: [...]}`, newest 4000, one day (`KEEP_S`). Written by the push loop at most every

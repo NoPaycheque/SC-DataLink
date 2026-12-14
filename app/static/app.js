@@ -8,7 +8,7 @@
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const CAT_LABEL = { esp: "sightings" };   // feed categories shown to the user ("esp" is only an internal name)
+const CAT_LABEL = { esp: "party" };   // feed categories shown to the user ("esp" is only an internal name)
 const fmtN = (n) => (n == null ? "-" : Number(n).toLocaleString(undefined, { maximumFractionDigits: 0 }));
 const tLocal = (ts) => { if (!ts) return ""; const d = new Date(ts); return isNaN(d) ? "" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }); };
 const dLocal = (ts) => { if (!ts) return ""; const d = new Date(ts); return isNaN(d) ? "" : d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); };
@@ -145,10 +145,9 @@ function renderAll() { renderStatus(); render(); renderFeed(); renderRaw(); }
 document.addEventListener("visibilitychange", () => { if (visible() && S) { lastChart = 0; renderAll(); } });
 function render() {
   if (!S) return;
-  renderEspBadge();
   renderGroupBadge();
   renderHistory();
-  ({ group: renderGroup, overview: renderOverview, combat: renderCombat, esp: renderEsp, flyers: renderFlyers, servers: renderServers, economy: renderEconomy, blueprints: renderBlueprints,
+  ({ group: renderGroup, overview: renderOverview, combat: renderCombat, servers: renderServers, economy: renderEconomy, blueprints: renderBlueprints,
      perf: renderPerf, mining: renderMining, raw: renderRaw, general: renderSettings, history: renderSettings,
      gamecfg: () => { if (ucfg === null) loadUcfg(); },
      clips: () => renderClips(S.settings) }[view()] || (() => {}))();
@@ -160,7 +159,6 @@ function renderStatus() {
   const g = $("#st-game");
   g.textContent = S.game.running ? `game: running${S.game.ram_mb ? ` · ${(S.game.ram_mb / 1024).toFixed(1)} GB` : ""}` : "game: not running";
   g.className = "pill " + (S.game.running ? "good" : "");
-  $("#st-player").textContent = `player: ${S.me.name || "-"}`;
   const cur = S.servers && S.servers.current;
   const sp = $("#st-server");
   sp.textContent = cur ? `server: ${cur.name ? `"${cur.name}" ` : ""}${cur.short} (${cur.region_label})${cur.name ? "" : " · NAME?"}${cur.visited_today ? ` · been here ${cur.visited_today}x this session` : " · new this session"}` : "server: -";
@@ -180,15 +178,11 @@ function tile(label, value, sub = "") {
 }
 
 function renderOverview() {
-  const my = S.my, eco = S.economy, esp = S.esp;
-  const nearH = esp.filter((p) => p.status === "hostile" && p.active).length;
-  const nearU = esp.filter((p) => p.status === "unknown" && p.active).length;
+  const my = S.my, eco = S.economy;
   html("#tiles", [
     tile("Ships destroyed (all)", fmtN(S.combat.kills.filter((k) => k.full).length), `${fmtN(S.combat.kills.length)} destruction events`),
     tile("Your ship kills", fmtN(my.kills || 0), `${fmtN(my.pvp_kills || 0)} PvP · ${fmtN(my.pve_kills || 0)} PvE · ${fmtN(my.disables || 0)} disabled`),
     tile("Your deaths", fmtN(my.deaths || 0), `${fmtN(my.foot_deaths || 0)} on foot · ${fmtN(my.downs || 0)} downed · ${fmtN(my.injuries || 0)} injuries · ${fmtN(my.ships_lost || 0)} ships lost`),
-    tile("Hostiles nearby", fmtN(nearH), `${fmtN(nearU)} unknown nearby`),
-    tile("Players seen", fmtN(esp.length), "this session"),
     tile("Spent", fmtN(eco.spent), "aUEC in shops"),
     tile("Received", fmtN(eco.received + eco.payouts), `transfers + payouts${eco.sent ? " · " + fmtN(eco.sent) + " sent" : ""}`),
     tile("Contracts done", fmtN(eco.contracts_done), `+${fmtN(eco.rep)} rep`),
@@ -237,11 +231,10 @@ function renderCombatStats() {
 function renderCombatLatest() {
   const items = [];
   for (const d of S.combat.deaths.slice(0, 15)) {
-    const near = (d.nearby || []).slice(0, 4).map((p) => `<span class="pchip ${esc(p.status)}">${p.past_killer ? "⚠ " : ""}${esc(p.name)}</span>`).join("");
     items.push({ ts: d.ts, html: `<div class="prow ${d.kind === "death" ? "hostile" : "unknown"}">
       <div class="prow-top"><b>${DEATH_ICON[d.kind] || "🩹"} ${esc(d.how)}</b>${d.killer ? ` <b class="bad-text">${esc(d.killer)}</b>` : ""}
         <span class="muted small">${tLocal(d.ts)}${d.server ? " · " + esc(d.server) : ""}</span></div>
-      ${near ? `<div class="prow-tags"><span class="muted small">nearby:</span> ${near}</div>` : ""}</div>` });
+      </div>` });
   }
   for (const k of S.combat.kills.slice(0, 40)) {
     if (!k.mine && !k.by_me && k.killer_npc && k.reason !== "Combat") continue;   // background noise
@@ -276,18 +269,15 @@ function renderDeaths() {
   for (const d of S.combat.deaths) {
     const key = d.id || d.ts;
     const icon = DEATH_ICON[d.kind] || "🩹";
-    const chips = (d.nearby || []).slice(0, 5).map((p) => `<span class="pchip ${esc(p.status)}" title="${esc(p.why)} · ${Math.round(p.ago_s / 60)} min before">${p.past_killer ? "⚠ " : ""}${esc(p.name)}</span>`).join("")
-      + ((d.nearby || []).length > 5 ? ` <span class="muted small">+${d.nearby.length - 5}</span>` : "");
     const sc = d.screen;
     const scr = !sc ? '<span class="muted small">-</span>' : sc.pending ? '<span class="muted small">reading…</span>'
       : sc.error ? `<span class="tag warn" title="${esc(sc.error)}">capture failed</span>`
       : sc.names && sc.names.length ? sc.names.map((n) => `<span class="pchip hostile" title="${esc(n.why)}">${esc(n.name)}</span>`).join("")
       : '<span class="muted small">no names</span>';
     drows.push(`<tr class="incident" data-id="${esc(key)}"><td>${tLocal(d.ts)}</td><td>${icon} ${esc(d.how)}${d.killer ? ` <b>${esc(d.killer)}</b>` : ""}</td>
-      <td class="small">${esc(d.server || "")}</td><td>${chips || '<span class="muted small">none logged</span>'}</td><td>${scr}</td></tr>`);
+      <td class="small">${esc(d.server || "")}</td><td>${scr}</td></tr>`);
     if (openIncidents.has(key)) {
-      drows.push(`<tr class="detail"><td colspan="5">
-        ${(d.nearby || []).length ? `<div>Players nearby: ${d.nearby.map((p) => `${esc(p.name)} (${esc(p.status)}${p.past_killer ? ", has destroyed your ship before" : ""}; ${esc(p.why)}, ${Math.round(p.ago_s / 60)} min before)`).join(" · ")}</div>` : ""}
+      drows.push(`<tr class="detail"><td colspan="4">
         ${(d.gear || []).length ? `<div>Gear left on your body: ${(d.gear_named || d.gear).map(esc).join(", ")}${d.gear_value && d.gear_value.priced
           ? ` - <b>~${aUEC(d.gear_value.value)}</b> <span class="muted small">(${d.gear_value.priced} of ${d.gear_value.count} items priced from your purchases)</span>` : ""}</div>` : ""}
         ${sc && sc.area ? `<div>Captured: ${esc(sc.area)}</div>` : ""}
@@ -296,7 +286,7 @@ function renderDeaths() {
       </td></tr>`);
     }
   }
-  table("#deaths", ["Time", "What happened", "Server", "Players nearby", "Screen"], drows, "No deaths, downs or injuries this session.");
+  table("#deaths", ["Time", "What happened", "Server", "Screen"], drows, "No deaths, downs or injuries this session.");
 }
 
 function renderKillLog() {
@@ -332,11 +322,6 @@ $("#kill-filters").addEventListener("click", (e) => {
 });
 
 // ------------------------------------------------------------------- esp
-function renderEspBadge() {
-  const n = S.esp.filter((p) => p.active && p.status === "hostile").length;
-  $("#esp-badge").textContent = n ? String(n) : "";
-}
-const SRC_LABEL = { "ship lost": "you destroyed their ship", shared: "told by your group", "ship kill": "destroyed your ship", party: "party", friend: "friend", crew: "crew", quantum: "QT", money: "money", death: "death", kill: "killed you", killed: "killed by you" };
 function memberChips(P) {
   const members = P.members || [];
   return P.state !== "on" ? `<div class="muted small">${esc(P.state || "")}</div>`
@@ -352,12 +337,7 @@ function partyLine(P) {
     ? `${P.connection === "connected" ? "connected" : P.connection} · ${online} online · ${fmtN(P.sent || 0)} messages sent this session`
     : (P.state || "");
 }
-function renderParty() {
-  const P = S.party || {};
-  $("#party-state").textContent = partyLine(P);
-  html("#party-links", memberChips(P));
-}
-for (const sel of ["#party-links", "#grp-members"]) $(sel).addEventListener("click", (e) => {
+$("#grp-members").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-forget]"); if (!b) return;
   if (confirm(`Trust ${b.dataset.forget}'s new key? Only do this if they reinstalled SC DataLink or changed PC.`))
     post("/api/party_forget", { handle: b.dataset.forget });
@@ -376,6 +356,7 @@ function renderGroupBadge() {
   b.title = on ? "Group members online (you included)" : S.settings.group_code ? "" : "No group yet: create or join one";
 }
 function renderGroup() {
+  renderThreats();
   const st = S.settings, P = S.party || {}, code = st.group_code || "", relay = st.relay_url || "";
   $("#grp-have").style.display = code ? "" : "none";
   $("#grp-none").style.display = code ? "none" : "";
@@ -450,7 +431,7 @@ $("#grp-relays-save").onclick = async () => {
   $("#grp-relays-msg").textContent = "saved - reconnecting";
   setTimeout(() => { $("#grp-relays-msg").textContent = ""; }, 4000);
 };
-// ---------------------------------------------- group intel (Sightings tab, intel.py): members' own reports
+// ---------------------------------------------- group intel (Group tab, intel.py): members' own reports
 function renderThreats() {
   const T = (S.intel && S.intel.threats) || [];
   table("#threats", ["When", "Who", "What happened", "Where", "Server"], T.map((r) => `<tr>
@@ -458,133 +439,11 @@ function renderThreats() {
     <td>${esc(r.what)} ${esc(r.by)}'s ${esc(r.ship || "ship")}</td><td>${esc(r.place || "-")}</td>
     <td>${esc(r.server || "-")}${r.shard && r.shard === S.shard ? ' <span class="tag bad">your server</span>' : ""}</td></tr>`),
     "Quiet: nobody in your group lost a ship to a player in the last 30 minutes.");
-}
-
-// Sightings tab: sub-tabs (main / threats / group), one player list
-let sightSub = localStorage.getItem("sight-sub") || "main";
-if (!["main", "threats", "group"].includes(sightSub)) sightSub = "main";
-function showSightSub(sub) {
-  sightSub = sub; localStorage.setItem("sight-sub", sub);
-  if (S) renderEsp();
-}
-$("#sight-tabs").onclick = (e) => { const b = e.target.closest("[data-sub]"); if (b) showSightSub(b.dataset.sub); };
-
-function renderThreatStrip() {
-  const T = (S.intel && S.intel.threats) || [];
   const el = $("#threat-strip");
   el.hidden = !T.length;
-  if (!T.length) return;
-  html(el, T.slice(0, 3).map((r) => `<div><b>THREAT</b> ${esc(r.foe)} ${esc(r.what)} ${esc(r.by)}'s ${esc(r.ship || "ship")}${r.place ? " at " + esc(r.place) : ""}
-    <span class="muted small">· ${esc(ago(r.ts))}${r.shard && r.shard === S.shard ? " · your server" : ""}</span></div>`).join("")
-    + (T.length > 3 ? `<div class="small"><a href="#" data-sub="threats">${T.length - 3} more on the threat board</a></div>` : ""));
+  if (T.length) html(el, T.slice(0, 3).map((r) => `<div><b>THREAT</b> ${esc(r.foe)} ${esc(r.what)} ${esc(r.by)}'s ${esc(r.ship || "ship")}${r.place ? " at " + esc(r.place) : ""}
+    <span class="muted small">· ${esc(ago(r.ts))}${r.shard && r.shard === S.shard ? " · your server" : ""}</span></div>`).join(""));
 }
-$("#threat-strip").onclick = (e) => { const a = e.target.closest("[data-sub]"); if (a) { e.preventDefault(); showSightSub(a.dataset.sub); } };
-
-const STATUS_RANK = { hostile: 0, unknown: 1, friendly: 2 };
-function renderPlayers() {
-  const q = $("#esp-search").value.trim().toLowerCase(), onlyActive = $("#esp-active-only").checked;
-  const list = S.esp.filter((p) => (!q || p.name.toLowerCase().includes(q)) && (!onlyActive || p.active));
-  list.sort((a, b) => (STATUS_RANK[a.status] ?? 1) - (STATUS_RANK[b.status] ?? 1) || (b.active - a.active)
-    || String(b.last_seen).localeCompare(String(a.last_seen)));
-  const n = { hostile: 0, unknown: 0, friendly: 0 };
-  for (const p of list) n[p.status in n ? p.status : "unknown"]++;
-  $("#c-players").textContent = list.length || "";
-  html("#players-split", `<span class="bad-text">${n.hostile} hostile</span> · ${n.unknown} unknown · <span class="good-text">${n.friendly} friendly</span>`);
-  html("#esp-list", list.length ? list.slice(0, 200).map((p) => {
-    const last = p.events[p.events.length - 1] || {};
-    const fl = Object.keys(p.flies || {}).length ? `flies ${shipList(p.flies)}` : "";
-    const hurt = [p.killed_me ? `destroyed your ship ×${p.killed_me}` : "", p.disabled_me ? `disabled your ship ×${p.disabled_me}` : ""].filter(Boolean).join(" · ");
-    return `<div class="prow ${p.status} ${p.active ? "" : "stale"}">
-      <div class="prow-top"><span class="sdot"></span><b class="pname">${esc(p.name)}</b>
-        ${p.active ? '<span class="now">● nearby now</span>' : `<span class="muted small">${esc(ago(p.last_seen))}</span>`}
-        <span class="btns">
-          <button data-name="${esc(p.name)}" data-st="friendly" title="Mark friendly">Friendly</button>
-          <button data-name="${esc(p.name)}" data-st="hostile" title="Mark hostile">Hostile</button>
-          ${p.manual ? `<button data-name="${esc(p.name)}" data-st="" title="Back to automatic">Reset</button>` : ""}</span></div>
-      <div class="prow-detail">${esc(last.detail || "")} <span class="muted small">${tLocal(last.ts)}${p.first_seen && p.first_seen !== p.last_seen ? " · first seen " + dLocal(p.first_seen) : ""}</span></div>
-      ${hurt ? `<div class="small bad-text">${hurt}</div>` : ""}
-      <div class="prow-tags">${fl ? `<span class="muted small">${fl}</span> ` : ""}${Object.entries(p.sources).map(([s, k]) => `<span class="tag">${esc(SRC_LABEL[s] || s)}${k > 1 ? " ×" + k : ""}</span>`).join("")}
-        ${p.manual ? '<span class="tag">set by you</span>' : ""}${(p.via || []).map((v) => `<span class="tag good" title="told by a group member">via ${esc(v)}</span>`).join("")}</div>
-    </div>`;
-  }).join("") : `<div class="empty">No players${onlyActive ? " nearby right now" : q ? " match" : " yet this session"}.</div>`);
-}
-
-function renderEsp() {
-  $$("#sight-tabs .chip").forEach((c) => c.classList.toggle("on", c.dataset.sub === sightSub));
-  for (const k of ["main", "threats", "group"]) $("#sub-" + k).hidden = k !== sightSub;
-  $("#c-threats").textContent = ((S.intel && S.intel.threats) || []).length || "";
-  $("#c-group").textContent = ((S.party && S.party.members) || []).length || "";
-  if (sightSub === "main") { renderThreatStrip(); renderPlayers(); }
-  else if (sightSub === "threats") renderThreats();
-  else renderParty();
-}
-$("#tab-esp").addEventListener("click", (e) => {
-  const b = e.target.closest("button[data-name]"); if (!b) return;
-  post("/api/contact", { name: b.dataset.name, status: b.dataset.st || null });
-});
-$("#esp-search").oninput = renderEsp;
-$("#esp-active-only").onchange = renderEsp;
-
-// ---------------------------------------------------------------- flyers
-const openFlyers = new Set();
-const shipList = (o) => Object.entries(o).map(([s, n]) => `${esc(s)}${n > 1 ? " ×" + n : ""}`).join(", ");
-let flyerFilter = "all";
-function renderFlyers() {
-  const F = S.flyers, st = S.settings, t = F.totals;
-  const kd = t.killed_me ? (t.i_killed / t.killed_me).toFixed(2) : t.i_killed ? "∞" : "-";
-  $("#fl-help").title = `Players you keep running into, across this session and all your old logs. Fights are ship destructions between you and them (current builds don't log on-foot kills). "You destroyed" relies on the game naming the ship's owner elsewhere in the log, so it can undercount. A player is listed after ${st.flyer_min_fights}+ fights or on ${st.flyer_min_days}+ different days.`;
-  const chip = (n, label, cls = "") => `<span class="statchip ${cls}"><b>${n}</b> ${label}</span>`;
-  html("#flyer-stats", [
-    chip(fmtN(t.fought || 0), "players fought"), chip(fmtN(t.i_killed || 0), "ships destroyed", "good"),
-    chip(fmtN(t.killed_me || 0), "ships lost to players", t.killed_me ? "bad" : ""), chip(kd, "PvP K/D"),
-    chip(`${fmtN(S.my.pvp_kills || 0)} / ${fmtN(S.my.pve_kills || 0)}`, "PvP / PvE this session"),
-  ].join(""));
-  const q = $("#fl-search").value.trim().toLowerCase();
-  const rows = F.rows.filter((r) => (flyerFilter === "all" || (flyerFilter === "fought" && r.fights > 0) || (flyerFilter === "hostile" && r.status === "hostile"))
-    && (!q || r.name.toLowerCase().includes(q)));
-  $("#c-flyers").textContent = rows.length || "";
-  html("#flyers", rows.length ? rows.map((r) => {
-    const kdCls = r.kd == null ? "" : r.kd >= 1 ? "kd-good" : "kd-bad";
-    const kdTxt = r.kd == null ? (r.i_killed ? "∞" : "-") : r.kd;
-    const status = r.status === "hostile" || r.status === "friendly" ? r.status : "unknown";
-    const fights = r.killed_me || r.i_killed || r.disabled_me || r.i_disabled
-      ? `<span class="bad-text">${r.killed_me} lost to them</span>${r.disabled_me ? ` (+${r.disabled_me} disabled)` : ""} · <span class="good-text">${r.i_killed} destroyed</span>${r.i_disabled ? ` (+${r.i_disabled} disabled)` : ""} · K/D <span class="${kdCls}">${kdTxt}</span>`
-      : '<span class="muted">no fights</span>';
-    const open = openFlyers.has(r.name);
-    return `<div class="prow flyer ${status}" data-name="${esc(r.name)}">
-      <div class="prow-top"><span class="sdot"></span><b class="pname">${esc(r.name)}</b>
-        <span class="muted small" style="margin-left:auto">met ${r.days} day${r.days === 1 ? "" : "s"} · seen ${r.seen}× · last ${esc(dLocal(r.last))}</span></div>
-      <div class="prow-detail small">${fights}</div>
-      ${open ? `<div class="flyer-more small">
-        ${Object.keys(r.my_ships_lost).length ? `<div>Your ships they destroyed: ${shipList(r.my_ships_lost)}</div>` : ""}
-        ${Object.keys(r.their_ships).length ? `<div>Their ships you destroyed: ${shipList(r.their_ships)}</div>` : ""}
-        ${Object.keys(r.flies || {}).length ? `<div>Seen flying: ${shipList(r.flies)}</div>` : ""}
-        <div>First met ${dLocal(r.first)} · servers: ${r.shards.map(esc).join(", ") || "-"}${r.org && r.org.enlisted ? ` · RSI enlisted ${esc(r.org.enlisted)}` : ""}</div>
-        ${r.events.length ? `<div>Recent: ${r.events.map((e) => `${dLocal(e.ts)} ${esc(e.what)}${e.shard ? " (" + esc(e.shard) + ")" : ""}`).join(" · ")}</div>` : ""}
-        <div class="btns" style="margin-top:6px"><button data-contact="${esc(r.name)}" data-st="friendly">Mark friendly</button>
-          <button data-contact="${esc(r.name)}" data-st="hostile">Mark hostile</button>
-          <a href="https://robertsspaceindustries.com/citizens/${encodeURIComponent(r.name)}" target="_blank" rel="noopener">RSI profile ↗</a></div>
-      </div>` : ""}
-    </div>`;
-  }).join("") : `<div class="empty">${flyerFilter === "fought" ? "No ship fights with other players recorded yet." : flyerFilter === "hostile" ? "No hostile frequent flyers." : q ? "Nobody matches." : "No frequent flyers yet."}</div>`);
-  // side: top rivals (most fights either way) and the orgs you run into most
-  const rivals = F.rows.filter((r) => r.fights > 0).sort((a, b) => b.fights - a.fights || b.killed_me - a.killed_me).slice(0, 8);
-  html("#fl-rivals", rivals.length ? rivals.map((r) => `<div class="srow ${r.status}"><span class="sdot"></span><b>${esc(r.name)}</b>
-      <span class="muted small" style="float:right"><span class="bad-text">${r.killed_me}</span> / <span class="good-text">${r.i_killed}</span></span></div>`).join("")
-    : '<div class="empty">No ship fights with other players yet.</div>');
-}
-$("#flyers").addEventListener("click", (e) => {
-  const c = e.target.closest("button[data-contact]");
-  if (c) { post("/api/contact", { name: c.dataset.contact, status: c.dataset.st }); return; }
-  if (e.target.closest("a")) return;
-  const row = e.target.closest(".flyer"); if (!row) return;
-  const n = row.dataset.name; openFlyers.has(n) ? openFlyers.delete(n) : openFlyers.add(n); renderFlyers();
-});
-$("#fl-search").oninput = renderFlyers;
-$("#fl-filters").onclick = (e) => {
-  const b = e.target.closest("[data-f]"); if (!b) return;
-  flyerFilter = b.dataset.f; $$("#fl-filters .chip").forEach((c) => c.classList.toggle("on", c === b)); renderFlyers();
-};
 
 // ----------------------------------------------------------------- ships
 const aUEC = (n) => (n == null ? "-" : `${fmtN(n)} aUEC`);
@@ -1109,7 +968,7 @@ $("#raw-filter").oninput = renderRaw;
 // -------------------------------------------------------------- settings
 function renderSettings() {
   const st = S.settings;
-  for (const [id, key] of [["#set-esp", "esp_active_minutes"], ["#set-keep", "keep_sessions"], ["#set-port", "port"]])
+  for (const [id, key] of [["#set-keep", "keep_sessions"], ["#set-port", "port"]])
     if (document.activeElement !== $(id)) $(id).value = st[key];
   $("#set-sound").checked = !!st.alert_sound;
   if (document.activeElement !== $("#set-autoclose")) $("#set-autoclose").value = st.auto_close_minutes ?? 60;
@@ -1134,12 +993,6 @@ function renderSettings() {
   $("#set-ov-mode").value = st.overlay_mode || "auto";
   if (document.activeElement !== $("#set-ov-color")) $("#set-ov-color").value = (st.overlay_color || "#EFEFEF").toLowerCase();
   if (document.activeElement !== $("#set-monitor")) $("#set-monitor").value = st.capture_monitor;
-  for (const [id, key] of [["#set-fl-fights", "flyer_min_fights"], ["#set-fl-days", "flyer_min_days"]])
-    if (document.activeElement !== $(id)) $(id).value = st[key];
-  table("#contacts", ["Player", "Status", "Why", "Since"],
-    Object.entries(S.contacts).map(([n, c]) => `<tr><td>${esc(n)}</td><td><span class="tag ${c.status === "hostile" ? "bad" : "good"}">${esc(c.status)}</span>
-      ${c.origin === "manual" ? '<span class="tag">by you</span>' : ""}</td><td class="small muted">${esc(c.reason || "")}</td><td class="small">${dLocal(c.since)}</td></tr>`),
-    "No saved contacts yet. Party members, friends and crew are saved automatically; anyone who destroys your ship is saved as hostile.");
 }
 const saveSettings = (o) => post("/api/settings", o);
 
@@ -1193,7 +1046,6 @@ $("#clip-delay").onchange = (e) => saveSettings({ clip_delay: Number(e.target.va
 $("#top-clip").onclick = () => $("#clip-save").onclick();
 $("#clip-save").onclick = async () => { const r = await post("/api/clip_save", {}); toast(r && r.ok ? "Saving a clip…" : (r && r.error) || "couldn't save", r && r.ok ? "good" : "bad"); };
 $("#set-autoclose").onchange = (e) => saveSettings({ auto_close_minutes: Math.max(0, Number(e.target.value) || 0) });
-$("#set-esp").onchange = (e) => saveSettings({ esp_active_minutes: Number(e.target.value) || 15 });
 $("#set-keep").onchange = (e) => saveSettings({ keep_sessions: Number(e.target.value) || 10 });
 $("#set-port").onchange = (e) => saveSettings({ port: Number(e.target.value) || 3970 });
 $("#set-sound").onchange = (e) => { saveSettings({ alert_sound: e.target.checked }); if (e.target.checked) beep(false); };
@@ -1257,8 +1109,6 @@ $("#set-browser").onchange = (e) => saveSettings({ browser: e.target.value });
 $("#set-browser-try").onclick = () => { post("/api/open_dashboard", {}); toast("Opening a dashboard tab…", "info"); };
 $("#set-log-scope").onchange = (e) => { saveSettings({ log_scope: e.target.value }); ecoData = null; };
 $("#set-monitor").onchange =(e) => saveSettings({ capture_monitor: Number(e.target.value) || 1 });
-$("#set-fl-fights").onchange = (e) => saveSettings({ flyer_min_fights: Number(e.target.value) || 2 });
-$("#set-fl-days").onchange = (e) => saveSettings({ flyer_min_days: Number(e.target.value) || 3 });
 $("#open-session").onclick = () => post("/api/open_folder", { which: "session" });
 $("#open-data").onclick = () => post("/api/open_folder", { which: "data" });
 
@@ -1283,7 +1133,6 @@ async function post(url, body) {
 
 showTab(activeTab);
 connect();
-setInterval(() => { if (S && activeTab === "esp" && visible()) renderEsp(); }, 30000);
 
 // ---------------------------------------------- executive hangar timer (top bar; exechangar.py has the numbers)
 function tickExec() {

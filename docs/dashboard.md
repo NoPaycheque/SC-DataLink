@@ -53,15 +53,12 @@ The dashboard usually sits on a second monitor next to the game, and it once cos
 | `counts`, `my` | Event counts, and your tallies (kills, deaths, downs and so on) |
 | `combat` | `{kills, scoreboard, ships, deaths}` |
 | `ships` | `{current}`: the ship you're in, for the status bar. (The Ships tab was removed in 0.17.0: what players fly is on their Sightings card with `flies`, `killed_me`, `disabled_me`; your ships' losses and claims are `ships` in `/api/economy`) |
-| `esp` | List of players |
 | `exec_hangar` | `{anchor, open_ms, close_ms, cycle_ms, synced_by_you}`: the top bar's executive hangar countdown, run in the page (`exechangar.py`) |
 | `rocks_seen` | `[{rock, kind (hand / ROC / ship), n, first, last, places: [[place, count]]}]` (max 40): rocks the log named near you this session |
-| `contacts` | Players you marked |
 | `economy`, `blueprints` | Money, contracts and blueprints |
 | `perf` | `{system, levels}`. No samples (see above) |
 | `mining` | `core.mining_info`: status, location and its signature chart, the last ping decoded, the last rock scanned, cargo, your scans here (bounded). The location list is fetched once from `/api/mining_places` |
 | `servers` | `{current, today, since, scan_status, named}`. Only today / this session (see below) |
-| `flyers` | Built from all history |
 | `party`, `update` | Group status (`state`, `connection`, `members`, `mode`, `relays`), updater status |
 | `settings`, `default_nostr_relays` | All settings; the built-in relay list (Group tab placeholder) |
 | `history` | `null` (last session, live), or `{from, to, status, files, done, loading}` while a range is shown |
@@ -89,7 +86,7 @@ Each Sightings player is `{name, status, auto, manual, first_seen, last_seen, co
 When you add a key, keep it bounded: deques with `maxlen`, or `[-N:]` slices.
 
 ## Tabs and their render functions
-Group `renderGroup` (+ `renderGroupBadge` on every render), Overview `renderOverview` + `renderFeed`, Combat `renderCombat`: sub-tabs Overview (`renderCombatLatest`, `renderScoreboard`), Deaths & downs (`renderDeaths`) and Ship log (`renderKillLog`), plus `renderCombatStats` in the bar, Sightings `renderEsp`: sub-tabs Sightings (`renderThreatStrip`, `renderPlayers`), Threats (`renderThreats`) and Group (`renderParty`); only the open sub-tab is rendered, Frequent Flyers `renderFlyers` (filter chips All / Fought / Hostile, one list of rows, side panel Top rivals), Servers `renderServers`, Economy `renderEconomy` (sub-tabs Overview / Ships & costs / Purchases & transfers / Contracts, `initSubtabs`), Blueprints `renderBlueprints`, Mining `renderMining` (sub-tabs Live / Group tally / This location / Ore finder, switched by `initSubtabs` - every panel keeps its ids and is filled whether or not it's showing), Clips `renderClips` (+ `renderClipBrowser`: the recent clips grid, re-read via `/api/clips_list` when a clip is saved), Settings `renderSettings`. `render()` only renders what's **on screen**.
+Group `renderGroup` (+ `renderThreats`, `renderGroupBadge` on every render), Overview `renderOverview` + `renderFeed`, Combat `renderCombat`: sub-tabs Overview (`renderCombatLatest`, `renderScoreboard`), Deaths & downs (`renderDeaths`) and Ship log (`renderKillLog`), plus `renderCombatStats` in the bar, Servers `renderServers`, Economy `renderEconomy` (sub-tabs Overview / Ships & costs / Purchases & transfers / Contracts, `initSubtabs`), Blueprints `renderBlueprints`, Mining `renderMining` (sub-tabs Live / Group tally / This location / Ore finder, switched by `initSubtabs` - every panel keeps its ids and is filled whether or not it's showing), Clips `renderClips` (+ `renderClipBrowser`: the recent clips grid, re-read via `/api/clips_list` when a clip is saved), Settings `renderSettings`. `render()` only renders what's **on screen**.
 
 **Settings has sub-tabs** (0.17.5): General, History & old logs, Game settings (USER.cfg, loaded from `/api/usercfg` when opened), Performance, Raw log. `view()` is what's on screen: the active tab, or for Settings its sub-tab (`settingsSub`, kept in localStorage `scc-sub`). Render checks use `view()`: Performance `renderPerf` (+ `renderPerfOptions`) when it's `"perf"`, Raw `renderRaw` when it's `"raw"`, `renderSettings` for `"general"` / `"history"`. `showTab("perf")` / `showTab("raw")` still work and open the sub-tab; a saved old tab name is moved over on load.
 

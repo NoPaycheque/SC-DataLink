@@ -95,7 +95,7 @@ class IntelStateTests(unittest.TestCase):
         self.assertIn("THREAT: Pirate_X destroyed Wingman_A's Drake Golem at CRU-L1 on use1b #350 (YOUR server)",
                       threat[0]["title"])
         self.assertTrue(threat[0]["alert"])
-        esp = {e["name"]: e for e in self.state.snapshot()["esp"]}
+        esp = {e["name"]: e for e in self.state.esp_rows()}
         self.assertEqual(esp["Pirate_X"]["status"], "hostile")
         # the same record again (re-send, another relay): nothing new
         self.state.apply_remote("Wingman_A", rec)

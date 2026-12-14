@@ -14,7 +14,6 @@ from .exechangar import config as exec_config
 from .nostr import DEFAULT_RELAYS as DEFAULT_NOSTR_RELAYS
 from .parsers.common import (FIGHT_EVENTS, about_me, entity_killer, is_kill, is_npc, pretty_item, pretty_ship,
                              remember_shop_request, take_shop_request, ts_epoch)
-from .players import flyer_rows, merge_players
 from .servers import ServerHistory, is_shard, region_of
 from .session_store import SessionStore
 from .ships import Loadout, gear_value, merge_prices
@@ -56,9 +55,7 @@ class AppState:
         self.party_status = lambda: {}  # set by core: shared-sightings link status for the snapshot
         self.update_info = lambda: {}   # set by core: updater status
         self._outbox: list[dict] = []   # things to share with linked party members
-        self._flyer_base_key = None
         self._flyer_base: dict = {}
-        self._merged_players: dict = {}
         self._prices_base: dict = {}
         self._pending_items: list[dict] = []
         self.history_info = lambda: None  # set by core: the history range being shown (None = last session)
@@ -186,16 +183,8 @@ class AppState:
             return None
         if remote and shard != self.shard:
             return None  # a friend's sighting on another server: shown in Sightings, but no alert for you
-        gap = ts_epoch(ts) - prev_last if prev_last else 0
-        if status != FRIENDLY and (new or status != prev_status or gap > 300):
-            sev = "bad" if status == HOSTILE else "warn"
-            via = f" (seen by {remote})" if remote else ""
-            if foe:
-                n = self.intel.hits(name)
-                detail = f"{detail} - hit your group {n} time{'s' if n != 1 else ''} today"
-            return self._feed({"ts": ts, "cat": "esp", "type": "esp_alert"},
-                              f"{'HOSTILE' if status == HOSTILE else 'Unknown player'} nearby: {name}{via}",
-                              sev, alert=True, detail=detail)
+        # (0.19.8: no "HOSTILE / Unknown player nearby" alerts - the Sightings page is gone. Threats from the group
+        # still alert through intel, and your own kills and losses through the feed.)
         return None
 
     def _server_label(self, shard: str | None) -> str | None:
@@ -543,8 +532,10 @@ class AppState:
             sev, title = "warn", f"Your {ev['ship']} was {what} ({ev['reason']})"
         else:
             sev, title = "info", f"{ev['ship']} {what} by {killer or 'unknown'} ({ev['reason']})"
+        lost_to_player = mine and combat and not killer_npc and not by_me
         items.append(self._feed(ev, title, sev, killer=killer, killer_npc=killer_npc,
-                                alert=bool(by_me and not mine and combat and not victim_npc and not replay)))
+                                alert=bool(not replay and ((by_me and not mine and combat and not victim_npc)
+                                                           or lost_to_player))))
         if mine and combat and killer and not killer_npc and not by_me and not rec["self_inflicted"]:
             self._intel("lost", killer, ts, ev["ship"], what, replay)
         if killer and not killer_npc and not by_me and mine:   # who destroyed YOUR ship (not other people's fights)
@@ -896,7 +887,7 @@ class AppState:
     def _on_store(self, ev, replay):
         self.loadout.feed(ev, self.me["name"])
 
-    def _ships(self, merged: dict) -> dict:
+    def _ships(self) -> dict:
         """The ship you're in (status bar), and known item prices (gear value of a death)."""
         srv = self.servers
         with srv.lock:
@@ -1116,39 +1107,22 @@ class AppState:
             self.game_running, self.game_proc = running, proc
             self.servers.game_running = running   # no game = no current server, even if the log never said so
 
-    # ------------------------------------------------------------- flyers
-    def _flyers(self) -> dict:
-        srv = self.servers
-        with srv.lock:
-            key = srv.files_key()
-            if key != self._flyer_base_key:  # old-log part only changes when the scan adds files / the scope changes
-                self._flyer_base = merge_players([f.get("players", {}) for f in srv.used_files()])
-                self._flyer_base_key = key
-            live = srv.live_players.result()
-        merged = merge_players([self._flyer_base, live])
-        self._merged_players = merged
-        rows, totals = flyer_rows(merged, self.contacts.data,
-                                  int(self.settings.get("flyer_min_fights")), int(self.settings.get("flyer_min_days")))
-        return {"rows": rows, "totals": totals, "known_players": len(merged)}
+    def esp_rows(self) -> list[dict]:
+        """The players the game has shown you this session (party, friends, crew, money, fights you were in), newest
+        first. Not on the dashboard since 0.19.8 (the Sightings page was removed); used by tests and internally."""
+        with self.lock:
+            rows = [{"name": e["name"], "status": self._status_for(e), "auto": e["auto"],
+                     "first_seen": e["first_seen"], "last_seen": e["last_seen"], "count": e["count"],
+                     "sources": dict(e["sources"]), "events": list(e["events"]), "via": sorted(e.get("via") or [])}
+                    for e in self.esp.values()]
+        rows.sort(key=lambda x: x["last_seen"] or "", reverse=True)
+        return rows
 
     # ------------------------------------------------------------- snapshot
     def snapshot(self) -> dict:
         """The dashboard's complete view (keys listed in docs/dashboard.md). Sent up to twice a second while
         things change: every list here must be bounded, and nothing that grows by the second belongs here."""
         with self.lock:
-            active_win = float(self.settings.get("esp_active_minutes")) * 60
-            newest = max([ts_epoch(e["last_seen"]) for e in self.esp.values()] + [time.time() - 3600 * 24 * 365])
-            now = max(time.time(), newest) if self.game_running else newest
-            esp = []
-            for e in self.esp.values():
-                last = ts_epoch(e["last_seen"])
-                esp.append({"name": e["name"], "status": self._status_for(e), "auto": e["auto"],
-                            "manual": (self.contacts.data.get(e["name"]) or {}).get("origin") == "manual",
-                            "first_seen": e["first_seen"], "last_seen": e["last_seen"], "count": e["count"],
-                            "sources": dict(e["sources"]), "events": list(e["events"]),
-                            "via": sorted(e.get("via") or []),
-                            "active": (now - last) <= active_win and (e["shard"] == self.shard)})
-            esp.sort(key=lambda x: x["last_seen"] or "", reverse=True)
             contracts = [self.contracts[k] for k in self.contract_order]
             seen = set()
             clist = []
@@ -1158,14 +1132,7 @@ class AppState:
                 seen.add(id(c))
                 clist.append(c)
             payouts = sum((c.get("payout") or 0) for c in clist)
-            flyers = self._flyers()
-            merged = self._merged_players
-            for p in esp:
-                m = merged.get(p["name"]) or {}
-                f = m.get("flies")
-                p["flies"] = dict(Counter(f).most_common(4)) if f else {}
-                p["killed_me"], p["disabled_me"] = m.get("killed_me", 0), m.get("disabled_me", 0)
-            ships = self._ships(merged)
+            ships = self._ships()
             prices = ships.pop("_prices")
             deaths = []
             for d in list(self.deaths)[::-1]:
@@ -1185,12 +1152,10 @@ class AppState:
                                                                          key=lambda kv: -sum(kv[1].values()))],
                            "deaths": deaths},
                 "ships": ships,
-                "esp": esp,
                 "exec_hangar": exec_config(self.settings.get("exec_anchor")),
                 "rocks_seen": sorted(({"rock": r["rock"], "kind": r["kind"], "n": r["n"], "first": r["first"],
                                        "last": r["last"], "places": [[p, c] for p, c in r["places"].most_common(3)]}
                                       for r in self.rock_seen.values()), key=lambda r: r["last"] or "", reverse=True)[:40],
-                "contacts": self.contacts.data,
                 "economy": {"purchases": list(self.purchases)[::-1], "transfers": list(self.transfers)[::-1],
                             "spent": self.money["spent"], "sold": self.money["sold"],
                             "received": self.money["received"], "payouts": payouts,
@@ -1206,7 +1171,6 @@ class AppState:
                 "logs": self.servers.scope_info(),
                 "clips": self.clips_view() if self.clips_view else None,
                 "intel": {"threats": self.intel.threats()} if self.intel else None,
-                "flyers": flyers,
                 "party": self.party_status(),
                 "update": self.update_info(),
                 "settings": self.settings.values,

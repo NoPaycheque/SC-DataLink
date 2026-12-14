@@ -50,7 +50,7 @@ There are two kinds of data:
 1. **This session.** Built live from the current `Game.log` into `AppState`. Reset when the game restarts.
 2. **All history.** `ServerHistory` (servers.py) reads every `LogBackups\*.log` once. It caches per-file results in `server_history.json`, and drops that cache whenever `CACHE_VERSION` or the app version changes. Those results feed:
    - the Servers tab,
-   - Frequent Flyers (`players.EncounterBuilder`),
+   - per-player encounter history (`players.EncounterBuilder`; no longer shown since 0.19.8),
    - your ships (`ships.ShipBuilder`),
    - prices (`ships.PriceBook`).
 

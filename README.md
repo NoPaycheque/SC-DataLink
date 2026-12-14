@@ -41,8 +41,6 @@ reports from Linux players are very welcome.
 |---|---|
 | Overview | Headline numbers and the live feed |
 | Combat | Your deaths and downs, and the fights you were in: your ships destroyed and ships you destroyed (other people's fights aren't shown) |
-| Sightings | Players the game shows you (party, friends, crew, fights you're in) and what your group tells you, plus the threat board (a member's ship destroyed in the last 30 minutes) |
-| Frequent Flyers | Players you keep meeting (all your logs) and your ship-kill record and K/D against each |
 | Servers | The server you're on and whether you've **already been there this session**, plus this session's servers |
 | Economy | Where your money goes: purchases, your balance (read off the mobiGlas), claims, repairs and refuels, other income, what each of your ships has cost you in losses and claims, contracts |
 | Blueprints | Every blueprint you've received, kept across sessions |
@@ -50,7 +48,7 @@ reports from Linux players are very welcome.
 | Mining | Signature decoding, the group mining tally, what spawns where and the ore finder |
 | Clips | OBS replay buffer, automatic clips and a browser for your recent clips |
 | Raw log | The `Game.log` lines as they arrive |
-| Group | Create or join a group, members online, relay connections |
+| Group | Create or join a group, members online, relay connections, and the threat board (a member's ship destroyed in the last 30 minutes) |
 | Settings | Options, saved contacts, and **History**: load any date range of your old logs into the stats |
 
 The game log doesn't contain everything. For example, there are no on-foot kills, damage or targeting, so the app shows what the log really has. [docs/game-log.md](docs/game-log.md) lists exactly what that is.

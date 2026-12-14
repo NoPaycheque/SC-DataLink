@@ -19,7 +19,6 @@
     <span class="pill" id="st-conn">connecting</span>
     <span class="pill" id="st-server">server: -</span>
     <span class="pill" id="st-game">game: ?</span>
-    <span class="pill" id="st-player">player: -</span>
     <span class="pill" id="st-loc">location: -</span>
     <span class="pill clickable" id="st-exec" title="Pyro executive hangar (PYAM-EXHANG-0-1) door cycle. Click the moment you see the doors open to re-sync it; right-click to go back to the shared timing.">exec hangar: -</span>
   </div>
@@ -32,11 +31,9 @@
 <nav class="tabs" id="tabs">
   <button data-tab="overview" class="active">Overview</button>
   <button data-tab="combat">Combat</button>
-  <button data-tab="esp">Sightings <span class="badge" id="esp-badge"></span></button>
   <button data-tab="mining">Mining</button>
   <button data-tab="blueprints">Blueprints</button>
   <button data-tab="economy">Economy</button>
-  <button data-tab="flyers">Frequent Flyers</button>
   <button data-tab="group">Group <span class="badge" id="group-badge"></span></button>
   <button data-tab="clips">Clips</button>
   <button data-tab="servers">Servers <span class="badge" id="srv-badge"></span></button>
@@ -58,7 +55,7 @@
         <div class="chips" id="feed-filters">
           <button class="chip on" data-cat="all">All</button>
           <button class="chip" data-cat="combat">Combat</button>
-          <button class="chip" data-cat="esp">Sightings</button>
+          <button class="chip" data-cat="esp">Party &amp; group</button>
           <button class="chip" data-cat="economy">Economy</button>
           <button class="chip" data-cat="mission">Missions</button>
           <button class="chip" data-cat="blueprint">Blueprints</button>
@@ -125,69 +122,6 @@
     </div>
   </section>
 
-  <!-- SIGHTINGS (internally still "esp") -->
-  <section id="tab-esp" class="tab">
-    <div class="sight-bar">
-      <div class="subtabs" id="sight-tabs">
-        <button class="chip on" data-sub="main">Sightings</button>
-        <button class="chip" data-sub="threats">Threats <span class="count" id="c-threats"></span></button>
-        <button class="chip" data-sub="group">Group <span class="count" id="c-group"></span></button>
-      </div>
-      <input id="esp-search" placeholder="Search players..." type="search">
-      <label class="toggle"><input type="checkbox" id="esp-active-only"> nearby now only</label>
-      <span class="help" title="Players the game itself shows you: your party, friends, crew channels, money transfers, party quantum travel, and the players in fights you were part of (who destroyed your ship, whose ship you destroyed). Plus what your group tells you - a member's ship destroyed by someone, or a member destroying someone's. Nothing here comes from hidden log lines. Nearby now = seen in the last few minutes on your server (Settings).">?</span>
-    </div>
-
-    <div class="sub" id="sub-main">
-      <div class="threat-strip" id="threat-strip" hidden></div>
-      <div class="card">
-        <div class="card-head"><h2>Players <span class="count" id="c-players"></span></h2>
-          <span class="muted small" id="players-split"></span></div>
-        <div id="esp-list"></div>
-      </div>
-    </div>
-
-    <div class="sub" id="sub-threats" hidden>
-      <div class="card">
-        <div class="card-head"><h2>Threat board</h2><span class="muted small">your group's ships destroyed by players, last 30 min (members' own reports)</span></div>
-        <table class="tbl" id="threats"></table>
-      </div>
-    </div>
-
-    <div class="sub" id="sub-group" hidden>
-      <div class="card">
-        <div class="card-head"><h2>Your group</h2><span class="muted small" id="party-state"></span>
-          <a href="#group" class="small" onclick="showTab('group')">manage group</a></div>
-        <div id="party-links"></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- FREQUENT FLYERS -->
-  <section id="tab-flyers" class="tab">
-    <div class="sight-bar">
-      <div class="subtabs" id="fl-filters">
-        <button class="chip on" data-f="all">All</button>
-        <button class="chip" data-f="fought">Fought</button>
-        <button class="chip" data-f="hostile">Hostile</button>
-      </div>
-      <input id="fl-search" placeholder="Search players..." type="search">
-      <div class="statchips" id="flyer-stats"></div>
-      <span class="help" id="fl-help" title="">?</span>
-    </div>
-    <div class="halves">
-      <div class="card half-main">
-        <div class="card-head"><h2>Frequent flyers <span class="count" id="c-flyers"></span></h2>
-          <span class="muted small">click a player for details</span></div>
-        <div id="flyers"></div>
-      </div>
-      <aside class="half-side">
-        <div class="card"><div class="card-head"><h2>Top rivals</h2><span class="muted small">most ship fights with you</span></div>
-          <div id="fl-rivals"></div></div>
-      </aside>
-    </div>
-  </section>
-
   <!-- SERVERS -->
   <section id="tab-servers" class="tab">
     <div id="name-ask"></div>
@@ -207,7 +141,13 @@
 
   <!-- GROUP -->
   <section id="tab-group" class="tab">
-    <div class="note">Your group shares sightings and deaths with each other while playing. Messages are encrypted with the
+    <div class="threat-strip" id="threat-strip" hidden></div>
+    <div class="card" id="threat-card">
+      <div class="card-head"><h2>Threat board</h2><span class="muted small">your group's ships destroyed by players, last 30 min (members' own reports)</span></div>
+      <table class="tbl" id="threats"></table>
+    </div>
+    <div class="note">Your group shares what you'd say over voice - a member's ship destroyed by someone, a member's
+      kills, deaths and downs, mining hauls - while playing. Messages are encrypted with the
       group code, so only people with the code can read them, and they go through several public
       <a href="https://nostr.com" target="_blank" rel="noopener">Nostr</a> relays (or your own relay, below) - no server to run,
       nothing to install, no port forwarding. Anyone with the code can read and post, so share it only with people you trust.</div>
@@ -484,8 +424,7 @@
             <button id="set-browser-try" type="button">Open a tab now</button></label>
           <label title="So a copy left running after you quit the game doesn't keep showing you as online to your group">Close SC DataLink after this many minutes without Star Citizen (0 = never)
             <input type="number" id="set-autoclose" min="0" max="1440" style="width:80px"></label>
-          <label>Sightings "nearby now" window (minutes) <input type="number" id="set-esp" min="1" max="240"></label>
-          <label class="toggle"><input type="checkbox" id="set-sound"> alert sound for hostile / unknown players</label>
+          <label class="toggle"><input type="checkbox" id="set-sound"> alert sound for important events (threats, CrimeStat, gear bricking, your kills)</label>
           <div class="row"><button id="update-check">Check for updates</button><span class="muted small" id="update-status"></span></div>
           <label class="toggle"><input type="checkbox" id="set-capture"> screenshot + read the screen when I'm downed, injured or killed (saved locally in the session folder)</label>
           <label class="toggle"><input type="checkbox" id="set-rtss-close"> close RivaTuner when SC DataLink closes (untick if you use RivaTuner for other games too)</label>
@@ -508,15 +447,9 @@
           <label>Monitor number (fixed mode, or if the game window isn't found; 1 = primary) <input type="number" id="set-monitor" min="1" max="8"></label>
           <div class="row"><button id="test-capture">Test screen capture</button>
             <span class="muted small">takes one screenshot now and reads it - result shows on the Combat tab</span></div>
-          <label>Frequent flyer: minimum fights <input type="number" id="set-fl-fights" min="1" max="50"></label>
-          <label>Frequent flyer: or minimum different days seen <input type="number" id="set-fl-days" min="1" max="100"></label>
           <label>Keep last N session log folders <input type="number" id="set-keep" min="1" max="200"></label>
           <label>Dashboard port (restart app to apply) <input type="number" id="set-port" min="1024" max="65535"></label>
           <div class="row"><button id="open-session">Open session logs</button><button id="open-data">Open data folder</button></div>        </div>
-      </div>
-      <div class="card">
-        <div class="card-head"><h2>Known contacts (saved)</h2></div>
-        <table class="tbl" id="contacts"></table>
       </div>
     </div>
     <div class="card"><div class="card-head"><h2>Detected installs</h2></div><table class="tbl" id="installs"></table></div>

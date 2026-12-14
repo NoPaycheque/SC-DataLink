@@ -164,8 +164,8 @@ class StateTests(unittest.TestCase):
         self.feed("<2026-06-02T02:39:27.076Z> [Notice] <AccountLoginCharacterStatus_Character> Character: createdAt 1 - updatedAt 2 - geid 204821709558 - accountId 1 - name Me_Pilot - state STATE_CURRENT [Team_GameServices][Login]")
         items = self.feed("<2026-12-05T02:02:16.475Z> [Notice] <Vehicle Destroyed> Vehicle 'ANVL_Hornet_F7CM_Mk2_968380642558' [968380642558] class 'ANVL_Hornet_F7CM_Mk2' (owner player [204821709558], driver [0]) destroyed: reason [Combat] level [0] -> [2] flags [4066] killer 'Raider_Kestrel' [204538687887] authority [0] [Team_CGP4][Vehicle]")
         snap = self.state.snapshot()
-        self.assertEqual(snap["esp"][0]["name"], "Raider_Kestrel")
-        self.assertEqual(snap["esp"][0]["status"], "hostile")
+        self.assertEqual(self.state.esp_rows()[0]["name"], "Raider_Kestrel")
+        self.assertEqual(self.state.esp_rows()[0]["status"], "hostile")
         self.assertEqual(self.state.contacts.data["Raider_Kestrel"]["status"], "hostile")
         self.assertTrue(any(i.get("alert") for i in items))
         self.assertEqual(snap["my"]["ships_lost"], 1)
@@ -179,7 +179,7 @@ class StateTests(unittest.TestCase):
             '<2026-05-27T06:24:35.700Z> [Notice] <SHUDEvent_OnNotification> Added notification "Contract Complete: Yellow Level Contract: Limiting Potential Threat <EM4>[100 Rep] [BP]*</EM4>: " [94] to queue. New queue size: 1, MissionId: [abc], ObjectiveId: [] [x]',
             '<2026-05-27T06:24:35.712Z> [Notice] <SHUDEvent_OnNotification> Added notification "Received Blueprint: Antium Helmet Jet: " [95] to queue. New queue size: 2, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [x]')
         snap = self.state.snapshot()
-        self.assertEqual(snap["esp"][0]["status"], "friendly")
+        self.assertEqual(self.state.esp_rows()[0]["status"], "friendly")
         c = snap["economy"]["contracts"][0]
         self.assertEqual((c["status"], c["rep"], c["blueprints"]), ("complete", 100, ["Antium Helmet Jet"]))
         self.assertEqual(snap["blueprints"]["session"][0]["contract"], "Yellow Level Contract: Limiting Potential Threat")
@@ -346,7 +346,7 @@ class ServerTests(StateTests):
             _t.sleep(0.05)
         snap = self.state.snapshot()
         self.assertEqual([k["killer"] for k in snap["combat"]["kills"]], ["Pirate_Two"])
-        self.assertEqual([p["name"] for p in snap["esp"]], ["Pirate_Two"])   # destroyed MY ship
+        self.assertEqual([p["name"] for p in self.state.esp_rows()], ["Pirate_Two"])   # destroyed MY ship
         self.assertEqual([s["shard"] for s in snap["servers"]["today"]], ["pub_use1b_13165946_120"])
         # a.log and b.log may cover the day (a.log runs until its last change); Game.log starts later: not read
         self.assertEqual(c.history["status"], "2 logs loaded")
@@ -825,7 +825,7 @@ class PartyStateTests(StateTests):
                                               "shard": "pub_use1b_13165946_350", "server": "use1b #350",
                                               "ts": "2026-12-11T03:03:00.000Z", "detail": "destroyed their ship"})
         self.assertEqual(self.state.take_pending_items(), [])
-        self.assertNotIn("Pirate_X", {e["name"] for e in self.state.snapshot()["esp"]})
+        self.assertNotIn("Pirate_X", {e["name"] for e in self.state.esp_rows()})
         # leaving the party clears it
         self.feed('<2026-12-11T03:10:00.000Z> [Notice] <SHUDEvent_OnNotification> Added notification "You have been kicked from the party.: " [52] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [x]')
         self.assertEqual(self.state.party, set())
@@ -1153,7 +1153,7 @@ class ShipTests(unittest.TestCase):
                 "authority [0] [Team_CGP4][Vehicle]")
         for ev in LineParser().feed(line):
             state.apply(ev)
-        self.assertEqual(state.snapshot()["esp"], [])
+        self.assertEqual(state.esp_rows(), [])
         store.close()
         tmp.cleanup()
 
@@ -1187,7 +1187,7 @@ class ShipTests(unittest.TestCase):
         for l in lines:
             for ev in p.feed(l):
                 items.extend(i for i in state.apply(ev) if i)
-        esp = {e["name"]: e for e in state.snapshot()["esp"]}
+        esp = {e["name"]: e for e in state.esp_rows()}
         self.assertEqual(list(esp), ["Wingman_Orrin"])
         self.assertFalse([i for i in items if i.get("kind") == "esp_alert"])
         store.close()

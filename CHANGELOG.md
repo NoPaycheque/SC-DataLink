@@ -4,6 +4,16 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.19.8] - 2026-12-13
+### Removed
+- **The Sightings and Frequent Flyers pages, and Known contacts.** Without the features removed for the Terms of Service, they had little left to show: your party and friends, which you already know, and the few players you fought. The "Hostiles nearby" and "Players seen" tiles, the "players nearby" lists on your deaths and the "HOSTILE / Unknown player nearby" alerts are gone with them, as are the settings that only applied to them ("nearby now" window, frequent-flyer thresholds). The dashboard also no longer computes them on every update.
+- **The player name in the top bar.** You know who you are, and it's still in the SC DataLink window.
+
+### Changed
+- **The threat board moved to the Group tab**, with its red strip when a member lost a ship in the last 30 minutes. It's the group datalink, so it belongs there.
+- **Losing your ship to a player now raises an alert itself** ("Your X was destroyed by Y", with the alert sound if it's on). Before, that came from the removed sightings alert.
+- The live feed's "Sightings" filter is now "Party & group", and the alert-sound option covers all important events.
+
 ## [0.19.7] - 2026-12-13
 ### Fixed
 - **Three-word server names are read too.** Most server names are two words ("helpful_restriction"), but some have three ("big_red_balloon"). The "Connecting to …" reader only accepted two, so those servers stayed unnamed. It now reads two to four words, and still accepts the dashes OCR sometimes produces instead of underscores.

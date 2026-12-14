@@ -103,7 +103,7 @@ class StateTests(unittest.TestCase):
         self.assertEqual((snap["economy"]["sent"], snap["economy"]["net"]), (250000, -250000))
         self.assertEqual(snap["economy"]["transfers"][0], {"ts": "2026-06-06T15:02:56.075Z", "to": "Party_Mate",
                                                            "amount": -250000})
-        esp = {e["name"]: e for e in snap["esp"]}
+        esp = {e["name"]: e for e in self.state.esp_rows()}
         self.assertEqual(esp["Party_Mate"]["status"], "friendly")
         self.assertIn("Party_Mate", self.state.party)
 

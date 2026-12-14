@@ -16,12 +16,9 @@ DEFAULT_SETTINGS = {
     "version": "LIVE",          # LIVE / PTU / EPTU / TECHPREVIEW / HOTFIX / CUSTOM
     "custom_paths": [],         # extra StarCitizen install folders
     "keep_sessions": 10,        # how many per-run session log folders to keep
-    "esp_active_minutes": 15,   # a player counts as "nearby now" if seen within this window
     "alert_sound": True,
     "count_noncombat": False,   # scoreboard: also count Collision/SelfDestruct/etc.
     "theme": "dark",
-    "flyer_min_fights": 2,      # frequent flyer = at least this many ship fights with you...
-    "flyer_min_days": 3,        # ...or seen on at least this many different days
     "screen_capture": True,     # screenshot + OCR when you're downed / injured / killed (saved in the session folder)
     "window_pos": None,         # [x, y] of the control window, restored on start (and after updates)
     "rtss_close_on_exit": True, # end RivaTuner when SC DataLink closes (untick if you use RTSS for other games)
