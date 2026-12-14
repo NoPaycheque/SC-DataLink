@@ -264,3 +264,5 @@ tr.clickable:hover td { background: rgba(255,255,255,0.04); }
 .statchip b { color: var(--text); }
 .statchip.good b { color: var(--good); } .statchip.bad b { color: var(--bad); }
 .srow.byme b { color: var(--accent); }
+.half-main > .card { margin-bottom: 14px; }
+.sight-bar .eco-quick button { padding: 2px 9px; font-size: 12px; }

@@ -291,55 +291,69 @@
 
   <!-- ECONOMY -->
   <section id="tab-economy" class="tab">
-    <div class="card eco-range">
-      <div class="row hist-row">
-        <b>Show</b>
-        <span class="eco-quick">
-          <button data-range="session" class="on">Last session</button><button data-range="today">Today</button>
-          <button data-range="7">7 days</button><button data-range="30">30 days</button><button data-range="all">All</button>
-        </span>
-        <label>From <input type="date" id="eco-from"></label>
-        <label>To <input type="date" id="eco-to"></label>
-        <button id="eco-apply">Apply</button>
-        <span class="muted small" id="eco-label"></span>
+    <div class="sight-bar">
+      <div class="subtabs" data-subtabs="economy">
+        <button class="chip on" data-sub="overview">Overview</button>
+        <button class="chip" data-sub="ships">Ships &amp; costs</button>
+        <button class="chip" data-sub="purchases">Purchases &amp; transfers</button>
+        <button class="chip" data-sub="contracts">Contracts</button>
       </div>
+      <span class="eco-quick">
+        <button data-range="session" class="on">Last session</button><button data-range="today">Today</button>
+        <button data-range="7">7 days</button><button data-range="30">30 days</button><button data-range="all">All</button>
+      </span>
+      <label class="small">From <input type="date" id="eco-from"></label>
+      <label class="small">To <input type="date" id="eco-to"></label>
+      <button id="eco-apply">Apply</button>
+      <span class="muted small" id="eco-label"></span>
+      <span class="help" title="Built from your shop purchases and sales, money sent and received, and completed contracts - in all your logs. Not in the game log: ship claim fees, fines, repair / restock / refuel costs, mission payouts and your balance. Those are worked out from your balance, read off the bottom of your mobiGlas whenever you open it: whatever it changed by that the log can't explain. A Fleet Manager claim screen or the mobiGlas Landing page seen in between says what it was. Open your mobiGlas now and then (before and after a claim or a repair) to keep it accurate.">?</span>
     </div>
     <div class="tiles" id="eco-tiles"></div>
-    <div class="note small">Built from your shop purchases and sales, money other players sent you, and completed contracts
-      - in all your logs. <b>Not in the game log:</b> ship claim fees, fines, repair / restock / refuel costs, mission
-      payouts and your balance. Those are worked out from your <b>balance</b>, read off the bottom of your mobiGlas
-      whenever you open it: whatever the balance changed by that the log can't explain. A Fleet Manager claim screen or
-      the mobiGlas Landing page seen in between says what it was. Open your mobiGlas now and then (before and after a
-      claim or a repair) to keep it accurate.</div>
-    <div class="grid2">
-      <div class="card"><div class="card-head"><h2>Where the money went</h2></div><table class="tbl" id="eco-cats"></table></div>
-      <div class="card"><div class="card-head"><h2>Biggest purchases</h2><span class="muted small">by total spent</span></div>
-        <table class="tbl" id="eco-top"></table></div>
+
+    <div class="sub" data-sub-of="economy" data-sub-name="overview">
+      <div class="halves">
+        <div class="half-main">
+          <div class="card"><div class="card-head"><h2>Where the money went</h2></div><table class="tbl" id="eco-cats"></table></div>
+          <div class="card"><div class="card-head"><h2>Spending per day</h2></div><table class="tbl" id="eco-days"></table></div>
+        </div>
+        <aside class="half-side">
+          <div class="card"><div class="card-head"><h2>Biggest purchases</h2><span class="muted small">by total spent</span></div>
+            <table class="tbl" id="eco-top"></table></div>
+          <div class="card"><div class="card-head"><h2>Bought again and again</h2>
+              <span class="help" title="Restocking ammo, meds and gear you keep losing.">?</span></div>
+            <table class="tbl" id="eco-repeat"></table></div>
+        </aside>
+      </div>
     </div>
-    <div class="grid2">
-      <div class="card"><div class="card-head"><h2>Bought again and again</h2>
-        <span class="muted small">restocking ammo, meds and gear you keep losing</span></div>
-        <table class="tbl" id="eco-repeat"></table></div>
-      <div class="card"><div class="card-head"><h2>Spending per day</h2></div><table class="tbl" id="eco-days"></table></div>
+
+    <div class="sub" data-sub-of="economy" data-sub-name="ships" hidden>
+      <div class="card">
+        <div class="card-head"><h2>Your ships: losses and claims</h2>
+          <span class="muted small">destroyed / disabled from the log · claim costs from your balance</span></div>
+        <table class="tbl" id="eco-ships"></table>
+      </div>
+      <div class="card" id="eco-wallet-card">
+        <div class="card-head"><h2>Costs and income from your balance</h2><span class="muted small" id="eco-wallet-status"></span></div>
+        <table class="tbl" id="eco-wallet"></table>
+      </div>
     </div>
-    <div class="card">
-      <div class="card-head"><h2>Your ships: losses and claims</h2>
-        <span class="muted small">destroyed / disabled from the log · claim costs from your balance</span></div>
-      <table class="tbl" id="eco-ships"></table>
+
+    <div class="sub" data-sub-of="economy" data-sub-name="purchases" hidden>
+      <div class="halves">
+        <div class="card half-main"><div class="card-head"><h2>Purchases</h2><span class="muted small" id="eco-pcount"></span></div>
+          <table class="tbl" id="purchases"></table></div>
+        <aside class="half-side">
+          <div class="card"><div class="card-head"><h2>Money sent &amp; received</h2></div><table class="tbl" id="transfers"></table></div>
+        </aside>
+      </div>
     </div>
-    <div class="card" id="eco-wallet-card">
-      <div class="card-head"><h2>Costs and income from your balance</h2><span class="muted small" id="eco-wallet-status"></span></div>
-      <table class="tbl" id="eco-wallet"></table>
-    </div>
-    <div class="grid2">
-      <div class="card"><div class="card-head"><h2>Purchases</h2><span class="muted small" id="eco-pcount"></span></div>
-        <table class="tbl" id="purchases"></table></div>
-      <div class="card"><div class="card-head"><h2>Money received</h2></div><table class="tbl" id="transfers"></table></div>
-    </div>
-    <div class="card">
-      <div class="card-head"><h2>Contracts this session</h2></div>
-      <div class="note small">The game log does not record contract payouts - type the aUEC you got in the box (saved to your economy log).</div>
-      <table class="tbl" id="contracts"></table>
+
+    <div class="sub" data-sub-of="economy" data-sub-name="contracts" hidden>
+      <div class="card">
+        <div class="card-head"><h2>Contracts this session</h2>
+          <span class="help" title="The game log doesn't record contract payouts - type the aUEC you got in the box (saved to your economy log).">?</span></div>
+        <table class="tbl" id="contracts"></table>
+      </div>
     </div>
   </section>
 
@@ -354,57 +368,75 @@
 
   <!-- MINING -->
   <section id="tab-mining" class="tab">
-    <div class="card">
-      <div class="card-head"><h2>Where you're mining</h2>
-        <select id="mine-place" title="Picked automatically from your last quantum jump; pick one yourself if that's wrong"></select>
-        <span class="muted small" id="mine-status"></span></div>
-      <div class="note small">Ping (radar) and the number over a cluster is <b>base signature &times; number of rocks</b>.
-        SC DataLink reads it off your screen and works out what it can be <b>here</b>, using the game's spawn odds for
-        this location (Star Citizen Wiki game data). Scan a rock and its results are kept below. Screen reading is
-        Windows only (Settings &rarr; Options: "read mining pings").</div>
-    </div>
-    <div class="grid2">
-      <div class="card"><div class="card-head"><h2>Last ping</h2>
-          <input id="mine-decode" placeholder="or type a signature, e.g. 8000" size="26"></div>
-        <div id="mine-sig"></div><table class="tbl" id="mine-decoded"></table></div>
-      <div class="card"><div class="card-head"><h2>Last rock scanned</h2></div><div id="mine-rock"></div>
-        <table class="tbl" id="mine-comp"></table></div>
-    </div>
-    <div class="card"><div class="card-head"><h2>Group mining tally</h2>
-        <span class="muted small" id="mine-grp-since"></span>
-        <button id="mine-grp-reset" title="Count from now on (everyone keeps their own start time)">Start a new tally</button>
-        <button id="mine-grp-12h" title="Count the last 12 hours">Last 12 h</button>
-        <a id="mine-grp-csv" href="/api/mining_csv" download="mining-tally.csv"><button>Download CSV</button></a>
-        <button id="mine-grp-copy">Copy summary</button></div>
-      <div class="row mine-q-row">
-        <label title="A mined rock goes in the rock log when one of its ores has at least this quality (0-1000)">Quality rock from
-          <input type="range" id="mine-q-slider" min="0" max="1000" step="10" style="width:200px">
-          <input type="number" id="mine-q" min="0" max="1000" step="10" style="width:70px"></label>
-        <span class="muted small">(your own cutoff: it changes what your tally and log count, from everyone's records)</span>
+    <div class="sight-bar">
+      <div class="subtabs" data-subtabs="mining">
+        <button class="chip on" data-sub="live">Live</button>
+        <button class="chip" data-sub="tally">Group tally</button>
+        <button class="chip" data-sub="here">This location</button>
+        <button class="chip" data-sub="finder">Ore finder</button>
       </div>
-      <div class="note small" id="mine-grp-note"></div>
-      <table class="tbl" id="mine-grp"></table>
-      <div class="small" id="mine-grp-ores"></div>
-      <h3 class="small muted">Quality rocks mined</h3><table class="tbl" id="mine-grp-log"></table></div>
-    <div class="card"><div class="card-head"><h2>What spawns here</h2><span class="muted small" id="mine-chart-note"></span></div>
-      <div class="note small">Signature for 1-8 rocks of each kind. Bold = a cluster size that actually spawns.</div>
-      <table class="tbl" id="mine-chart"></table></div>
-    <div class="card"><div class="card-head"><h2>Ore finder</h2>
-        <select id="ore-pick"><option value="">Pick an ore...</option></select>
-        <select id="ore-kind"><option value="">Ship, ROC and hand mining</option><option>Ship Mining</option>
-          <option value="Vehicle Mining">ROC (vehicle) mining</option><option value="FPS Mining">Hand (FPS) mining</option></select>
-        <span class="muted small" id="ore-find-note"></span></div>
-      <div class="note small" style="margin-top:0"><b>Mostly</b> = share of that kind's rocks there that are mainly this ore.
-        <b>Some</b> = rocks with any of it. Click a place to make it your mining location.</div>
-      <table class="tbl" id="ore-find"></table></div>
-    <div class="card"><div class="card-head"><h2>Rocks seen near you</h2><span class="muted small">this session</span></div>
-      <div class="note small" style="margin-top:0">The game log names some rocks as they load in around you (not every rock,
-        and not where - "where" is where you were at the time).</div>
-      <table class="tbl" id="rocks-seen"></table></div>
-    <div class="grid2">
-      <div class="card"><div class="card-head"><h2>Cargo hold</h2></div><div id="mine-cargo-head"></div><table class="tbl" id="mine-cargo"></table></div>
-      <div class="card"><div class="card-head"><h2>Rocks you scanned here</h2></div><table class="tbl" id="mine-tally"></table>
-        <h3 class="small muted">Recent scans</h3><table class="tbl" id="mine-scans"></table></div>
+      <label class="small">Mining at <select id="mine-place" title="Picked automatically from your last quantum jump; pick one yourself if that's wrong"></select></label>
+      <span class="muted small" id="mine-status"></span>
+      <span class="help" title="A ping (radar) and the number over a cluster is base signature × number of rocks. SC DataLink reads it off your screen and works out what it can be here, using the game's spawn odds for this location (Star Citizen Wiki game data). Scan a rock and its results are kept. Screen reading is Windows only (Settings: read mining pings).">?</span>
+    </div>
+
+    <div class="sub" data-sub-of="mining" data-sub-name="live">
+      <div class="halves">
+        <div class="half-main">
+          <div class="card"><div class="card-head"><h2>Last ping</h2>
+              <input id="mine-decode" placeholder="or type a signature, e.g. 8000" size="26"></div>
+            <div id="mine-sig"></div><table class="tbl" id="mine-decoded"></table></div>
+          <div class="card"><div class="card-head"><h2>Last rock scanned</h2></div><div id="mine-rock"></div>
+            <table class="tbl" id="mine-comp"></table></div>
+        </div>
+        <aside class="half-side">
+          <div class="card"><div class="card-head"><h2>Cargo hold</h2></div><div id="mine-cargo-head"></div><table class="tbl" id="mine-cargo"></table></div>
+          <div class="card"><div class="card-head"><h2>Rocks seen near you</h2>
+              <span class="help" title="The game log names some rocks as they load in around you - not every rock, and not where. 'Where' is where you were at the time.">?</span></div>
+            <table class="tbl" id="rocks-seen"></table></div>
+        </aside>
+      </div>
+    </div>
+
+    <div class="sub" data-sub-of="mining" data-sub-name="tally" hidden>
+      <div class="card"><div class="card-head"><h2>Group mining tally</h2>
+          <span class="muted small" id="mine-grp-since"></span>
+          <button id="mine-grp-reset" title="Count from now on (everyone keeps their own start time)">Start a new tally</button>
+          <button id="mine-grp-12h" title="Count the last 12 hours">Last 12 h</button>
+          <a id="mine-grp-csv" href="/api/mining_csv" download="mining-tally.csv"><button>Download CSV</button></a>
+          <button id="mine-grp-copy">Copy summary</button></div>
+        <div class="row mine-q-row">
+          <label title="A mined rock goes in the rock log when one of its ores has at least this quality (0-1000)">Quality rock from
+            <input type="range" id="mine-q-slider" min="0" max="1000" step="10" style="width:200px">
+            <input type="number" id="mine-q" min="0" max="1000" step="10" style="width:70px"></label>
+          <span class="muted small">(your own cutoff: it changes what your tally and log count, from everyone's records)</span>
+        </div>
+        <div class="note small" id="mine-grp-note"></div>
+        <table class="tbl" id="mine-grp"></table>
+        <div class="small" id="mine-grp-ores"></div>
+        <h3 class="small muted">Quality rocks mined</h3><table class="tbl" id="mine-grp-log"></table></div>
+    </div>
+
+    <div class="sub" data-sub-of="mining" data-sub-name="here" hidden>
+      <div class="halves">
+        <div class="card half-main"><div class="card-head"><h2>What spawns here</h2><span class="muted small" id="mine-chart-note"></span>
+            <span class="help" title="Signature for 1-8 rocks of each kind. Bold = a cluster size that actually spawns.">?</span></div>
+          <table class="tbl" id="mine-chart"></table></div>
+        <aside class="half-side">
+          <div class="card"><div class="card-head"><h2>Rocks you scanned here</h2></div><table class="tbl" id="mine-tally"></table></div>
+          <div class="card"><div class="card-head"><h2>Recent scans</h2></div><table class="tbl" id="mine-scans"></table></div>
+        </aside>
+      </div>
+    </div>
+
+    <div class="sub" data-sub-of="mining" data-sub-name="finder" hidden>
+      <div class="card"><div class="card-head"><h2>Ore finder</h2>
+          <select id="ore-pick"><option value="">Pick an ore...</option></select>
+          <select id="ore-kind"><option value="">Ship, ROC and hand mining</option><option>Ship Mining</option>
+            <option value="Vehicle Mining">ROC (vehicle) mining</option><option value="FPS Mining">Hand (FPS) mining</option></select>
+          <span class="muted small" id="ore-find-note"></span>
+          <span class="help" title="Mostly = share of that kind's rocks there that are mainly this ore. Some = rocks with any of it. Click a place to make it your mining location.">?</span></div>
+        <table class="tbl" id="ore-find"></table></div>
     </div>
   </section>
 

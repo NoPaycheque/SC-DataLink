@@ -4,6 +4,22 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.19.0] - 2026-12-13
+### Changed
+- **Mining and Economy tabs redone** to match Sightings and Combat, with one slim bar of sub-tabs and the long explanations moved into "?" tooltips.
+  - **Mining:**
+    - **Live** (the default): your last ping and the last rock scanned on the left; your cargo hold and the rocks seen near you on the right. Your mining location picker is in the bar.
+    - **Group tally**.
+    - **This location**: what spawns here, the rocks you scanned here and your recent scans.
+    - **Ore finder**.
+  - **Economy:**
+    - the time range buttons are in the bar, with the summary tiles below;
+    - **Overview**: where the money went and spending per day on the left; biggest purchases and things bought again and again on the right;
+    - **Ships & costs**: ship losses, claims and costs from your balance;
+    - **Purchases & transfers**;
+    - **Contracts**.
+  - Each tab remembers which sub-tab you had open.
+
 ## [0.18.10] - 2026-12-13
 ### Changed
 - **Servers tab moved after Clips:** Overview, Combat, Sightings, Mining, Blueprints, Economy, Frequent Flyers, Group, Clips, Servers, Settings.

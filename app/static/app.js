@@ -1359,3 +1359,20 @@ $("#st-exec").oncontextmenu = async (e) => {
   if (!confirm("Go back to the shared community timing for the executive hangar?")) return;
   await post("/api/exec_sync", { clear: true }); toast("Executive hangar timer: shared timing", "good");
 };
+
+// ---------------------------------------------- sub-tabs for Mining and Economy (data-subtabs / data-sub-of)
+// The panels keep their element ids, so the render functions fill them whether or not they're showing.
+function initSubtabs(name, def) {
+  const bar = document.querySelector(`[data-subtabs="${name}"]`);
+  if (!bar) return;
+  const show = (sub) => {
+    localStorage.setItem("sub-" + name, sub);
+    bar.querySelectorAll(".chip").forEach((c) => c.classList.toggle("on", c.dataset.sub === sub));
+    document.querySelectorAll(`[data-sub-of="${name}"]`).forEach((el) => { el.hidden = el.dataset.subName !== sub; });
+  };
+  bar.onclick = (e) => { const b = e.target.closest("[data-sub]"); if (b) show(b.dataset.sub); };
+  const saved = localStorage.getItem("sub-" + name);
+  show(saved && bar.querySelector(`[data-sub="${saved}"]`) ? saved : def);
+}
+initSubtabs("mining", "live");
+initSubtabs("economy", "overview");
