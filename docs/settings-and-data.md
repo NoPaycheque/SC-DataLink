@@ -41,7 +41,6 @@
 | `server_name_ocr` | true | Read server names off the connect dialog |
 | `exec_anchor` | null | A moment the executive hangar doors opened (you clicked the top-bar timer); null = the shared community timing in `exechangar.py` |
 | `hud_ocr` | on | Read your target and Global chat off the HUD while playing ([screen-reading.md](screen-reading.md)) |
-| `clip_mp4` | off | Have OBS save fragmented MP4 (plays in the clip browser; MKV doesn't). Also changes OBS's normal recordings |
 | `clip_dir` | null | OBS's recording folder, as OBS reported it when connected (the clip browser lists it) |
 | `obs_path`, `obs_autostart` | "", off | Which OBS the Clips tab starts ("" = the first found: the regular install before Steam's; only a found install is accepted) and whether to start it with SC DataLink while clips are on |
 | `clips_on`, `clip_seconds`, `clip_quality`, `clip_hotkey`, `clip_on_death`, `clip_on_kill`, `clip_delay` | off, 60, "Small", "alt+f10", on, on, 12 | Clips through OBS ([clips.md](clips.md)). The hotkey is checked by `parse_hotkey`; length 10-600 s, delay 5-30 s |

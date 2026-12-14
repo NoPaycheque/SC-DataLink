@@ -521,11 +521,10 @@ class Clips(threading.Thread):
     def _ensure_buffer(self, conn: ObsConnection):
         seconds = max(10, min(600, int(self.settings.get("clip_seconds") or 60)))
         quality = self.settings.get("clip_quality") or "Small"
-        mp4 = bool(self.settings.get("clip_mp4"))
-        if self._applied == (seconds, quality, mp4) and time.time() - self._checked < 5.0:
+        if self._applied == (seconds, quality) and time.time() - self._checked < 5.0:
             return      # checked recently; OBS tells us about changes (ReplayBufferStateChanged) anyway
         self._checked = time.time()
-        if self._applied != (seconds, quality, mp4):
+        if self._applied != (seconds, quality):
             mode = conn.request("GetProfileParameter", {"parameterCategory": "Output", "parameterName": "Mode"})
             self.output_mode = (mode.get("parameterValue") or "Simple")
             cat = "SimpleOutput" if self.output_mode == "Simple" else "AdvOut"
@@ -539,12 +538,7 @@ class Clips(threading.Thread):
             if cat == "SimpleOutput" and quality in QUALITIES:
                 conn.request("SetProfileParameter", {"parameterCategory": cat, "parameterName": "RecQuality",
                                                      "parameterValue": quality})
-            if mp4:
-                # Fragmented MP4: as safe as MKV if OBS crashes (why OBS defaults to MKV), and a browser can play it -
-                # so the Clips tab's player works. Only ever switched TO it, on the player's request; never back.
-                conn.request("SetProfileParameter", {"parameterCategory": cat, "parameterName": "RecFormat2",
-                                                     "parameterValue": "fragmented_mp4"})
-            self._applied = (seconds, quality, mp4)
+            self._applied = (seconds, quality)
         if not conn.request("GetReplayBufferStatus").get("outputActive"):
             conn.request("StartReplayBuffer")
             time.sleep(0.5)

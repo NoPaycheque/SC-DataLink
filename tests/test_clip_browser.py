@@ -55,31 +55,5 @@ class ClipListTests(unittest.TestCase):
 
 
 
-class Mp4FormatTests(unittest.TestCase):
-    """With clip_mp4 on, OBS is told to record fragmented MP4 (playable in the Clips tab); never touched otherwise."""
-
-    def run_ensure(self, mp4: bool) -> list:
-        import threading as th
-        from app.clips import Clips
-        calls = []
-
-        class Conn:
-            def request(self, rtype, data=None, timeout=5.0):
-                calls.append((rtype, (data or {}).get("parameterName"), (data or {}).get("parameterValue")))
-                if rtype == "GetProfileParameter":
-                    return {"parameterValue": "Simple"}
-                if rtype == "GetReplayBufferStatus":
-                    return {"outputActive": True}
-                return {}
-        settings = {"clip_seconds": 60, "clip_quality": "Small", "clip_mp4": mp4, "clips_on": True}
-        c = Clips(SimpleNamespace(get=settings.get, update=settings.update), th.Event(), lambda: None)
-        c._ensure_buffer(Conn())
-        return calls
-
-    def test_mp4_only_when_asked(self):
-        self.assertIn(("SetProfileParameter", "RecFormat2", "fragmented_mp4"), self.run_ensure(True))
-        self.assertFalse([c for c in self.run_ensure(False) if c[1] == "RecFormat2"])
-
-
 if __name__ == "__main__":
     unittest.main()

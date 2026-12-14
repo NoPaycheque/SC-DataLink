@@ -16,8 +16,7 @@ Then:
   Steam one), the regular install is used unless you pick another under **Which OBS**. SC DataLink never closes
   OBS: OBS's game capture hooks into the game too, and closing such tools mid-game has crashed it before.
 - **Recent clips browser** (Clips tab): the newest videos in OBS's recording folder, newest first, playable right in
-  the page (mp4 / mov / webm - an .mkv shows "Show in folder" instead; the `clip_mp4` option sets OBS's `RecFormat2` to
-  `fragmented_mp4` in `_ensure_buffer`, only ever to it, never back), with search, "Show in folder" per clip and
+  the page (mp4 / mov / webm; OBS's default .mkv can't play in a browser, so those get a warning and "Show in folder"), with search, "Show in folder" per clip and
   **Open clips folder** in the bar. The folder is what OBS reports when connected (`GetRecordDirectory`, kept as the
   `clip_dir` setting), else read from OBS's own config (`obs_record_dir`: the current profile's basic.ini).
 - **The Save clip button in the small SC DataLink window** saves a clip without finding the dashboard tab. It's

@@ -1215,7 +1215,7 @@ function renderClips(st) {
   const keep = (id, v) => { const el = $(id); if (document.activeElement !== el) { if (el.type === "checkbox") el.checked = v; else el.value = v; } };
   keep("#clip-on", !!st.clips_on); keep("#clip-seconds", st.clip_seconds || 60); keep("#clip-quality", st.clip_quality || "Small");
   keep("#clip-hotkey", st.clip_hotkey || ""); keep("#clip-death", st.clip_on_death !== false); keep("#clip-kill", st.clip_on_kill !== false);
-  keep("#clip-delay", st.clip_delay || 12); keep("#clip-mp4", !!st.clip_mp4);
+  keep("#clip-delay", st.clip_delay || 12);
   $("#clip-status").textContent = !st.clips_on ? "off" : C.buffer_on ? `● ${C.status}` : C.status;
   $("#clip-status").style.color = st.clips_on ? (C.buffer_on ? "var(--good)" : "var(--warn)") : "";
   const setup = !C.obs_found ? "OBS Studio wasn't found on this PC. Install it (obsproject.com or Steam), start it once, then enable its WebSocket server."
@@ -1255,7 +1255,6 @@ $("#obs-start").onclick = async () => {
   const r = await post("/api/obs_launch", {});
   toast(r && r.ok ? (r.already ? "OBS is already running" : "Starting OBS…") : (r && r.error) || "couldn't start OBS", r && r.ok ? "good" : "bad");
 };
-$("#clip-mp4").onchange = (e) => saveSettings({ clip_mp4: e.target.checked });
 $("#clip-delay").onchange = (e) => saveSettings({ clip_delay: Number(e.target.value) || 12 });
 $("#top-clip").onclick = () => $("#clip-save").onclick();
 $("#clip-save").onclick = async () => { const r = await post("/api/clip_save", {}); toast(r && r.ok ? "Saving a clip…" : (r && r.error) || "couldn't save", r && r.ok ? "good" : "bad"); };
@@ -1407,16 +1406,15 @@ function renderClipBrowser() {
   const q = $("#clips-search").value.trim().toLowerCase();
   const list = clipList.clips.filter((c) => !q || c.name.toLowerCase().includes(q));
   $("#c-clips").textContent = clipList.clips.length || "";
-  const mkv = clipList.clips.filter((c) => !c.playable).length, st = S.settings;
-  $("#clips-mkv").hidden = !mkv || st.clip_mp4;
-  if (mkv && !st.clip_mp4) html("#clips-mkv", `${mkv} of these are MKV files (OBS's default), which a browser can't play.
-    <button id="clips-to-mp4" class="small-btn">Save new clips as MP4</button> <span class="muted">- switches OBS to fragmented MP4, as crash-safe as MKV;
-    applies the next time SC DataLink talks to OBS with clips on. Existing MKVs stay as they are ("Show in folder").</span>`);
+  const mkv = clipList.clips.filter((c) => !c.playable).length;
+  $("#clips-mkv").hidden = !mkv;
+  if (mkv) html("#clips-mkv", `⚠ ${mkv === clipList.clips.length ? "These clips" : mkv + " of these clips"} can't play here: the page only plays
+    .mp4, .mov and .webm, and OBS saves .mkv by default. Use "Show in folder" to watch them in your video player.`);
   html("#clips-grid", list.length ? list.map((c) => {
     const src = "/clipfile/" + encodeURIComponent(c.name);
     return `<div class="clip-card">
       ${c.playable ? `<video src="${src}#t=0.5" preload="metadata" controls></video>`
-        : `<div class="clip-noplay">${esc(c.name.split(".").pop().toUpperCase())} file - the browser can't play it here.<br>Use "Show in folder".</div>`}
+        : `<div class="clip-noplay">⚠ Can't play .${esc(c.name.split(".").pop().toLowerCase())} here<br>(only .mp4, .mov, .webm)<br>Use "Show in folder".</div>`}
       <div class="clip-title" title="${esc(c.name)}">${esc(c.title)}</div>
       <div class="muted small">${esc(dLocal(c.mtime))} · ${fmtSize(c.size)}
         <button class="small-btn" data-show="${esc(c.name)}">Show in folder</button></div>
@@ -1424,10 +1422,6 @@ function renderClipBrowser() {
   }).join("") : `<div class="empty">${clipList.folder ? (q ? "No clips match." : "No videos in the clips folder yet.") : "SC DataLink learns where OBS saves clips the first time it connects to OBS."}</div>`);
 }
 $("#clips-search").oninput = renderClipBrowser;
-$("#clips-mkv").onclick = async (e) => {
-  if (!e.target.closest("#clips-to-mp4")) return;
-  await saveSettings({ clip_mp4: true }); toast("New clips will be saved as MP4", "good"); renderClipBrowser();
-};
 $("#clips-refresh").onclick = loadClipList;
 $("#clips-grid").onclick = async (e) => {
   const b = e.target.closest("[data-show]"); if (!b) return;
