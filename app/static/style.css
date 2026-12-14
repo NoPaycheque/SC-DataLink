@@ -278,3 +278,18 @@ tr.clickable:hover td { background: rgba(255,255,255,0.04); }
 .prow.flyer { cursor: pointer; }
 .flyer-more { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); cursor: default; }
 .flyer-more > div { margin-bottom: 3px; }
+
+/* PC advisor (Settings -> PC advisor) */
+.adv-row { display: flex; gap: 10px; padding: 9px 4px; border-top: 1px solid var(--border); }
+.adv-row:first-of-type { border-top: 0; }
+.adv-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; background: var(--text-2); }
+.adv-row.bad .adv-dot { background: var(--bad); } .adv-row.warn .adv-dot { background: var(--warn); }
+.adv-row.info .adv-dot { background: var(--accent); } .adv-row.good .adv-dot { background: var(--good); }
+.adv-body { flex: 1; min-width: 0; }
+.adv-advice { margin-top: 3px; max-width: 900px; }
+.adv-actions { margin-top: 6px; gap: 6px; }
+.adv-actions .small-btn { padding: 2px 9px; font-size: 12px; }
+a.small-btn { display: inline-block; border: 1px solid var(--border); border-radius: 6px; color: var(--accent);
+  text-decoration: none; background: var(--surface-2); }
+a.small-btn:hover { border-color: var(--accent); }
+details > summary { cursor: pointer; padding: 2px 0; }

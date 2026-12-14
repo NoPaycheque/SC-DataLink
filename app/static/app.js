@@ -31,7 +31,7 @@ let feedCat = "all";
 let killFilter = "all";
 let activeTab = location.hash.slice(1) || localStorage.getItem("scc-tab") || "overview";
 // Settings has sub-tabs; Performance and Raw log live there now (they were tabs of their own before 0.17.5).
-const SUBS = ["general", "history", "gamecfg", "perf", "raw"];
+const SUBS = ["general", "history", "gamecfg", "perf", "advisor", "raw"];
 let settingsSub = localStorage.getItem("scc-sub") || "general";
 if (SUBS.includes(activeTab) && activeTab !== "general") { settingsSub = activeTab; activeTab = "settings"; }
 const view = () => (activeTab === "settings" ? settingsSub : activeTab);   // what's on screen
@@ -150,6 +150,7 @@ function render() {
   ({ group: renderGroup, overview: renderOverview, combat: renderCombat, servers: renderServers, economy: renderEconomy, blueprints: renderBlueprints,
      perf: renderPerf, mining: renderMining, raw: renderRaw, general: renderSettings, history: renderSettings,
      gamecfg: () => { if (ucfg === null) loadUcfg(); },
+     advisor: () => { if (adv === undefined) loadAdvisor(); },
      clips: () => renderClips(S.settings) }[view()] || (() => {}))();
 }
 
@@ -891,6 +892,58 @@ $("#mine-decode").oninput = async (e) => {
   } catch { mineDecodeTyped = null; }
   renderMining();
 };
+
+// ---------------------------------------------- PC advisor (Settings -> PC advisor, advisor.py)
+let adv;               // the last scan (undefined = not asked yet)
+const ADV_ORDER = { bad: 0, warn: 1, info: 2, good: 3 };
+const ADV_LABEL = { bad: "Fix this", warn: "Worth changing", info: "Suggestion", good: "Looks good" };
+const ADV_OPEN = { gamemode: "Open Game Mode", graphics: "Open Graphics settings", captures: "Open Captures",
+  display: "Open Display settings", storage: "Open Storage", power: "Open Power settings", powerplan: "Open Power Options",
+  pagefile: "Open Performance Options", coreisolation: "Open Core isolation", taskmgr: "Open Task Manager",
+  shaders: "Open shader cache folder" };
+async function loadAdvisor() {
+  adv = null;
+  try { adv = await (await fetch("/api/advisor")).json(); } catch { adv = { ok: false }; }
+  renderAdvisor();
+}
+function advRow(i) {
+  const btn = i.action ? `<button class="small-btn" data-adv-open="${esc(i.action)}">${esc(ADV_OPEN[i.action] || "Open")}</button>` : "";
+  const link = i.link ? `<a class="small-btn" href="${esc(i.link)}" target="_blank" rel="noopener">Driver download page</a>` : "";
+  const impact = i.impact && i.status !== "good" ? `<span class="tag">${esc(i.impact)} gain</span>` : "";
+  return `<div class="adv-row ${esc(i.status)}"><span class="adv-dot"></span><div class="adv-body">
+    <div class="adv-title"><b>${esc(i.title)}</b> ${impact}</div>
+    ${i.found ? `<div class="muted small">${esc(i.found)}</div>` : ""}
+    ${i.advice ? `<div class="small adv-advice">${esc(i.advice)}</div>` : ""}
+    ${btn || link ? `<div class="row adv-actions">${btn}${link}</div>` : ""}</div></div>`;
+}
+function renderAdvisor() {
+  const box = $("#adv-results");
+  if (!adv || adv.none) { html(box, ""); $("#adv-when").textContent = ""; return; }
+  if (!adv.ok) { html(box, `<div class="card"><div class="empty">${esc(adv.error || "The scan didn't work.")}</div></div>`); return; }
+  $("#adv-when").textContent = `scanned ${tLocal(adv.ts)}${adv.game_running ? " (game running)" : ""}`;
+  const items = [...adv.items].sort((a, b) => ADV_ORDER[a.status] - ADV_ORDER[b.status]);
+  const todo = items.filter((i) => i.status !== "good"), good = items.filter((i) => i.status === "good");
+  const n = adv.summary;
+  const chips = `<div class="statchips">
+    <span class="statchip bad"><b>${n.bad}</b> to fix</span><span class="statchip"><b>${n.warn}</b> worth changing</span>
+    <span class="statchip"><b>${n.info}</b> suggestions</span><span class="statchip good"><b>${n.good}</b> look good</span></div>`;
+  html(box, `<div class="card"><div class="card-head"><h2>Suggestions</h2>${chips}</div>
+      ${todo.length ? todo.map(advRow).join("") : '<div class="empty">Nothing to change - your PC is set up well for Star Citizen.</div>'}</div>
+    ${good.length ? `<div class="card"><details><summary><b>Looks good (${good.length})</b></summary>${good.map(advRow).join("")}</details></div>` : ""}`);
+}
+$("#adv-scan").onclick = async () => {
+  const b = $("#adv-scan");
+  b.disabled = true; $("#adv-status").textContent = "Scanning...";
+  const r = await post("/api/advisor_scan", {});
+  b.disabled = false; $("#adv-status").textContent = r && r.ok ? `Done in ${r.scan_s} s.` : "";
+  if (r) { adv = r; renderAdvisor(); }
+};
+$("#adv-results").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-adv-open]");
+  if (!b) return;
+  const r = await post("/api/advisor_open", { key: b.dataset.advOpen });
+  if (r && !r.ok) toast(r.error || "Couldn't open it", "bad");
+});
 
 // ---------------------------------------------- USER.cfg (Settings -> Game settings, usercfg.py)
 let ucfg = null;       // what /api/usercfg answered; fetched when the Game settings sub-tab opens

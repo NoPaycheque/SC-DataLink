@@ -4,6 +4,18 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.19.9] - 2026-12-14
+### Added
+- **PC advisor** (Settings -> PC advisor). Click "Scan my PC" and SC DataLink checks what most often makes Star Citizen run slower than it could, then lists suggestions with the gain to expect and a button that opens the right Windows page. It checks:
+  - RAM: amount, sticks, and whether it runs at the speed it's sold at (XMP / EXPO off is common and costs a lot of FPS);
+  - the page file, the drive the game is on and free space;
+  - the CPU, the graphics driver's age and video memory;
+  - the power plan, Game Mode, GPU scheduling, Xbox Game Bar background recording and Memory integrity;
+  - monitors running below their refresh rate, and old shader caches;
+  - OBS recording on the CPU, and big programs in memory.
+
+  It only reads settings and changes nothing, so every change stays your decision. Why: players asked how to make the game run faster, and most of the big wins are settings Windows or the BIOS leave at slow defaults.
+
 ## [0.19.8] - 2026-12-13
 ### Removed
 - **The Sightings and Frequent Flyers pages, and Known contacts.** Without the features removed for the Terms of Service, they had little left to show: your party and friends, which you already know, and the few players you fought. The "Hostiles nearby" and "Players seen" tiles, the "players nearby" lists on your deaths and the "HOSTILE / Unknown player nearby" alerts are gone with them, as are the settings that only applied to them ("nearby now" window, frequent-flyer thresholds). The dashboard also no longer computes them on every update.

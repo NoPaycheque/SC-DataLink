@@ -12,7 +12,7 @@ from itertools import chain
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import APP_NAME, __version__, browsers
+from . import APP_NAME, __version__, advisor, browsers
 from .osinfo import IS_WINDOWS
 from .config import JsonFile, Settings, data_dir
 from .game_paths import find_installs, pick_install
@@ -151,6 +151,8 @@ class Companion:
         self.tailer: LogTailer | None = None
         self.log_status = "starting"
         self.install = None
+        self._advisor_lock = threading.Lock()
+        self._advisor_last: dict | None = None
         self.installs = []
         self._lock = threading.RLock()
         self.server = DashboardServer(self, int(self.settings.get("port")))
@@ -1005,6 +1007,28 @@ class Companion:
         self.servers.names.set(shard, name)
         self.state.dirty = True
         return {"ok": True, "name": self.servers.names.get(shard)}
+
+    def advisor_scan(self) -> dict:
+        """POST /api/advisor_scan: the PC advisor (Settings -> PC advisor) scans now. Takes a few seconds; one at a
+        time. The last result is kept for GET /api/advisor (the sub-tab shows it again when reopened)."""
+        if not self._advisor_lock.acquire(blocking=False):
+            return {"ok": False, "error": "a scan is already running"}
+        try:
+            path = (self.install or {}).get("path")
+            exe = os.path.join(path, "Bin64", "StarCitizen.exe") if path else None
+            self._advisor_last = advisor.scan(path, exe, bool(self.state.game_running))
+        except Exception as e:  # never let a scan take the app down
+            log.exception("advisor scan failed")
+            self._advisor_last = {"ok": False, "error": str(e)}
+        finally:
+            self._advisor_lock.release()
+        return self._advisor_last
+
+    def advisor_last(self) -> dict:
+        return self._advisor_last or {"ok": False, "none": True}
+
+    def advisor_open(self, key: str) -> dict:
+        return advisor.open_target(key)
 
     def open_folder(self, which: str) -> dict:
         target = {"session": self.store.dir, "data": self.root}.get(which, self.store.dir)

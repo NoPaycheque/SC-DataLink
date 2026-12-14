@@ -252,10 +252,9 @@ PLAYABLE_EXT = {".mp4", ".mov", ".m4v", ".webm"}      # what a browser's video p
 CLIP_NAME_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}) (\d{2})-(\d{2})-(\d{2}) (.+)$")
 
 
-def obs_record_dir() -> str | None:
-    """OBS's recording folder from its own config, for when OBS hasn't been connected yet: the current profile
-    (user.ini on OBS 31+, global.ini before) -> basic/profiles/<profile>/basic.ini -> Simple: [SimpleOutput]
-    FilePath, Advanced: [AdvOut] RecFilePath (written with doubled backslashes)."""
+def obs_basic_ini():
+    """OBS's settings for the current profile (user.ini on OBS 31+, global.ini before -> basic/profiles/<profile>/
+    basic.ini) as a ConfigParser, or None."""
     import configparser
     base = Path(os.environ.get("APPDATA") or Path.home()) / "obs-studio" if IS_WINDOWS else         Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "obs-studio"
 
@@ -274,7 +273,13 @@ def obs_record_dir() -> str | None:
             profile = c["Basic"].get("ProfileDir") or c["Basic"].get("Profile")
             if profile:
                 break
-    c = ini(base / "basic" / "profiles" / (profile or "Untitled") / "basic.ini")
+    return ini(base / "basic" / "profiles" / (profile or "Untitled") / "basic.ini")
+
+
+def obs_record_dir() -> str | None:
+    """OBS's recording folder from its own config, for when OBS hasn't been connected yet: Simple: [SimpleOutput]
+    FilePath, Advanced: [AdvOut] RecFilePath (written with doubled backslashes)."""
+    c = obs_basic_ini()
     if not c:
         return None
     advanced = c.get("Output", "Mode", fallback="Simple").lower() == "advanced"

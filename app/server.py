@@ -215,6 +215,8 @@ def make_handler(app: "Companion"):
                 return None
             if path == "/api/usercfg":
                 return self._json(app.usercfg_info())
+            if path == "/api/advisor":
+                return self._json(app.advisor_last())
             if path == "/api/mining_places":
                 return self._json(app.mining_places())
             if path == "/api/mining_find":                 # ?ore=Quantainium (Raw)&group=Ship Mining
@@ -273,6 +275,10 @@ def make_handler(app: "Companion"):
                 return self._json(app.test_capture())
             if path == "/api/server_name":
                 return self._json(app.set_server_name(str(body.get("shard", "")), body.get("name")))
+            if path == "/api/advisor_scan":
+                return self._json(app.advisor_scan())
+            if path == "/api/advisor_open":
+                return self._json(app.advisor_open(str(body.get("key", ""))))
             if path == "/api/open_folder":
                 return self._json(app.open_folder(str(body.get("which", "session"))))
             self.send_error(404)
