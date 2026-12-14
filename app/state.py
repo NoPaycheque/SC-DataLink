@@ -10,13 +10,11 @@ import time
 from collections import Counter, deque
 
 from .config import JsonFile, Settings
-from .hudreader import name_key, same_player
-from .intel import pretty_dest
 from .exechangar import config as exec_config
 from .nostr import DEFAULT_RELAYS as DEFAULT_NOSTR_RELAYS
 from .parsers.common import (entity_killer, is_kill, is_npc, pretty_item, pretty_ship, remember_shop_request,
                              take_shop_request, ts_epoch)
-from .players import OrgLookup, flyer_rows, merge_players
+from .players import flyer_rows, merge_players
 from .servers import ServerHistory, is_shard, region_of
 from .session_store import SessionStore
 from .ships import Loadout, gear_value, merge_prices
@@ -38,13 +36,11 @@ class AppState:
     * self.dirty        - set when something visible changed; Companion._push_loop then sends a snapshot.
     To handle a new event type: add a rule that emits {'type': 'x', ...} and a method _on_x(self, ev, replay)."""
 
-    def __init__(self, settings: Settings, store: SessionStore, contacts: JsonFile, servers: ServerHistory,
-                 orgs: OrgLookup | None = None):
+    def __init__(self, settings: Settings, store: SessionStore, contacts: JsonFile, servers: ServerHistory):
         self.settings = settings
         self.store = store
         self.contacts = contacts
         self.servers = servers
-        self.orgs = orgs
         self.screen = None          # ScreenWatcher, set by core when available
         self.namer = None           # ServerNameReader, set by core
         self.wallet = None          # WalletReader, set by core
@@ -53,7 +49,7 @@ class AppState:
         self.mining_remote = None   # callable (peer, payload) -> the stored record if new (core.mining_remote)
         self.mining_resend = False  # a member came online: re-send our mining records (core's party loop)
         self.clips_view = None      # callable -> the Clips card's data (core.clips_info), set by core
-        self.intel = None           # IntelLedger (group intel: dossier + threat board, intel.py), set by core
+        self.intel = None           # IntelLedger (group intel: who hit a member today, threat strip; intel.py), set by core
         self.intel_remote = None    # callable (peer, payload) -> the stored record if new (core.intel_remote)
         self.intel_resend = False   # a member came online: re-send our intel records (core's party loop)
         self.place_now = lambda: None   # set by core: a readable name for where you are (last quantum arrival)
@@ -75,10 +71,6 @@ class AppState:
         with self.lock:
             self.me = {"name": None, "geid": None}
             self.shard = None
-            self._my_car = None        # the elevator car you're in (from your own carriage lines)
-            self._close_seen: dict[str, float] = {}   # player_close: last time each name was reported
-            self.chat_players: dict[str, dict[str, dict]] = {}  # shard -> {name_key: {name, first, last}} on [GLOBAL]
-            self._chat_alerted: set[tuple[str, str]] = set()     # (shard, name_key) hostiles already alerted
             self._brick_alert = 0.0    # bricking: one alert per burst (each item has its own notification)
             self.location = {"jurisdiction": None, "armistice": None, "monitored": None, "ship": None,
                              "qt_dest": None, "arrived": None}
@@ -102,8 +94,7 @@ class AppState:
             self.rocks = Counter()
             self.rock_ids: set = set()
             self.rock_recent: deque = deque(maxlen=60)
-            self.rock_seen: dict[str, dict] = {}
-            self.ships_near: dict[str, dict] = {}   # ship id -> {id, ship, cls, first, last, place, shard, parked, by}   # rock type -> {rock, kind, n, first, last, places: Counter}
+            self.rock_seen: dict[str, dict] = {}   # rock type -> {rock, kind, n, first, last, places: Counter}
             self._pending_shop: dict[str, dict] = {}
             self._recent_destroyed: deque = deque(maxlen=80)
             self._last_collision: dict | None = None
@@ -157,7 +148,7 @@ class AppState:
         shard = shard or self.shard
         foe = self.intel is not None and self.intel.is_foe(name)
         if foe and hint is None and not self._friendly(name):
-            hint = HOSTILE          # has destroyed a group member's ship (the hostile dossier)
+            hint = HOSTILE          # destroyed a group member's ship today (they said so - intel.py)
         e = self.esp.get(name)
         prev_status = None
         new = e is None
@@ -173,10 +164,9 @@ class AppState:
             e["shard"] = shard
         if remote:
             e.setdefault("via", set()).add(remote)
-        elif not replay:
-            self._outbox.append({"k": "sight", "name": name, "status": None, "shard": shard,
-                                 "server": self._server_label(shard), "ts": ts, "detail": detail, "source": source,
-                                 "hint": hint})
+        # Sightings are NOT shared with the group any more (0.19.4): sending who is around you automatically is
+        # an advantage the Terms of Service don't allow. The group gets what a member would say out loud instead:
+        # their ship was destroyed by X, they destroyed X's ship, they died or were downed (intel / incident).
         e["count"] += 1
         e["sources"][source] += 1
         e["events"].append({"ts": ts, "source": source, "detail": detail})
@@ -202,7 +192,7 @@ class AppState:
             via = f" (seen by {remote})" if remote else ""
             if foe:
                 n = self.intel.hits(name)
-                detail = f"{detail} - on the dossier: has hit your group {n} time{'s' if n != 1 else ''}"
+                detail = f"{detail} - hit your group {n} time{'s' if n != 1 else ''} today"
             return self._feed({"ts": ts, "cat": "esp", "type": "esp_alert"},
                               f"{'HOSTILE' if status == HOSTILE else 'Unknown player'} nearby: {name}{via}",
                               sev, alert=True, detail=detail)
@@ -219,13 +209,8 @@ class AppState:
         with self.lock:
             k = p.get("k")
             items = []
-            if k == "sight" and p.get("name"):
-                hint = HOSTILE if p.get("status") == HOSTILE else None  # only trust a friend's 'hostile'
-                where = p.get("server") or "?"
-                items.append(self._sight(p["name"], p.get("ts"), "shared",
-                                         f"seen by {peer} on {where}: {p.get('detail') or ''}".rstrip(": "),
-                                         hint=hint, shard=p.get("shard"), remote=peer))
-            elif k == "mine" and self.mining_remote:
+            # "sight" and "ship" (who / what is near a member) from apps before 0.19.4 are ignored on purpose
+            if k == "mine" and self.mining_remote:
                 rec = self.mining_remote(peer, p)
                 # only a high-quality rock is announced, and not when it's a re-send of an old record
                 min_q = self.settings.get("mining_hq_quality")
@@ -240,24 +225,18 @@ class AppState:
                 rec = self.intel_remote(peer, p)
                 if rec:
                     items.extend(self._remote_intel(peer, rec))
-            elif k == "ship":
-                items.extend(self._remote_ship(peer, p))
             elif k == "incident":
-                same = p.get("shard") == self.shard
-                near = ", ".join(p.get("nearby") or []) or "nobody logged nearby"
+                same = p.get("shard") == self.shard     # (an older app's "nearby" list is ignored)
                 items.append(self._feed({"ts": p.get("ts"), "cat": "esp", "type": "party_incident"},
                                         f"{peer}: {p.get('how')} on {p.get('server') or '?'}"
                                         f"{' (YOUR server)' if same else ''}", "bad" if same else "warn",
-                                        alert=same, detail=f"nearby: {near}"))
-                for n in p.get("nearby") or []:
-                    items.append(self._sight(n, p.get("ts"), "shared", f"near {peer} when they were {p.get('kind')}",
-                                             shard=p.get("shard"), remote=peer))
+                                        alert=same))
             self.dirty = True
             self._pending_items.extend(i for i in items if i)
 
     def _remote_intel(self, peer: str, rec: dict) -> list:
         """A member's ship was hit by a player (the threat feed), or they hit one. Old re-sent records only
-        update the dossier; fresh ones (under 15 min) are announced."""
+        only mark the player hostile; fresh ones (under 15 min) are announced."""
         fresh = time.time() - (ts_epoch(rec["ts"]) or 0) < 900
         if self._friendly(rec["foe"]) or self._is_me(rec["foe"]):
             return []
@@ -341,8 +320,8 @@ class AppState:
                 items.append(self._feed({"ts": ev["ts"], "cat": "server", "type": "server_error"},
                                         f"{server_err['kind'].capitalize()} {server_err['code']}{where}", "bad",
                                         detail=server_err["reason"]))
-            if record and not (ev["type"] in ("player_close", "player_zone") and self._is_me(ev["name"])):
-                self.store.write(ev)      # (your own character shows up in those lines constantly)
+            if record:
+                self.store.write(ev)
             return items
 
     # session ---------------------------------------------------------------
@@ -457,8 +436,6 @@ class AppState:
 
     def _on_armistice(self, ev, replay):
         self.location["armistice"] = ev["inside"]
-        if not ev["inside"]:
-            self._left_station = ts_epoch(ev["ts"])   # nearby ships: the station keeps loading in for a bit
         return [self._feed(ev, "Entered armistice zone" if ev["inside"] else "Left armistice zone - combat allowed",
                            "muted" if ev["inside"] else "warn")]
 
@@ -567,14 +544,14 @@ class AppState:
                                 alert=bool(by_me and not mine and combat and not victim_npc and not replay)))
         if mine and combat and killer and not killer_npc and not by_me and not rec["self_inflicted"]:
             self._intel("lost", killer, ts, ev["ship"], what, replay)
-        if killer and not killer_npc and not by_me:
-            hostile = mine and combat and self.contact_status(killer) != FRIENDLY
+        if killer and not killer_npc and not by_me and mine:   # who destroyed YOUR ship (not other people's fights)
+            hostile = combat and self.contact_status(killer) != FRIENDLY
             items.append(self._sight(killer, ts, "ship kill",
                                      f"{what} {'YOUR ' if mine else ''}{ev['ship']} ({ev['reason']})",
                                      hint=HOSTILE if hostile else None, persist=hostile, replay=replay))
         # The ship's OWNER is only an id here. Name them now or as soon as a later line names that id
         # (body / character clean-up lines usually follow within a minute).
-        if not mine and not victim_npc and ev["owner_id"] not in ("", "0") and ev["killer_id"] != ev["owner_id"]:
+        if by_me and not mine and not victim_npc and ev["owner_id"] not in ("", "0") and ev["killer_id"] != ev["owner_id"]:
             pend = {"owner_id": ev["owner_id"], "ship": ev["ship"], "ts": ts, "what": what, "killer": killer,
                     "combat": combat, "by_me": by_me, "killer_friendly": by_me or self._friendly(killer),
                     "replay": replay}
@@ -622,22 +599,6 @@ class AppState:
         detail = f"their {p['ship']} was {p['what']} by {by}" + ("" if p["combat"] else " (not combat)")
         return self._sight(name, p["ts"], "ship lost", detail, hint=HOSTILE if hostile else None,
                            persist=False, replay=p["replay"])
-
-    def _on_player_entity(self, ev, replay):
-        """A player's character was moved / removed in your area (they walked off, logged out, or their body was
-        cleaned up). Names nearby players the other lines miss, and gives their account id."""
-        items, names = [], []
-        for p in ev["players"]:   # learn every id first: naming a ship owner can make them hostile before the alert
-            if self._is_me(p["name"]):
-                continue
-            items.extend(self._learn_id(p["id"], p["name"]))
-            if p["name"] not in names:
-                names.append(p["name"])
-        for n in names:
-            items.append(self._sight(n, ev["ts"], "nearby",
-                                     "their body was removed near you" if ev.get("body") else "was in your area",
-                                     replay=replay))
-        return items
 
     def _cause_for(self, vehicle_id: str | None, ts: str | None) -> dict | None:
         t = ts_epoch(ts)
@@ -780,8 +741,7 @@ class AppState:
             self.clips.auto("downed", "Downed")
         if not replay and kind in ("death", "downed", "injury"):
             self._outbox.append({"k": "incident", "kind": kind, "how": how, "ts": ev["ts"], "shard": self.shard,
-                                 "server": d["server"],
-                                 "nearby": [p["name"] for p in d["nearby"] if p["status"] != FRIENDLY][:6]})
+                                 "server": d["server"]})     # what happened - not who was around
         if not replay and self.screen is not None:
             d["screen"] = {"pending": True}
             self.screen.request(d["id"], kind)
@@ -803,102 +763,6 @@ class AppState:
                                   f"Read on your screen after '{d['how']}': " + ", ".join(n["name"] for n in names),
                                   "warn", alert=True)
                 self._pending_items.append(item)
-
-    # ----- read off the HUD (hudreader.py, another thread) -----------------------------------------------------
-    def _canonical(self, read: str) -> str:
-        """A handle as OCR read it ("SOMEPILOT99", "Pilotl122") -> the spelling we already know, if any."""
-        k = name_key(read)
-        for n in list(self.esp) + list(self.contacts.data):
-            if name_key(n) == k:
-                return n
-        if self.intel is not None:
-            for r in self.intel.dossier():
-                if name_key(r["name"]) == k:
-                    return r["name"]
-        return read
-
-    def screen_target(self, name: str, dist: str, ship: str | None, faction: str | None):
-        """You targeted a player: the handle under the crosshair (and their ship from the target panel)."""
-        with self.lock:
-            name = self._canonical(name)
-            if self._is_me(name):
-                return
-            detail = "you targeted them" + (f" in {ship}" if ship else "") + f", {dist} away"
-            if faction and faction.lower() not in ("unknown", ""):
-                detail += f" ({faction})"
-            item = self._sight(name, _now_iso(), "target", detail)
-            if item:
-                self._pending_items.append(item)
-            self.dirty = True
-
-    def screen_chat(self, names: list[str]):
-        """Names that spoke on [GLOBAL] chat: they are on your server. Tallied per server; a player on the hostile
-        dossier (or marked hostile) talking there raises one alert per server."""
-        with self.lock:
-            shard = self.shard
-            if not shard:
-                return
-            seen = self.chat_players.setdefault(shard, {})
-            now = _now_iso()
-            for read in names:
-                name = self._canonical(read)
-                k = name_key(name)
-                if self._is_me(name):
-                    continue
-                if k not in seen:   # a misread of someone already heard? (OCR varies between reads)
-                    k = next((key for key, c in seen.items() if same_player(name, c["name"])), k)
-                if k in seen:
-                    c = seen[k]
-                    c["last"] = now
-                    c["variants"][name] += 1
-                    c["name"] = c["variants"].most_common(1)[0][0]   # the spelling read most often wins
-                    continue
-                if len(seen) >= 500:
-                    continue      # bounded (a full server is ~100 players)
-                seen[k] = {"name": name, "first": now, "last": now, "variants": Counter({name: 1})}
-                hostile = (self.intel is not None and self.intel.is_foe(name)) or                     (self.contacts.data.get(name) or {}).get("status") == HOSTILE
-                if hostile and (shard, k) not in self._chat_alerted:
-                    self._chat_alerted.add((shard, k))
-                    hits = self.intel.hits(name) if self.intel is not None else 0
-                    self._pending_items.append(self._feed(
-                        {"ts": _now_iso(), "cat": "esp", "type": "chat_hostile"},
-                        f"HOSTILE on your server: {name} (talked in Global chat)", "bad", alert=True,
-                        detail=f"has hit your group {hits} time(s)" if hits else "marked hostile"))
-            self.dirty = True
-
-    def players_here(self) -> dict:
-        """How many players we know are on the current server: seen by the log (sightings on this shard) plus
-        everyone who talked on Global chat here, each counted once."""
-        with self.lock:
-            return self._players_here()
-
-    def _players_here(self) -> dict:
-        shard = self.shard
-        if not shard:
-            return {"total": 0, "chat": 0, "seen": 0, "friendly": 0}
-        here = {name_key(n): n for n, e in self.esp.items() if e.get("shard") == shard}
-        chat = self.chat_players.get(shard) or {}
-        everyone = {**{k: c["name"] for k, c in chat.items()}, **here}
-        friendly = sum(1 for n in everyone.values() if self._status_of(n) == FRIENDLY)
-        return {"total": len(everyone), "chat": len(chat), "seen": len(here), "friendly": friendly}
-
-    def _status_of(self, name: str) -> str:
-        e = self.esp.get(name)
-        if e:
-            return self._status_for(e)
-        c = (self.contacts.data.get(name) or {}).get("status")
-        if c in (HOSTILE, FRIENDLY):
-            return c
-        return HOSTILE if self.intel is not None and self.intel.is_foe(name) else UNKNOWN
-
-    def _chat_view(self) -> dict:
-        """Who talked on Global chat on the current server (newest first) and the server's player tally."""
-        chat = self.chat_players.get(self.shard) or {} if self.shard else {}
-        nearby = {name_key(n) for n, e in self.esp.items() if e.get("shard") == self.shard}
-        rows = [{"name": c["name"], "first": c["first"], "last": c["last"], "status": self._status_of(c["name"]),
-                 "nearby": k in nearby} for k, c in chat.items()]
-        rows.sort(key=lambda r: r["last"] or "", reverse=True)
-        return {"players": rows[:200], "here": self._players_here()}
 
     def known_names(self) -> set[str]:
         with self.lock:
@@ -942,30 +806,14 @@ class AppState:
         sb["kills"] += 1
         items = [self._feed(ev, f"{killer} killed {victim} ({kind.replace('_', ' ')}, {ev['weapon']})",
                             "bad" if self._is_me(victim) else "info")]
-        hostile = self._is_me(victim) and not knpc
-        items.append(self._sight(killer, ev["ts"], "kill", f"killed {victim}", hint=HOSTILE if hostile else None,
-                                 persist=hostile, replay=replay))
-        items.append(self._sight(victim, ev["ts"], "killed", f"killed by {killer}", replay=replay))
+        if self._is_me(victim):              # only fights you were in: who killed you, who you killed
+            items.append(self._sight(killer, ev["ts"], "kill", "killed you", hint=None if knpc else HOSTILE,
+                                     persist=not knpc, replay=replay))
+        elif self._is_me(killer):
+            items.append(self._sight(victim, ev["ts"], "killed", "killed by you", replay=replay))
         return items
 
     # esp ----------------------------------------------------------------------
-    def _on_carriage(self, ev, replay):
-        """Someone stepped into / out of an elevator car the game has loaded: one in the same station or spaceport
-        (all its hangar elevators), so nearby - but only "with you" when you were in that very car."""
-        name = ev["name"].strip()
-        items = self._learn_id(ev["id"], name)
-        if self._is_me(name):
-            self._my_car = ev.get("car") if ev["action"] == "entered" else None
-            return items
-        if ev["action"] == "entered":
-            kind, place = ev.get("kind") or "elevator", ev.get("place")
-            if ev.get("car") and ev.get("car") == self._my_car:
-                detail = f"rode the same {kind} as you" + (f" ({place})" if place else "")
-            else:
-                detail = f"used an {kind} at {place}" if place else f"used an {kind} nearby"
-            items.append(self._sight(name, ev["ts"], "lift", detail, replay=replay))
-        return items
-
     def _on_party_presence(self, ev, replay):
         """'Party: X connected / disconnected' - a party member logged in or out of the game."""
         if self._is_me(ev["name"]):
@@ -979,110 +827,6 @@ class AppState:
     def _on_party_invite(self, ev, replay):
         return [self._sight(ev["name"], ev["ts"], "party", "invited you to their party", FRIENDLY, False, replay),
                 self._feed(ev, f"Party invite from {ev['name']}", "info")]
-
-    def _rate_ok(self, name: str, ts: str | None, gap: float = 120) -> bool:
-        """At most one sighting per player per `gap` s from the chatty sources (they come in bursts)."""
-        t = ts_epoch(ts)
-        if t - self._close_seen.get(name, 0) < gap:
-            return False
-        self._close_seen[name] = t
-        return True
-
-    def _on_player_zone(self, ev, replay):
-        """A player's character crossing between zones near you (CPhysicalProxy lines)."""
-        if self._is_me(ev["name"]) or not self._rate_ok("zone:" + ev["name"], ev["ts"]):
-            return None
-        where = pretty_dest(ev["zone"]) if ev.get("zone") and ev["zone"] != "null" else None
-        return [self._sight(ev["name"], ev["ts"], "nearby", f"moved through {where}" if where else "was in your area",
-                            replay=replay)]
-
-    def _on_player_tool(self, ev, replay):
-        items = self._learn_id(ev["id"], ev["name"]) if ev.get("id") else []
-        if self._is_me(ev["name"]) or not self._rate_ok("tool:" + ev["name"], ev["ts"]):
-            return items
-        return list(items or []) + [self._sight(ev["name"], ev["ts"], "nearby", f"using {ev['tool']} near you",
-                                                replay=replay)]
-
-    def _on_qt_crew(self, ev, replay):
-        if self._is_me(ev["name"]) or not self._rate_ok("qt:" + ev["name"], ev["ts"], 600):
-            return None
-        return [self._sight(ev["name"], ev["ts"], "crew", "in your ship when it jumped", replay=replay)]
-
-    SHIP_FRESH_S = 10 * 60   # a nearby ship counts as "nearby now" for this long
-
-    def _on_ship_near(self, ev, replay):
-        """A player ship loaded in around you (its ATC reset). At a station (armistice zone) these are the parked
-        ships - listed quietly, not shared. Out in the field each one is a ship arriving near you: a feed item, and
-        shared with the group unless someone there reported this very ship first. No alerts: like the Unknown list,
-        it's about knowing they're there."""
-        sid = ev["ship_id"]
-        if sid in self.ships_near:
-            self.ships_near[sid]["last"] = ev["ts"]
-            return None
-        if self.location.get("ship") and ev["ship"] == self.location["ship"]:
-            return None          # the ship you're in / just boarded
-        # In a station / landing zone (or not known yet), or within 3 minutes of leaving one: the station's parked
-        # ships keep loading in as you fly off (seen leaving Orison: four more ships in the next two minutes).
-        parked = self.location.get("armistice") is not False or             0 <= ts_epoch(ev["ts"]) - getattr(self, "_left_station", -1e12) < 180
-        where = self.place_now() or self.location.get("jurisdiction")
-        self.ships_near[sid] = {"id": sid, "ship": ev["ship"], "cls": ev["vehicle_class"], "first": ev["ts"],
-                                "last": ev["ts"], "place": where, "shard": self.shard, "parked": parked,
-                                "by": ["you"]}
-        if len(self.ships_near) > 400:   # bounded: drop the oldest
-            for k in sorted(self.ships_near, key=lambda k: self.ships_near[k]["first"] or "")[:100]:
-                self.ships_near.pop(k, None)
-        if parked:
-            return None
-        if not replay:
-            self._outbox.append({"k": "ship", "id": sid, "ship": ev["ship"], "cls": ev["vehicle_class"],
-                                 "ts": ev["ts"], "place": where, "shard": self.shard,
-                                 "server": self._server_label(self.shard)})
-        return [self._feed(ev, f"Nearby ship: {ev['ship']}" + (f" at {where}" if where else ""), "info")]
-
-    def _remote_ship(self, peer: str, p: dict) -> list:
-        """A group member's nearby ship. The same ship reported by several members (crew of one capital ship, or
-        two of you at one place) is one entry, "seen by" each of them."""
-        sid = str(p.get("id") or "")[:20]
-        ship = str(p.get("ship") or "")[:60]
-        if not sid.isdigit() or not ship or not ts_epoch(p.get("ts")):
-            return []
-        e = self.ships_near.get(sid)
-        if e:
-            if peer not in e["by"]:
-                e["by"].append(peer)
-            return []
-        cls = str(p.get("cls") or "")[:60]
-        place = (str(p["place"])[:60] if p.get("place") else None)
-        self.ships_near[sid] = {"id": sid, "ship": ship, "cls": cls, "first": p["ts"], "last": p["ts"],
-                                "place": place, "shard": p.get("shard"), "parked": False, "by": [peer]}
-        same = p.get("shard") == self.shard
-        fresh = time.time() - ts_epoch(p["ts"]) < self.SHIP_FRESH_S
-        if not fresh:
-            return []
-        where = f" at {place}" if place else ""
-        return [self._feed({"ts": p["ts"], "cat": "esp", "type": "party_ship"},
-                           f"{ship} near {peer}{where}" + ("" if same else f" ({p.get('server') or 'another server'})"),
-                           "info")]
-
-    def _ships_view(self) -> list:
-        now = time.time()
-        rows = []
-        for e in self.ships_near.values():
-            rows.append({"id": e["id"], "ship": e["ship"], "first": e["first"], "last": e["last"], "place": e["place"],
-                         "parked": e["parked"], "by": list(e["by"]),
-                         "here": e["shard"] == self.shard,
-                         "active": e["shard"] == self.shard and now - ts_epoch(e["last"]) < self.SHIP_FRESH_S})
-        rows.sort(key=lambda r: r["first"] or "", reverse=True)
-        return rows[:150]
-
-    def _on_player_close(self, ev, replay):
-        """A player on foot right next to you (their character's animation / position warnings). Written in bursts:
-        reported at most once every 2 minutes per player."""
-        name, t = ev["name"], ts_epoch(ev["ts"])
-        if self._is_me(name) or t - self._close_seen.get(name, 0) < 120:
-            return None
-        self._close_seen[name] = t
-        return [self._sight(name, ev["ts"], "close", "on foot right next to you", replay=replay)]
 
     def _on_party_join(self, ev, replay):
         self.party.add(ev["name"])
@@ -1367,15 +1111,9 @@ class AppState:
             live = srv.live_players.result()
         merged = merge_players([self._flyer_base, live])
         self._merged_players = merged
-        rows, totals = flyer_rows(merged, self.contacts.data, self.orgs,
+        rows, totals = flyer_rows(merged, self.contacts.data,
                                   int(self.settings.get("flyer_min_fights")), int(self.settings.get("flyer_min_days")))
-        if self.orgs:
-            self.orgs.request([r["name"] for r in rows[:80]])
-        return {"rows": rows, "totals": totals, "known_players": len(merged),
-                "org_lookup": bool(self.settings.get("org_lookup"))}
-
-    def _org(self, name: str) -> dict | None:
-        return self.orgs.get(name) if self.orgs else None
+        return {"rows": rows, "totals": totals, "known_players": len(merged)}
 
     # ------------------------------------------------------------- snapshot
     def snapshot(self) -> dict:
@@ -1392,11 +1130,9 @@ class AppState:
                             "manual": (self.contacts.data.get(e["name"]) or {}).get("origin") == "manual",
                             "first_seen": e["first_seen"], "last_seen": e["last_seen"], "count": e["count"],
                             "sources": dict(e["sources"]), "events": list(e["events"]),
-                            "org": self._org(e["name"]), "via": sorted(e.get("via") or []),
+                            "via": sorted(e.get("via") or []),
                             "active": (now - last) <= active_win and (e["shard"] == self.shard)})
             esp.sort(key=lambda x: x["last_seen"] or "", reverse=True)
-            if self.orgs:
-                self.orgs.request([p["name"] for p in esp if p["active"]] + [p["name"] for p in esp[:40]])
             contracts = [self.contracts[k] for k in self.contract_order]
             seen = set()
             clist = []
@@ -1434,8 +1170,6 @@ class AppState:
                            "deaths": deaths},
                 "ships": ships,
                 "esp": esp,
-                "chat": self._chat_view(),
-                "ships_near": self._ships_view(),
                 "exec_hangar": exec_config(self.settings.get("exec_anchor")),
                 "rocks_seen": sorted(({"rock": r["rock"], "kind": r["kind"], "n": r["n"], "first": r["first"],
                                        "last": r["last"], "places": [[p, c] for p, c in r["places"].most_common(3)]}
@@ -1455,7 +1189,7 @@ class AppState:
                 "servers": self.servers.summary(),
                 "logs": self.servers.scope_info(),
                 "clips": self.clips_view() if self.clips_view else None,
-                "intel": {"threats": self.intel.threats(), "dossier": self.intel.dossier()} if self.intel else None,
+                "intel": {"threats": self.intel.threats()} if self.intel else None,
                 "flyers": flyers,
                 "party": self.party_status(),
                 "update": self.update_info(),

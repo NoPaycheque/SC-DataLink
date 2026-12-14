@@ -1,0 +1,50 @@
+# Staying inside the Star Citizen Terms of Service
+
+SC DataLink is a companion app, not a cheat. Since 0.19.4 every feature has to fit the rules below. Check a new
+feature against this page **before** building it. `tests/test_tos_compliance.py` guards the parts that can be tested.
+
+## The rules that matter (read 2026-12-13)
+- **EULA** (US 1.2), Section I. You may not use:
+  - "cheats, automation software (bots), hacks, mods or any other unauthorized third party software designed to
+    modify the Game experience **and/or give you an advantage over other players**";
+  - "unauthorized third party software that intercepts, 'mines', or **otherwise collects information from or through
+    the Game**". That includes reading game memory. RSI "may, at its sole and absolute discretion, allow the use of
+    certain third party user interfaces".
+- **Terms of Service** (2026-10-30), Section IV. No "bots, spiders, scrapers… data scraping or harvesting", including
+  "**scraping or harvesting information about other users**", and no "auto" / "macro" / "cheat utility" software.
+- **Precedent.** In 2023 CIG called SCGameLink (one pilot controlling several turrets) forbidden under the
+  "advantage over other players" clause.
+- **In practice.** Log readers and screen-reading tools (mining scanners, kill trackers, overlays) are posted openly on
+  RSI's own forums and community hub. That is tolerance, not approval: CIG has no approved-tools list.
+
+## What SC DataLink does
+| Does | Why it's fine |
+|---|---|
+| Reads `Game.log`, the plain text file the game writes for you | It's not game memory, and nothing in the game is changed. Same as every public log tool |
+| Uses only lines about **you**, or things the game **shows you** on your HUD: your party, friends, crew channels, money transfers, party quantum travel, your deaths, downs and injuries, fights **you** were in, contracts, shops, mining | It's information you already have, kept as stats |
+| Shares with your group what a member would say **out loud**: "X destroyed my ship", "I destroyed X's ship", "I died / was downed", mining records | It's word of mouth, end-to-end encrypted, and kept for one day |
+| Reads **your own screen** for your balance, mining scans, the server name and death screenshots | It reads what you're looking at, the way mining tools do |
+| FPS counter (PresentMon / Windows events), RivaTuner overlay through RTSS's own interface, OBS clips, USER.cfg editor, power plan and process priority | Standard PC tools. Nothing touches the game's files or memory. USER.cfg is the game's own user config |
+| Uses community data: the Star Citizen Wiki for mining spawns, the exec hangar cycle | It's public data that doesn't come from the game |
+
+## What SC DataLink does NOT do (removed in 0.19.4)
+- **Log lines naming players or ships the game doesn't show you:** elevator riders, entity clean-up, animation and
+  desync warnings, zone crossings, multi-tool users, crewmate error lines, ship ATC resets ("Nearby ships"). That
+  works like an ESP. The full list is in [game-log.md](game-log.md#not-used-on-purpose-terms-of-service).
+- **Sightings of other people's fights.** Those stay in the Combat tab's ship log only.
+- **Automatic sharing of who or what is around you** (`sight` / `ship` group messages, and the "nearby" list on
+  incidents). Messages like that from older versions are ignored.
+- **Reading other players off the HUD:** your target's name and the Global chat tally.
+- **The 30-day hostile dossier,** a long-term list of players and their kills. Group records now live one day.
+- **RSI profile look-ups** (org lookup). That was scraping information about other users from RSI's website. The old
+  cache (`orgs.json`) is deleted on start.
+- **Never:** reading or writing game memory, changing game files, sending keypresses or mouse input to the game,
+  touching game network traffic.
+
+## Before adding a feature
+Ask three questions:
+1. Is it information the game already **shows you**, or is it about **you**?
+2. Would sharing it be the same as a player **saying it** in voice chat?
+3. Does it leave the game's memory, files, input and network alone, and RSI's website too?
+
+If any answer is no, don't build it.

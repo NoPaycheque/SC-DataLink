@@ -1,22 +1,15 @@
-"""Frequent flyers: players you keep running into, with your record against each of them,
-plus their RSI organization (looked up on the public RSI citizen page, cached).
+"""Frequent flyers: players you keep running into, with your record against each of them.
+(Until 0.19.3 it also looked up each player's RSI organization from their public profile page - removed: the RSI
+Terms of Service forbid scraping information about other users.)
 
 Combat data comes from <Vehicle Destroyed> lines (current builds do not log on-foot kills):
   * "killed you"  = they destroyed a ship you own (reason Combat)
   * "you killed"  = you destroyed a ship they own. The log only gives the owner's id, so the
-                    name is resolved from ids seen elsewhere (kill lines, trams, deaths, login).
+                    name is resolved from ids seen elsewhere (kill lines, deaths, login).
 """
 from __future__ import annotations
 
-import html
-import json
-import os
-import queue
 import re
-import threading
-import time
-import urllib.error
-import urllib.request
 from collections import Counter
 from pathlib import Path
 
@@ -26,7 +19,7 @@ HANDLE_RE = re.compile(r"^[A-Za-z0-9_-]{2,60}$")
 FRIENDLY_EVENTS = {"party_join", "party_leave", "party_leader", "friend_added", "crew_join", "crew_leave",
                    "qt_party", "qt_incoming", "uec_received", "uec_request", "uec_sent", "party_presence",
                    "party_invite"}
-SEEN_EVENTS = FRIENDLY_EVENTS | {"carriage", "player_close", "player_zone", "player_tool", "qt_crew"}
+SEEN_EVENTS = FRIENDLY_EVENTS     # only what the game shows you (0.19.4: no elevator / entity / desync lines)
 
 
 class EncounterBuilder:
@@ -73,21 +66,8 @@ class EncounterBuilder:
             self.ids[ev["geid"]] = ev["name"]
         elif t == "nickname" and not self.me:
             self.me, self.my_geid = ev["name"], ev["geid"]
-        elif t == "carriage":
-            self.ids[ev["id"]] = ev["name"]
-            if self._ok(ev["name"]):
-                p = self._p(ev["name"])
-                p["seen"] += 1
-                self._touch(p, ts, shard)
         elif t == "actor_dead":
             self.ids[ev["actor_id"]] = ev["actor"]
-        elif t == "player_entity":
-            for pl in ev["players"]:
-                self.ids[pl["id"]] = pl["name"]
-                if self._ok(pl["name"]):
-                    p = self._p(pl["name"])
-                    p["seen"] += 1
-                    self._touch(p, ts, shard)
         elif t == "vehicle_destroyed":
             killer, kid = ev["killer"], ev["killer_id"]
             if self._ok(killer) and not entity_killer(ev):
@@ -187,120 +167,7 @@ def merge_players(chunks: list[dict]) -> dict[str, dict]:
     return total
 
 
-# --------------------------------------------------------------------- orgs
-MAIN_ORG_RE = re.compile(r'<div class="main-org[^"]*visibility-(\w*)"(.*?)<span class="deco-separator', re.S)
-ORG_NAME_RE = re.compile(r'<a href="/orgs/([A-Za-z0-9_-]+)" class="value[^"]*"[^>]*>([^<]+)</a>')
-SID_RE = re.compile(r'Spectrum Identification \(SID\)</span>\s*<strong class="value[^"]*">([^<]+)</strong>')
-RANK_RE = re.compile(r'Organization rank</span>\s*<strong class="value[^"]*">([^<]+)</strong>')
-ENLISTED_RE = re.compile(r'<span class="label">Enlisted</span>\s*<strong class="value">([^<]+)</strong>')
-
-
-def parse_citizen_page(page: str) -> dict:
-    info = {"status": "unknown", "org": None, "sid": None, "rank": None, "enlisted": None}
-    m = ENLISTED_RE.search(page)
-    if m:
-        info["enlisted"] = html.unescape(m.group(1)).strip()
-    m = MAIN_ORG_RE.search(page)
-    if not m:
-        return info
-    vis, body = m.group(1), m.group(2)
-    if "NO MAIN ORG" in body:
-        info["status"] = "none"
-    elif vis == "V":
-        n, s, r = ORG_NAME_RE.search(body), SID_RE.search(body), RANK_RE.search(body)
-        info.update(status="visible", org=html.unescape(n.group(2)).strip() if n else None,
-                    sid=html.unescape(s.group(1)).strip() if s else (n.group(1) if n else None),
-                    rank=html.unescape(r.group(1)).strip() if r else None)
-    elif vis == "H":
-        info["status"] = "hidden"  # the player chose to hide it; we respect that and store nothing else
-    elif vis == "R":
-        info["status"] = "redacted"
-    return info
-
-
-class OrgLookup(threading.Thread):
-    """Looks up players' main org on the public RSI citizen page. Throttled and cached."""
-    URL = "https://robertsspaceindustries.com/citizens/{}"
-    MAX_AGE = 7 * 86400
-    NOT_FOUND_AGE = 86400
-
-    def __init__(self, path: Path, stop: threading.Event, enabled, on_update, interval: float = 3.0):
-        super().__init__(name="OrgLookup", daemon=True)
-        self.path = path
-        self.stop_event = stop
-        self.enabled = enabled          # callable -> bool (setting)
-        self.on_update = on_update
-        self.interval = interval
-        self.q: queue.Queue = queue.Queue()
-        self.queued: set[str] = set()
-        self.failed_until: dict[str, float] = {}
-        self.lock = threading.Lock()
-        try:
-            self.cache: dict[str, dict] = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            self.cache = {}
-
-    def get(self, name: str) -> dict | None:
-        return self.cache.get(name.lower())
-
-    def _fresh(self, name: str) -> bool:
-        c = self.cache.get(name.lower())
-        if not c:
-            return False
-        age = time.time() - c.get("fetched", 0)
-        return age < (self.NOT_FOUND_AGE if c["status"] == "not_found" else self.MAX_AGE)
-
-    def request(self, names):
-        if not self.enabled():
-            return
-        with self.lock:
-            for n in names:
-                if (n and HANDLE_RE.match(n) and n.lower() not in self.queued and not self._fresh(n)
-                        and self.failed_until.get(n.lower(), 0) < time.time()):
-                    self.queued.add(n.lower())
-                    self.q.put(n)
-
-    def _fetch(self, name: str) -> dict:
-        req = urllib.request.Request(self.URL.format(name), headers={
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) SCDataLink",
-            "Accept": "text/html"})
-        try:
-            with urllib.request.urlopen(req, timeout=15) as r:
-                page = r.read().decode("utf-8", "replace")
-        except urllib.error.HTTPError as e:
-            if e.code == 404:
-                return {"status": "not_found", "org": None, "sid": None, "rank": None, "enlisted": None}
-            raise
-        return parse_citizen_page(page)
-
-    def run(self):
-        while not self.stop_event.is_set():
-            try:
-                name = self.q.get(timeout=1)
-            except queue.Empty:
-                continue
-            if not self.enabled():
-                with self.lock:
-                    self.queued.discard(name.lower())
-                continue
-            try:
-                info = self._fetch(name)
-                info["fetched"] = time.time()
-                with self.lock:
-                    self.cache[name.lower()] = info
-                    self.queued.discard(name.lower())
-                    tmp = self.path.with_suffix(".tmp")
-                    tmp.write_text(json.dumps(self.cache), encoding="utf-8")
-                    os.replace(tmp, self.path)
-                self.on_update()
-            except Exception:  # offline, RSI down, layout changed: try again in an hour
-                with self.lock:
-                    self.queued.discard(name.lower())
-                    self.failed_until[name.lower()] = time.time() + 3600
-            self.stop_event.wait(self.interval)
-
-
-def flyer_rows(merged: dict[str, dict], contacts: dict, orgs: OrgLookup | None, min_fights: int = 2,
+def flyer_rows(merged: dict[str, dict], contacts: dict, min_fights: int = 2,
                min_days: int = 3) -> tuple[list[dict], dict]:
     rows, totals = [], Counter()
     for name, p in merged.items():
@@ -313,7 +180,6 @@ def flyer_rows(merged: dict[str, dict], contacts: dict, orgs: OrgLookup | None, 
         if fights < min_fights and days < min_days:
             continue
         c = contacts.get(name) or {}
-        org = orgs.get(name) if orgs else None
         ev = sorted(p["events"], key=lambda e: e["ts"] or "", reverse=True)[:10]
         rows.append({
             "name": name, "fights": fights, "killed_me": p["killed_me"], "i_killed": p["i_killed"],
@@ -325,6 +191,6 @@ def flyer_rows(merged: dict[str, dict], contacts: dict, orgs: OrgLookup | None, 
             "flies": dict(Counter(p.get("flies") or {}).most_common()),
             "shards": [s for s, _ in Counter(p["shards"]).most_common(5)],
             "status": c.get("status") or ("friendly" if p["friendly_hits"] else None),
-            "org": org, "events": ev})
+            "events": ev})
     rows.sort(key=lambda r: (r["fights"], r["days"], r["last"] or ""), reverse=True)
     return rows, dict(totals)

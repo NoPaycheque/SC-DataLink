@@ -3,9 +3,11 @@
 Every app writes a record when the log shows a player destroying or disabling its player's ship (e="lost"), or its
 player destroying or disabling another player's ship (e="kill"). Records go to the group in the same encrypted
 batches as sightings ({"k": "intel", ...}), are re-sent like mining records so members who were offline catch up,
-and are kept in intel.json for 30 days. From them:
-  * the hostile dossier - per enemy player: how often they hit the group, who, in what, where, when last;
-  * the threat board  - the group's losses of the last 30 minutes, newest first.
+and are kept in intel.json for a day. From them:
+  * the threat strip - the group's losses of the last 30 minutes, newest first;
+  * a player who hit a member today shows as hostile when the game names them to you.
+Until 0.19.3 records were kept 30 days and built a "hostile dossier" (a long-term list of players and their kills).
+That was removed in 0.19.4 to stay well inside the Terms of Service: records now live one day.
 Only what the players' own logs showed - no positions, nothing read from the game's memory."""
 from __future__ import annotations
 
@@ -14,14 +16,14 @@ import logging
 import re
 import threading
 import time
-from collections import Counter
+
 from pathlib import Path
 
 from .parsers.common import ts_epoch
 
 log = logging.getLogger(__name__)
 
-KEEP_S = 30 * 86400          # records older than this are dropped
+KEEP_S = 24 * 3600           # records older than this are dropped (a day: no long-term list of players)
 THREAT_S = 30 * 60           # the threat board shows the last half hour
 RESEND_S = 24 * 3600         # own records of the last day are re-sent to the group
 EVENTS = ("lost", "kill")
@@ -93,8 +95,7 @@ class IntelLedger:
         self._ids = {r.get("id") for r in self.records}
         self._foes = {r["foe"].lower() for r in self.records if r.get("e") == "lost"}
         self._dirty = False
-        self.version = 0            # bumped on every change (the dossier is cached per version)
-        self._cache = (-1, [])
+        self.version = 0            # bumped on every change
 
     def _prune(self):
         cut = time.time() - KEEP_S
@@ -139,7 +140,7 @@ class IntelLedger:
             return [r for r in self.records if r.get("by") == player and (ts_epoch(r.get("ts")) or 0) >= cut]
 
     def is_foe(self, name: str | None) -> bool:
-        """Has this player destroyed or disabled a group member's ship (last 30 days)?"""
+        """Has this player destroyed or disabled a group member's ship (today)?"""
         return bool(name) and name.lower() in self._foes
 
     def hits(self, name: str) -> int:
@@ -152,51 +153,3 @@ class IntelLedger:
         with self.lock:
             rows = [dict(r) for r in self.records if r["e"] == "lost" and 0 <= now - (ts_epoch(r["ts"]) or 0) <= window]
         return rows[::-1][:30]
-
-    def dossier(self, limit: int = 60) -> list[dict]:
-        """One row per enemy, most dangerous first: [{name, hits, destroyed, lost_to_us, victims, our_ships,
-        their_ships, places, servers, first, last, last_place, last_server}]. Members of the group (anyone who
-        reported a record) are never on it, so friendly fire doesn't list a friend."""
-        with self.lock:
-            if self._cache[0] == self.version:
-                return self._cache[1]
-            recs, version = list(self.records), self.version
-        group = {r["by"].lower() for r in recs}
-        rows: dict[str, dict] = {}
-        for r in recs:
-            if r["foe"].lower() in group:
-                continue        # friendly fire / a member: not an enemy
-            d = rows.setdefault(r["foe"], {"name": r["foe"], "hits": 0, "destroyed": 0, "lost_to_us": 0,
-                                           "victims": Counter(), "our_ships": Counter(), "their_ships": Counter(),
-                                           "places": Counter(), "servers": Counter(), "first": r["ts"],
-                                           "last": r["ts"], "last_place": None, "last_server": None})
-            if r["e"] == "lost":
-                d["hits"] += 1
-                d["destroyed"] += r.get("what") == "destroyed"
-                d["victims"][r["by"]] += 1
-                if r.get("ship"):
-                    d["our_ships"][r["ship"]] += 1
-            else:
-                d["lost_to_us"] += 1
-                if r.get("ship"):
-                    d["their_ships"][r["ship"]] += 1
-            if r.get("place"):
-                d["places"][r["place"]] += 1
-            if r.get("server"):
-                d["servers"][r["server"]] += 1
-            if (r["ts"] or "") >= (d["last"] or ""):
-                d["last"] = r["ts"]
-                d["last_place"] = r.get("place") or d["last_place"]
-                d["last_server"] = r.get("server") or d["last_server"]
-        out = []
-        for d in rows.values():
-            if not d["hits"]:
-                continue        # only people who have hit the group are on the dossier
-            for k in ("victims", "our_ships", "their_ships", "places", "servers"):
-                d[k] = [[n, c] for n, c in d[k].most_common(5)]
-            out.append(d)
-        out.sort(key=lambda d: (-d["hits"], -(ts_epoch(d["last"]) or 0)))
-        out = out[:limit]
-        with self.lock:
-            self._cache = (version, out)
-        return out

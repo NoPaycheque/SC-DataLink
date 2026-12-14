@@ -15,7 +15,6 @@
 | `wallet.json` | `WalletLedger` (wallet.py) | Balance readings off the mobiGlas `[{ts, value, opened, first}]` and screens seen `[{ts, last, kind: claim_screen / claim_done / expedite / landing, vehicle, fee, location, prices}]`. Not in any log, so never rebuilt: keep it |
 | `server_history.json` | `ServerHistory.save` | Per-`LogBackups`-file results: visits, errors, players, ships, prices. Dropped when `CACHE_VERSION` or the app version changes |
 | `server_names.json` | `ServerNames` | Shard to pretty name, with source `user` or `screen`. A typed name always wins |
-| `orgs.json` | `OrgLookup` | RSI org lookups, 7-day cache |
 | `blueprints.jsonl` | `SessionStore.add_blueprint` | Every blueprint received, kept across runs |
 | `sessions\<start time>\*.jsonl` | `SessionStore.write` | This run's events by category: `combat`, `economy`, `mining`, `perf`, `servers` and `session`. Only the newest `keep_sessions` folders are kept |
 | `sessions\<start time>\captures\*.png` | `ScreenWatcher` | Death and injury screenshots |
@@ -35,12 +34,10 @@
 | `esp_active_minutes` | 15 | How long a player counts as "nearby now" |
 | `alert_sound`, `theme` | true, dark | Dashboard |
 | `count_noncombat` | false | Scoreboard also counts collisions, self-destructs and the like |
-| `org_lookup` | true | Look up RSI orgs |
 | `flyer_min_fights`, `flyer_min_days` | 2, 3 | Frequent-flyer thresholds |
 | `screen_capture`, `capture_mode`, `capture_monitor` | true, game, 1 | Death and injury screenshots |
 | `server_name_ocr` | true | Read server names off the connect dialog |
 | `exec_anchor` | null | A moment the executive hangar doors opened (you clicked the top-bar timer); null = the shared community timing in `exechangar.py` |
-| `hud_ocr` | on | Read your target and Global chat off the HUD while playing ([screen-reading.md](screen-reading.md)) |
 | `clip_dir` | null | OBS's recording folder, as OBS reported it when connected (the clip browser lists it) |
 | `obs_path`, `obs_autostart` | "", off | Which OBS the Clips tab starts ("" = the first found: the regular install before Steam's; only a found install is accepted) and whether to start it with SC DataLink while clips are on |
 | `clips_on`, `clip_seconds`, `clip_quality`, `clip_hotkey`, `clip_on_death`, `clip_on_kill`, `clip_delay` | off, 60, "Small", "alt+f10", on, on, 12 | Clips through OBS ([clips.md](clips.md)). The hotkey is checked by `parse_hotkey`; length 10-600 s, delay 5-30 s |

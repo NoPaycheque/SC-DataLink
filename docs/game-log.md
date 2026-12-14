@@ -47,7 +47,7 @@ Don't build features that assume these exist; we have looked:
   - the reason is `Combat`, or
   - the reason is `SelfDestruct` or `ShipItemCritical`, the killer is a real player, and the killer isn't the owner.
 - **The killer can be an object** (the ship itself, a turret) rather than a player. `common.entity_killer()` detects this.
-- **The owner appears only as an account id.** It is resolved to a name from other lines: kills, trams, login, `OnOwnerRemoved`. About half resolve.
+- **The owner appears only as an account id.** It is resolved to a name only from lines that name that id openly: another ship kill where they were the killer, or the login line. Since 0.19.4 the elevator and entity clean-up lines are not used, so many of your kills stay "a player's ship" without a name.
 
 ## Your death, downs and injuries
 - **`<[ActorState] Dead> ... Actor '<you>' [id] ejected from zone '<ship>' ...`**: you died together with a ship.
@@ -59,21 +59,14 @@ Don't build features that assume these exist; we have looked:
   - **It is your death only when its `body_01_noMagicPocket_<id>` matches your body id.**
   - Your body id comes from `<AttachmentReceived> Player[you] Attachment[body_01_noMagicPocket_<id>, ...] Port[Body_ItemPort]` at spawn. It's tracked in `AppState._my_bodies`.
 
-## Players near you (sighting sources)
+## Players the game shows you (sighting sources)
 | Marker | Tag |
 |---|---|
-| `<Player entered carriage> [TRANSPORT] Player Name[id] entered this carriage, which is NOT authoritative`, then on the **next line** `LOGGER: on (class SCTransportCarriage entity StreamingSOC_transport_carriage_<place>_elev_default[<car id>]) on manager (<manager>)` | someone using an **elevator** in the same station or spaceport. In all 901 lines in the user's logs it was an elevator (Orison, Area18 / GrimHex spaceport hangars, Levski), never a tram. "NOT authoritative" means your game only mirrors it: it's anyone using any elevator of that transport system, not necessarily yours. Only when your own carriage line has the same car id were you in it together. The parser holds the first line until the next one arrives (`LineParser.flush()` at the end of a file). Also teaches us that player's id |
-| `<CEntity::OnOwnerRemoved - (unblock removal\|entity attachment\|Item)> ... id = N name = X to unblock removal of parent id = M name = Y` | a player's entity moved or removed nearby: a passer-by. Also gives the account id, which names ship owners. **Filter out** `StreamingSOC_*`, `PU_*`, beds and furniture, `*-000` and `body_*` names (`rules.NOT_A_PLAYER_RE`, `player_name_ok`). Child name equal to parent name means that player's body was removed |
 | Notifications: `New Member Joined` / `X has joined the party.`, `Friend Added`, `X has sent you: N aUEC`, `Quantum Travel Calibration Started By X` | friendly |
-| `<Too many actions> Attempting to queue too many actions (11) on entity 'X'` and `<Actor Position Divergence> [X] [AI 0] diverging ...` | **a player on foot right next to you** (your game is animating their character up close). The only on-foot proximity lines; party members and strangers, never NPCs (`[AI 1]` lines are skipped). Mostly written for **your own** character (about 1,700 of 1,750 lines in the user's logs), which is dropped and not stored. Reported at most once per player every 2 minutes (`player_close`, sighting source `close`). Added in 0.17.9 |
-| Bare line (no tag) `CPhysicalProxy::OnPhysicsPostStep is trying to set position in the grid (G) that's different from the grid of the current Zone (Z) the Entity is in: X` | a character crossing zones near you, with the zone (`rs_entry_cru-leo1` = CRU-L1 station, `Spaceport_*`). Mostly elevators, shuttles, tools and NPCs (filtered); in the user's logs it named 180 players, 40 of them seen by no other line (`player_zone`) |
-| `<ATC_Reset_VehiclesBeingStoredCleared> ATC '<CLASS>_ShipATCDataManager_<id>' [<id>] clearing ...` | **a player ship loading in around you** (`ship_near`): parked ships in bursts when you arrive at a station (37 at CRU-L1, 29 at Orison), one at a time out in the field (ships flying in). 98 ships in one evening; never an AI ship. Only the class, no owner: the id never appears in any other line, but it's the same in every player's game, so the group merges reports of one ship. Station ATCs (`..._ATCDataManager_`, no `Ship`) are skipped. Found 2026-12-13 by comparing other log tools' markers against the owner's logs |
-| `<SetSalvageRepairAmmoCount_NoTarget> Weapon [<tool>_<id>][..] with user [X][<geid>]` | a player using a multi-tool or salvage / repair beam near you, with their account id (`player_tool`); `[UNKNOWN][0]` is skipped |
-| `<Trying to QT when not in Idle> ... User: X, Client: <you>` | X is in your ship when it jumps (`qt_crew`, source crew) |
 | Notifications `Party` / `X connected.` and `X disconnected.` | a party member logged in or out (friendly, `party_presence`) |
 | Notification `X` / `Party Invite Received: Accept Invitation?` | party invite (friendly) |
 | `You have joined channel '<Ship> : <owner>'` | boarding someone's ship (friendly). Boarding **your own** ship marks it as "flying now" |
-| `<Vehicle Destroyed>` killer and owner | hostile when they killed you or a friend, or you or a friend killed them in a fight |
+| `<Vehicle Destroyed>` killer and owner | only for fights **you** were in: who destroyed your ship (hostile), whose ship you destroyed. Other people's fights stay in the Combat tab's ship log and make no sightings. (A group member saying "X destroyed my ship" also marks X hostile.) |
 
 RSI handles have no spaces, so a "name" with whitespace is a ship or object (e.g. "MISC Hull C") and is rejected in `AppState._sight`.
 
@@ -120,3 +113,20 @@ What the log lacks about money is read with Windows OCR (checked on 4K screensho
 
 ## Notifications span lines
 `<SHUDEvent_OnNotification> Added notification "...text..." [N] to queue` can carry newlines inside the quotes. `LineParser` collects lines until the closing `" [N] to queue` and only then calls `parse_notification`.
+
+
+## Not used on purpose (Terms of Service)
+These lines are in the log and name **other players or ships the game doesn't show you**. Reading them works like an
+"ESP": the EULA forbids software that collects information from the game or gives an advantage over other players.
+SC DataLink read them until 0.19.3; 0.19.4 removed them, and `tests/test_tos_compliance.py` fails if one comes back.
+See [terms-of-service.md](terms-of-service.md).
+
+| Line | What it gave |
+|---|---|
+| `<Player entered carriage> [TRANSPORT] Player Name[id] ...` (+ the `SCTransportCarriage` line after it) | anyone using an elevator anywhere in the station |
+| `<CEntity::OnOwnerRemoved - ...> ... name = X ...` | passers-by, logouts, bodies being cleaned up (with account ids) |
+| `<Too many actions> ... on entity 'X'`, `<Actor Position Divergence> [X] [AI 0] ...` | players on foot right next to you, through walls |
+| `CPhysicalProxy::OnPhysicsPostStep ... the Entity is in: X` | players crossing zones near you |
+| `<SetSalvageRepairAmmoCount_NoTarget> ... with user [X][id]` | players using a multi-tool / salvage beam near you |
+| `<Trying to QT when not in Idle> ... User: X, Client: you` | crewmates (from an error line) |
+| `<ATC_Reset_VehiclesBeingStoredCleared> ATC '<ship>_ShipATCDataManager_<id>'` | every player ship loading in around you |

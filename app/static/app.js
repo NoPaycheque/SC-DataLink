@@ -336,7 +336,7 @@ function renderEspBadge() {
   const n = S.esp.filter((p) => p.active && p.status === "hostile").length;
   $("#esp-badge").textContent = n ? String(n) : "";
 }
-const SRC_LABEL = { nearby: "nearby", close: "on foot, close", target: "targeted", "ship lost": "lost ship", shared: "shared", "ship kill": "kill", party: "party", friend: "friend", crew: "crew", quantum: "QT", money: "money", lift: "elevator", tram: "elevator", death: "death", kill: "kill", killed: "killed" };
+const SRC_LABEL = { "ship lost": "you destroyed their ship", shared: "told by your group", "ship kill": "destroyed your ship", party: "party", friend: "friend", crew: "crew", quantum: "QT", money: "money", death: "death", kill: "killed you", killed: "killed by you" };
 function memberChips(P) {
   const members = P.members || [];
   return P.state !== "on" ? `<div class="muted small">${esc(P.state || "")}</div>`
@@ -450,39 +450,24 @@ $("#grp-relays-save").onclick = async () => {
   $("#grp-relays-msg").textContent = "saved - reconnecting";
   setTimeout(() => { $("#grp-relays-msg").textContent = ""; }, 4000);
 };
-// ---------------------------------------------- group intel (Sightings tab, intel.py)
-function renderIntel() {
-  const I = S.intel;
-  if (!I) return;
-  table("#threats", ["When", "Who", "What happened", "Where", "Server"], I.threats.map((r) => `<tr>
+// ---------------------------------------------- group intel (Sightings tab, intel.py): members' own reports
+function renderThreats() {
+  const T = (S.intel && S.intel.threats) || [];
+  table("#threats", ["When", "Who", "What happened", "Where", "Server"], T.map((r) => `<tr>
     <td>${esc(ago(r.ts))}</td><td><b class="bad-text">${esc(r.foe)}</b></td>
     <td>${esc(r.what)} ${esc(r.by)}'s ${esc(r.ship || "ship")}</td><td>${esc(r.place || "-")}</td>
     <td>${esc(r.server || "-")}${r.shard && r.shard === S.shard ? ' <span class="tag bad">your server</span>' : ""}</td></tr>`),
     "Quiet: nobody in your group lost a ship to a player in the last 30 minutes.");
-  const q = $("#dossier-search").value.trim().toLowerCase();
-  const pairs = (l) => (l || []).map(([n, c]) => `${esc(n)}${c > 1 ? " ×" + c : ""}`).join(", ");
-  const rows = I.dossier.filter((d) => !q || d.name.toLowerCase().includes(q)
-    || (d.victims || []).some(([n]) => n.toLowerCase().includes(q)));
-  table("#dossier", ["Player", "Hits#", "Hit", "Ships they took", "We got them#", "They fly", "Where", "Last seen"], rows.map((d) => `<tr>
-    <td><b>${esc(d.name)}</b></td>
-    <td class="num" title="${d.destroyed} destroyed, ${d.hits - d.destroyed} disabled">${d.hits}</td>
-    <td>${pairs(d.victims)}</td><td>${pairs(d.our_ships)}</td>
-    <td class="num">${d.lost_to_us || ""}</td><td>${pairs(d.their_ships) || '<span class="muted">-</span>'}</td>
-    <td>${pairs(d.places) || "-"}</td>
-    <td>${esc(ago(d.last))}${d.last_place ? `<div class="muted small">${esc(d.last_place)}${d.last_server ? " · " + esc(d.last_server) : ""}</div>` : ""}</td></tr>`),
-    q ? "Nobody on the dossier matches." : "Nobody has hit your group yet (or nobody in it runs SC DataLink 0.17.6+).");
 }
-$("#dossier-search").oninput = () => renderIntel();
 
-// Sightings tab: sub-tabs (main / dossier / group), one player list on the left, ships + Global chat on the right
+// Sightings tab: sub-tabs (main / threats / group), one player list
 let sightSub = localStorage.getItem("sight-sub") || "main";
+if (!["main", "threats", "group"].includes(sightSub)) sightSub = "main";
 function showSightSub(sub) {
   sightSub = sub; localStorage.setItem("sight-sub", sub);
   if (S) renderEsp();
 }
 $("#sight-tabs").onclick = (e) => { const b = e.target.closest("[data-sub]"); if (b) showSightSub(b.dataset.sub); };
-
-function sightQuery() { return $("#esp-search").value.trim().toLowerCase(); }
 
 function renderThreatStrip() {
   const T = (S.intel && S.intel.threats) || [];
@@ -491,41 +476,13 @@ function renderThreatStrip() {
   if (!T.length) return;
   html(el, T.slice(0, 3).map((r) => `<div><b>THREAT</b> ${esc(r.foe)} ${esc(r.what)} ${esc(r.by)}'s ${esc(r.ship || "ship")}${r.place ? " at " + esc(r.place) : ""}
     <span class="muted small">· ${esc(ago(r.ts))}${r.shard && r.shard === S.shard ? " · your server" : ""}</span></div>`).join("")
-    + (T.length > 3 ? `<div class="small"><a href="#" data-sub="dossier">${T.length - 3} more on the threat board</a></div>` : ""));
+    + (T.length > 3 ? `<div class="small"><a href="#" data-sub="threats">${T.length - 3} more on the threat board</a></div>` : ""));
 }
 $("#threat-strip").onclick = (e) => { const a = e.target.closest("[data-sub]"); if (a) { e.preventDefault(); showSightSub(a.dataset.sub); } };
 
-function renderShips() {
-  const q = sightQuery(), showParked = $("#ships-parked").checked, onlyActive = $("#esp-active-only").checked;
-  const all = S.ships_near || [];
-  const active = all.filter((s) => s.active && !s.parked);
-  const byType = {};
-  for (const s of active) byType[s.ship] = (byType[s.ship] || 0) + 1;
-  $("#ships-summary").textContent = Object.entries(byType).sort((a, b) => b[1] - a[1]).map(([t, n]) => `${n} × ${t}`).join(" · ")
-    || "none nearby right now";
-  $("#c-ships").textContent = active.length || "";
-  const list = all.filter((s) => (showParked || !s.parked) && (!onlyActive || s.active) && (!q || s.ship.toLowerCase().includes(q))).slice(0, 60);
-  html("#ships-near", list.length ? list.map((s) => `<div class="srow ${s.active ? "" : "stale"}">
-      <div><b>${esc(s.ship)}</b>${s.active ? ' <span class="now">● now</span>' : ""}</div>
-      <div class="muted small">${s.by.map((b) => b === "you" ? "near you" : "near " + esc(b)).join(", ")}${s.place ? " · " + esc(s.place) : ""} · ${tLocal(s.first)}${s.parked ? " · parked" : ""}${s.here ? "" : " · another server"}</div>
-    </div>`).join("") : '<div class="empty">No ships yet - they show up as they load in around you (and from your group).</div>');
-}
-$("#ships-parked").onchange = () => renderShips();
-
-function renderChat() {
-  const C = S.chat || { players: [], here: {} }, h = C.here || {}, q = sightQuery();
-  $("#chat-here").textContent = h.total ? `${h.total} player${h.total === 1 ? "" : "s"} known on this server (${h.friendly || 0} friendly)` : "";
-  $("#c-chat").textContent = (C.players || []).length || "";
-  const list = (C.players || []).filter((p) => !q || p.name.toLowerCase().includes(q));
-  html("#chat-players", list.length ? list.map((p) => `<div class="srow ${p.status}">
-      <div><span class="sdot"></span><b>${esc(p.name)}</b>${p.nearby ? ' <span class="tag">also nearby</span>' : ""}</div>
-      <div class="muted small">${esc(p.status)} · last heard ${tLocal(p.last)}</div></div>`).join("")
-    : `<div class="empty">${S.settings.hud_ocr === false ? "Reading Global chat is off (Settings)." : "Nobody has talked on Global yet (read while the game is in front)."}</div>`);
-}
-
 const STATUS_RANK = { hostile: 0, unknown: 1, friendly: 2 };
 function renderPlayers() {
-  const q = sightQuery(), onlyActive = $("#esp-active-only").checked;
+  const q = $("#esp-search").value.trim().toLowerCase(), onlyActive = $("#esp-active-only").checked;
   const list = S.esp.filter((p) => (!q || p.name.toLowerCase().includes(q)) && (!onlyActive || p.active));
   list.sort((a, b) => (STATUS_RANK[a.status] ?? 1) - (STATUS_RANK[b.status] ?? 1) || (b.active - a.active)
     || String(b.last_seen).localeCompare(String(a.last_seen)));
@@ -538,7 +495,7 @@ function renderPlayers() {
     const fl = Object.keys(p.flies || {}).length ? `flies ${shipList(p.flies)}` : "";
     const hurt = [p.killed_me ? `destroyed your ship ×${p.killed_me}` : "", p.disabled_me ? `disabled your ship ×${p.disabled_me}` : ""].filter(Boolean).join(" · ");
     return `<div class="prow ${p.status} ${p.active ? "" : "stale"}">
-      <div class="prow-top"><span class="sdot"></span><b class="pname">${esc(p.name)}</b> ${orgHtml(p.org, S.settings.org_lookup)}
+      <div class="prow-top"><span class="sdot"></span><b class="pname">${esc(p.name)}</b>
         ${p.active ? '<span class="now">● nearby now</span>' : `<span class="muted small">${esc(ago(p.last_seen))}</span>`}
         <span class="btns">
           <button data-name="${esc(p.name)}" data-st="friendly" title="Mark friendly">Friendly</button>
@@ -547,18 +504,18 @@ function renderPlayers() {
       <div class="prow-detail">${esc(last.detail || "")} <span class="muted small">${tLocal(last.ts)}${p.first_seen && p.first_seen !== p.last_seen ? " · first seen " + dLocal(p.first_seen) : ""}</span></div>
       ${hurt ? `<div class="small bad-text">${hurt}</div>` : ""}
       <div class="prow-tags">${fl ? `<span class="muted small">${fl}</span> ` : ""}${Object.entries(p.sources).map(([s, k]) => `<span class="tag">${esc(SRC_LABEL[s] || s)}${k > 1 ? " ×" + k : ""}</span>`).join("")}
-        ${p.manual ? '<span class="tag">set by you</span>' : ""}${(p.via || []).map((v) => `<span class="tag good" title="shared by a group member">via ${esc(v)}</span>`).join("")}</div>
+        ${p.manual ? '<span class="tag">set by you</span>' : ""}${(p.via || []).map((v) => `<span class="tag good" title="told by a group member">via ${esc(v)}</span>`).join("")}</div>
     </div>`;
   }).join("") : `<div class="empty">No players${onlyActive ? " nearby right now" : q ? " match" : " yet this session"}.</div>`);
 }
 
 function renderEsp() {
   $$("#sight-tabs .chip").forEach((c) => c.classList.toggle("on", c.dataset.sub === sightSub));
-  for (const k of ["main", "dossier", "group"]) $("#sub-" + k).hidden = k !== sightSub;
-  $("#c-dossier").textContent = (S.intel && S.intel.dossier.length) || "";
+  for (const k of ["main", "threats", "group"]) $("#sub-" + k).hidden = k !== sightSub;
+  $("#c-threats").textContent = ((S.intel && S.intel.threats) || []).length || "";
   $("#c-group").textContent = ((S.party && S.party.members) || []).length || "";
-  if (sightSub === "main") { renderThreatStrip(); renderPlayers(); renderShips(); renderChat(); }
-  else if (sightSub === "dossier") renderIntel();
+  if (sightSub === "main") { renderThreatStrip(); renderPlayers(); }
+  else if (sightSub === "threats") renderThreats();
   else renderParty();
 }
 $("#tab-esp").addEventListener("click", (e) => {
@@ -569,24 +526,13 @@ $("#esp-search").oninput = renderEsp;
 $("#esp-active-only").onchange = renderEsp;
 
 // ---------------------------------------------------------------- flyers
-function orgHtml(o, lookupOn = true) {
-  if (!o) return `<span class="org">${lookupOn ? "looking up..." : "-"}</span>`;
-  switch (o.status) {
-    case "visible": return `<span class="org"><b>${esc(o.org)}</b> [${esc(o.sid)}]${o.rank ? " · " + esc(o.rank) : ""}</span>`;
-    case "hidden": return `<span class="org">org hidden</span>`;
-    case "redacted": return `<span class="org">org redacted</span>`;
-    case "none": return `<span class="org">no org</span>`;
-    case "not_found": return `<span class="org">no RSI profile</span>`;
-    default: return `<span class="org">?</span>`;
-  }
-}
 const openFlyers = new Set();
 const shipList = (o) => Object.entries(o).map(([s, n]) => `${esc(s)}${n > 1 ? " ×" + n : ""}`).join(", ");
 let flyerFilter = "all";
 function renderFlyers() {
   const F = S.flyers, st = S.settings, t = F.totals;
   const kd = t.killed_me ? (t.i_killed / t.killed_me).toFixed(2) : t.i_killed ? "∞" : "-";
-  $("#fl-help").title = `Players you keep running into, across this session and all your old logs. Fights are ship destructions between you and them (current builds don't log on-foot kills). "You destroyed" relies on the game naming the ship's owner elsewhere in the log, so it can undercount. Orgs come from each player's public RSI profile (cached 7 days). A player is listed after ${st.flyer_min_fights}+ fights or on ${st.flyer_min_days}+ different days.`;
+  $("#fl-help").title = `Players you keep running into, across this session and all your old logs. Fights are ship destructions between you and them (current builds don't log on-foot kills). "You destroyed" relies on the game naming the ship's owner elsewhere in the log, so it can undercount. A player is listed after ${st.flyer_min_fights}+ fights or on ${st.flyer_min_days}+ different days.`;
   const chip = (n, label, cls = "") => `<span class="statchip ${cls}"><b>${n}</b> ${label}</span>`;
   html("#flyer-stats", [
     chip(fmtN(t.fought || 0), "players fought"), chip(fmtN(t.i_killed || 0), "ships destroyed", "good"),
@@ -595,7 +541,7 @@ function renderFlyers() {
   ].join(""));
   const q = $("#fl-search").value.trim().toLowerCase();
   const rows = F.rows.filter((r) => (flyerFilter === "all" || (flyerFilter === "fought" && r.fights > 0) || (flyerFilter === "hostile" && r.status === "hostile"))
-    && (!q || (r.name + " " + (r.org?.org || "") + " " + (r.org?.sid || "")).toLowerCase().includes(q)));
+    && (!q || r.name.toLowerCase().includes(q)));
   $("#c-flyers").textContent = rows.length || "";
   html("#flyers", rows.length ? rows.map((r) => {
     const kdCls = r.kd == null ? "" : r.kd >= 1 ? "kd-good" : "kd-bad";
@@ -606,7 +552,7 @@ function renderFlyers() {
       : '<span class="muted">no fights</span>';
     const open = openFlyers.has(r.name);
     return `<div class="prow flyer ${status}" data-name="${esc(r.name)}">
-      <div class="prow-top"><span class="sdot"></span><b class="pname">${esc(r.name)}</b> ${orgHtml(r.org, F.org_lookup)}
+      <div class="prow-top"><span class="sdot"></span><b class="pname">${esc(r.name)}</b>
         <span class="muted small" style="margin-left:auto">met ${r.days} day${r.days === 1 ? "" : "s"} · seen ${r.seen}× · last ${esc(dLocal(r.last))}</span></div>
       <div class="prow-detail small">${fights}</div>
       ${open ? `<div class="flyer-more small">
@@ -626,16 +572,6 @@ function renderFlyers() {
   html("#fl-rivals", rivals.length ? rivals.map((r) => `<div class="srow ${r.status}"><span class="sdot"></span><b>${esc(r.name)}</b>
       <span class="muted small" style="float:right"><span class="bad-text">${r.killed_me}</span> / <span class="good-text">${r.i_killed}</span></span></div>`).join("")
     : '<div class="empty">No ship fights with other players yet.</div>');
-  const orgs = {};
-  for (const r of F.rows) {
-    if (!r.org || r.org.status !== "visible" || !r.org.sid) continue;
-    const o = orgs[r.org.sid] || (orgs[r.org.sid] = { name: r.org.org, sid: r.org.sid, players: 0, fights: 0, hostile: 0 });
-    o.players++; o.fights += r.fights || 0; o.hostile += r.status === "hostile" ? 1 : 0;
-  }
-  const ol = Object.values(orgs).sort((a, b) => b.players - a.players || b.fights - a.fights).slice(0, 10);
-  html("#fl-orgs", ol.length ? ol.map((o) => `<div class="srow"><b>${esc(o.name)}</b> <span class="muted small">[${esc(o.sid)}]</span>
-      <span class="muted small" style="float:right">${o.players} player${o.players === 1 ? "" : "s"}${o.fights ? ` · ${o.fights} fight${o.fights === 1 ? "" : "s"}` : ""}${o.hostile ? ` · <span class="bad-text">${o.hostile} hostile</span>` : ""}</span></div>`).join("")
-    : `<div class="empty">${F.org_lookup ? "No org info yet (looked up from public RSI profiles)." : "Org lookup is off (Settings)."}</div>`);
 }
 $("#flyers").addEventListener("click", (e) => {
   const c = e.target.closest("button[data-contact]");
@@ -1177,13 +1113,11 @@ function renderSettings() {
     if (document.activeElement !== $(id)) $(id).value = st[key];
   $("#set-sound").checked = !!st.alert_sound;
   if (document.activeElement !== $("#set-autoclose")) $("#set-autoclose").value = st.auto_close_minutes ?? 60;
-  $("#set-orgs").checked = !!st.org_lookup;
   const U = S.update || {};
   $("#update-status").textContent = `${U.status || ""}${U.available && !U.can_install ? " (running from source)" : ""}`
     + (U.available && U.can_install ? " - use 'Update now' in the control window" : "");
   $("#set-capture").checked = !!st.screen_capture;
   $("#set-namer").checked = st.server_name_ocr !== false;
-  $("#set-hud").checked = st.hud_ocr !== false;
   $("#set-wallet").checked = st.wallet_ocr !== false;
   $("#set-mining").checked = st.mining_ocr !== false;
   $("#set-rtss-close").checked = st.rtss_close_on_exit !== false;
@@ -1263,7 +1197,6 @@ $("#set-esp").onchange = (e) => saveSettings({ esp_active_minutes: Number(e.targ
 $("#set-keep").onchange = (e) => saveSettings({ keep_sessions: Number(e.target.value) || 10 });
 $("#set-port").onchange = (e) => saveSettings({ port: Number(e.target.value) || 3970 });
 $("#set-sound").onchange = (e) => { saveSettings({ alert_sound: e.target.checked }); if (e.target.checked) beep(false); };
-$("#set-orgs").onchange = (e) => saveSettings({ org_lookup: e.target.checked });
 $("#test-capture").onclick = async () => {
   const r = await post("/api/test_capture", {});
   if (r && r.ok) toast("Capturing... check the Combat tab in a few seconds (click the 'Screen capture test' row).", "good");
@@ -1297,7 +1230,6 @@ const backToLive = async () => { await post("/api/history", { live: true }); toa
 $("#hist-live").onclick = backToLive;
 $("#history-live").onclick = backToLive;
 $("#set-capture").onchange = (e) => saveSettings({ screen_capture: e.target.checked });
-$("#set-hud").onchange = (e) => saveSettings({ hud_ocr: e.target.checked });
 $("#set-namer").onchange = (e) => saveSettings({ server_name_ocr: e.target.checked });
 $("#set-wallet").onchange = (e) => saveSettings({ wallet_ocr: e.target.checked });
 $("#set-mining").onchange = (e) => saveSettings({ mining_ocr: e.target.checked });

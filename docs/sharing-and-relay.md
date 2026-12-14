@@ -50,19 +50,17 @@ signature = Ed25519(AAD | t | handle.lower() | payload JSON)  with the sender's 
 ### Payloads
 - `hello` carries the app version (for party chips and presence).
 - `batch` carries `items`:
-  - `sight`: a player was seen (name, status, shard);
-  - `incident`: your death, down or injury, with who was nearby;
+  - `sight` (until 0.19.3, now neither sent nor accepted): who a member saw. Removed to stay inside the Terms of
+    Service: the group only gets what a member would say out loud. See [terms-of-service.md](terms-of-service.md);
+  - `incident`: your death, down or injury: what happened and on which server (the "who was nearby" list was dropped
+    in 0.19.4);
   - `mine` (0.17.5+): a group mining record, `e: "haul"`: how much you mined from one rock (SCU per ore), with the
     rock's best ore and quality from its scan; quality 700+ makes it a "quality rock" in the group's log. Each has a stable `id`; receivers keep it once
     (`MiningLedger.add_group`). Older apps ignore the kind, and relays can't see it, so the relay server needs no
     change. See [mining.md](mining.md#group-tally).
   - `intel` (0.17.6+): a player destroyed or disabled your ship (`e: "lost"`), or you did theirs (`e: "kill"`), with
     ship, place and server. Same `id` rules as `mine`. See [intel.md](intel.md).
-  - `ship` (0.18.6+): a player ship that loaded in near you out in the field (not parked at a station):
-    `{id, ship, cls, ts, place, shard, server}`. `id` is the ship's ATC id, the same in every player's game, so:
-    the send queue drops a ship any member already reported (`ShareQueue.note_remote`; with the 0-3 s send jitter, one
-    of ten crewmates in a capital ship goes first and the rest stay quiet), and receivers merge reports of one ship
-    into one entry "seen by" each member (`AppState._remote_ship`).
+  - `ship` (0.18.6 - 0.19.3, now neither sent nor accepted): nearby ships. Removed with the line it came from.
 
 The handling code is `AppState.apply_remote`.
 

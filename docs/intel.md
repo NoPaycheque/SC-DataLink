@@ -1,4 +1,4 @@
-# Group intel: hostile dossier and threat board
+# Group intel: who hit the group today, and the threat board
 
 `app/intel.py` (`IntelLedger`, `clean_record`, `pretty_dest`), wired in `AppState` and `core.Companion`. Shown on the
 **Sightings** tab.
@@ -27,14 +27,13 @@ A record is `{id, by, e, ts, foe, what: destroyed|disabled, ship, place, server,
 
 ## What it shows
 - **Threat board:** the group's `lost` records of the last 30 min.
-- **Hostile dossier** (`IntelLedger.dossier`, cached per `version`): one row per player who has hit the group in
-  the last 30 days: hits (destroyed + disabled), which members, which of their ships, how often the group got them
-  back and in what, where, last seen. Anyone who reported a record is a member and never listed (friendly fire).
+- **No dossier.** Until 0.19.3 the records built a 30-day "hostile dossier", a long-term list of players and
+  their kills. It was removed to stay well inside the Terms of Service ([terms-of-service.md](terms-of-service.md)).
 - **Live:** a fresh (< 15 min) remote `lost` record makes a `THREAT:` feed alert (red when it's your server) and a
   hostile sighting of the foe. A remote `kill` makes a green feed line.
-- **Hostile on sight:** any later sighting of a dossier player (`_sight`) counts as hostile, and the alert says how
-  many times they hit the group.
+- **Hostile on sight:** a player who hit a member today (`IntelLedger.is_foe`) counts as hostile when the game shows
+  them to you, and the alert says how many times they hit the group today.
 
 ## Storage
-`intel.json` in the data folder: `{records: [...]}`, newest 4000, 30 days. Written by the push loop at most every
+`intel.json` in the data folder: `{records: [...]}`, newest 4000, one day (`KEEP_S`). Written by the push loop at most every
 5 s (`IntelLedger.flush`), not on every record.

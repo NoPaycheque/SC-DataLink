@@ -4,6 +4,23 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.19.4] - 2026-12-13
+### Removed
+- **Adjusting SC DataLink to the Star Citizen Terms of Service.** We checked the whole app against the game's EULA and Terms of Service. They forbid third-party software that gives "an advantage over other players" or "collects information from or through the Game", and scraping "information about other users". Everything that broke those rules or came close is gone:
+  - **Sightings from hidden log lines.** Elevator riders, entity clean-up, the "on foot, close" animation and desync warnings, zone crossings, multi-tool users and crewmate error lines named players the game doesn't show you. That worked like an ESP.
+  - **Nearby ships** (ships loading in around you), for the same reason.
+  - **Reading other players off the HUD:** your target's name and the Global chat tally.
+  - **The 30-day hostile dossier**, a long-term list of players and their kills. Group records now live one day.
+  - **Automatic sharing of who and what is around you** (sightings, nearby ships, the "nearby" list on deaths). Such messages from older versions are ignored.
+  - **RSI profile look-ups (org lookup)**, which scraped information about other users from RSI's website. Its cache (`orgs.json`) is deleted on start.
+  - **Sightings from other people's fights.** They stay in the Combat tab's ship log, but no longer create sightings.
+
+### Changed
+- **SC DataLink stays a datalink.** Your group shares what anyone would say over voice: a member's ship destroyed by X, a member destroying X's ship, deaths, downs, injuries and mining hauls. A player who hit a member today still shows as hostile when the game shows them to you. Sightings come only from what the game shows you: your party, friends, crew channels, money transfers, party quantum travel, and fights you were in.
+- **Fewer of your kills are named.** The game logs a destroyed ship's owner only as a number, and the name usually came from the removed clean-up and elevator lines. Now a kill is named only when that player appears openly elsewhere in the log, so many show as "a player's ship".
+- The Sightings page has **Threats** (today's group losses) instead of the dossier. Frequent Flyers no longer shows orgs. The small window counts only players the game showed you.
+- New [docs/terms-of-service.md](docs/terms-of-service.md): what the app may read, share and never do, and the questions to ask before adding a feature. A new test suite (`tests/test_tos_compliance.py`) fails if a removed line or kind of sharing comes back.
+
 ## [0.19.3] - 2026-12-13
 ### Changed
 - **The Clips tab no longer offers to change OBS's recording format.** 0.19.2 had a "save as MP4" option that switched OBS to fragmented MP4. Now clips that can't play in the page (OBS's default .mkv) just show a warning: only .mp4, .mov and .webm play here, so use "Show in folder" for the rest.

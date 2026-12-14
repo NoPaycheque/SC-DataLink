@@ -56,107 +56,12 @@ MEDBED_RE = re.compile(
 ACTOR_DEATH_RE = re.compile(
     r"<Actor Death> CActor::Kill: '([^']+)' \[(\d+)\] in zone '([^']+)' killed by '([^']+)' \[(\d+)\] using '([^']+)' "
     r"\[Class ([^\]]+)\] with damage type '([^']+)'", re.I)
-CARRIAGE_RE = re.compile(r"<Player (entered|exited) carriage> \[TRANSPORT\] Player ([^\[\]]+)\[(\d+)\]")
-# The line right after names the car: in every log so far (901 lines) it's a station / spaceport ELEVATOR - Orison,
-# Area18 and GrimHex spaceport hangars, Levski - never a tram. "NOT authoritative" = your game only mirrors it: it's
-# anyone using an elevator of the same transport system (the whole spaceport), not necessarily your car.
-CARRIAGE_INFO_RE = re.compile(
-    r"class SCTransportCarriage entity StreamingSOC_transport_carriage_([a-z0-9]+)_([a-z]+)\w*?\[(\d+)\]\) "
-    r"on manager \(([^)]*)\)")
 
-# ---------------------------------------------------------- players near you ---
-# Entity clean-up lines name the players whose character moved between zones or was removed near you (walked
-# off, logged out, or their body was cleaned up after dying) - WITH their account id, which is what <Vehicle
-# Destroyed> gives as a ship's owner. Elevators, NPCs and furniture show up here too and are filtered out.
-OWNER_REMOVED_RE = re.compile(
-    r"<CEntity::OnOwnerRemoved - ([^>]+)> .*? id = (\d+) name = (\S+) to unblock removal of parent id = (\d+) "
-    r"name = (\S+)")
-NOT_A_PLAYER_RE = re.compile(r"(?i)(^streamingsoc|spawnpoint|^bed|_bed|counter_|fridge|chair|seat|locker|_ht_|"
-                             r"-\d{3}$|^body_|^default)")
-HANDLE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{1,59}$")
-
-
-def player_name_ok(name: str) -> bool:
-    return bool(HANDLE_RE.match(name)) and not is_npc(name) and not NOT_A_PLAYER_RE.search(name)
-
-
-# Two animation / network warnings name characters your game is animating up close - players on foot right next
-# to you, which no other line shows (verified on the user's 4.x logs: party members and strangers, never NPCs):
-#   <Too many actions> Attempting to queue too many actions (11) on entity 'Someone'. Can't remove anything
-#   <Actor Position Divergence> [Someone] [AI 0] diverging 75.7m (threshold 4m) for over 10.0s ...
-TOO_MANY_ACTIONS_RE = re.compile(r"<Too many actions> Attempting to queue too many actions \(\d+\) on entity '([^']+)'")
-DIVERGENCE_RE = re.compile(r"<Actor Position Divergence> \[([^\]]+)\] \[AI 0\]")
-
-
-# A character crossing between physics grids near you (not a tagged line - the log writes it bare). Names players
-# no other line shows (40 of ~180 in the user's logs), with the zone they were in:
-#   CPhysicalProxy::OnPhysicsPostStep is trying to set position in the grid (null) that's different from the grid of
-#   the current Zone (rs_entry_cru-leo1) the Entity is in: Someone	(manual grid transitions disabled)
-# The entity is more often an elevator, shuttle, tool or NPC: those are filtered out (player_name_ok, id suffixes).
-GRID_RE = re.compile(r"CPhysicalProxy::OnPhysicsPostStep is trying to set position in the grid \(([^)]*)\) that's "
-                     r"different from the grid of the current Zone \(([^)]*)\) the Entity is in: (\S+)")
-# A multi-tool / salvage beam used by a player whose game reported a beam without a target (salvage, repair):
-#   <SetSalvageRepairAmmoCount_NoTarget> Weapon [grin_multitool_01_9718...][9718...] with user [Someone][2047...]
-SALVAGE_USER_RE = re.compile(r"<SetSalvageRepairAmmoCount_NoTarget> Weapon \[([A-Za-z0-9_]+?)_\d{6,}\]\[\d+\] with user "
-                             r"\[([^\]]+)\]\[(\d+)\]")
-# Someone in YOUR ship started a quantum jump (the pilot or a crewmate): "..., User: Someone, Client: You, ..."
-QT_CREW_RE = re.compile(r"<Trying to QT when not in Idle> .*?User: ([^,\s]+), Client: ([^,\s]+)")
-
-
-# A ship's ATC (landing control) resetting as the ship loads in around you - every player ship near you, parked
-# at a station or flying in (98 different ships in one evening's log; never an AI ship). The number is the same in
-# every player's game, which lets the group merge reports of one ship. Station / outpost ATCs (no "Ship") are skipped.
-#   <ATC_Reset_VehiclesBeingStoredCleared> ATC 'AEGS_Sabre_Raven_ShipATCDataManager_972...' [972...] clearing 0 ...
-SHIP_ATC_RE = re.compile(r"<ATC_Reset_VehiclesBeingStoredCleared> ATC '([A-Za-z0-9_]+?)_ShipATCDataManager_(\d+)'")
-
-
-def _ship_near(m):
-    cls, sid = m.groups()
-    return {"type": "ship_near", "cat": "esp", "vehicle_class": cls, "ship": pretty_ship(cls), "ship_id": sid}
-
-
-def _grid(m):
-    grid, zone, ent = m.groups()
-    if not player_name_ok(ent) or re.search(r"_\d{6,}$", ent) or "_tool_" in ent:
-        return None
-    return {"type": "player_zone", "cat": "esp", "name": ent, "zone": zone, "grid": grid}
-
-
-def _salvage_user(m):
-    tool, name, pid = m.groups()
-    if name == "UNKNOWN" or not player_name_ok(name):
-        return None
-    what = "a multi-tool" if "multitool" in tool.lower() else "a salvage / repair beam"
-    return {"type": "player_tool", "cat": "esp", "name": name, "id": pid, "tool": what}
-
-
-def _qt_crew(m):
-    user, client = m.groups()
-    if user == client or not player_name_ok(user):
-        return None
-    return {"type": "qt_crew", "cat": "esp", "name": user}
-
-
-def _player_close(how):
-    def handler(m):
-        name = m.group(1).strip()
-        return {"type": "player_close", "cat": "esp", "name": name, "how": how} if player_name_ok(name) else None
-    return handler
-
-
-def _owner_removed(m):
-    kind, cid, cname, pid, pname = m.groups()
-    out = []
-    if kind == "unblock removal" or kind == "entity attachment":
-        out.append((cid, cname, "child"))
-    if kind == "entity attachment" or kind == "Item":
-        out.append((pid, pname, "parent"))
-    players = [{"id": i, "name": n} for i, n, _ in out if player_name_ok(n)]
-    if not players:
-        return None
-    # A player's body/character being removed = they were in your area until now (left, logged out or died)
-    body = kind == "entity attachment" and cname == pname
-    return {"type": "player_entity", "cat": "esp", "players": players, "body": body}
+# ------------------------------------------------- not used on purpose (Terms of Service) ---
+# Until 0.19.3 the app also read lines that name OTHER players and ships the game doesn't show you: elevator
+# riders, entity clean-up, animation / desync warnings, zone crossings, multi-tool users, crewmate QT errors and
+# ship ATC resets. That works like an "ESP" (an unfair advantage, and collecting information from the game), which
+# the EULA forbids - so 0.19.4 removed them. Don't add them back. See docs/game-log.md "Not used on purpose".
 
 
 # ------------------------------------------------------------ your ships ---
@@ -272,8 +177,6 @@ LINE_RULES = [
      lambda m: {"type": "corpse_item", "cat": "combat", "item": m.group(2),
                 "entity_id": (re.search(r"_(\d{9,})$", m.group(1)) or [None, None])[1],
                 "body": m.group(2).startswith("body_")}),
-    ("carriage>", CARRIAGE_RE,
-     lambda m: {"type": "carriage", "cat": "esp", "action": m.group(1), "name": m.group(2).strip(), "id": m.group(3)}),
     ("<AccountLoginCharacterStatus_Character>", LOGIN_RE,
      lambda m: {"type": "login", "cat": "session", "geid": m.group(1), "name": m.group(2)}),
     ("<SystemQuit>", SYSTEM_QUIT_RE,
@@ -299,13 +202,6 @@ LINE_RULES = [
     ("Exception EXCEPTION_", CRASH_RE,
      lambda m: {"type": "client_crash", "cat": "server", "detail": m.group(1)}),
     ("MineableRock_", ROCK_RE, _rock),
-    ("<CEntity::OnOwnerRemoved", OWNER_REMOVED_RE, _owner_removed),
-    ("<Too many actions>", TOO_MANY_ACTIONS_RE, _player_close("actions")),
-    ("<Actor Position Divergence>", DIVERGENCE_RE, _player_close("desync")),
-    ("CPhysicalProxy::OnPhysicsPostStep", GRID_RE, _grid),
-    ("<ATC_Reset_VehiclesBeingStoredCleared>", SHIP_ATC_RE, _ship_near),
-    ("<SetSalvageRepairAmmoCount_NoTarget>", SALVAGE_USER_RE, _salvage_user),
-    ("<Trying to QT when not in Idle>", QT_CREW_RE, _qt_crew),
     ("<Vehicle Control Flow>", VEHICLE_RELEASE_RE,
      lambda m: {"type": "vehicle_release", "cat": "ship", "geid": m.group(1), "vehicle_class": m.group(2),
                 "vehicle_id": m.group(4), "ship": pretty_ship(m.group(2))}),

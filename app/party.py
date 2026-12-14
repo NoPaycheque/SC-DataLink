@@ -162,7 +162,6 @@ class ShareQueue:
     def __init__(self, jitter: float = 3.0):
         self.pending: list[dict] = []
         self.shared: dict[str, tuple] = {}   # player -> (status, shard, when) - sent by us OR received
-        self.ships: dict[str, float] = {}    # nearby ship id -> when it was shared (by us OR someone else)
         self.last_flush = 0.0
         self.jitter = jitter
         self._wait = FLUSH_EVERY
@@ -173,15 +172,9 @@ class ShareQueue:
 
     def note_remote(self, msg: dict, now: float | None = None):
         """Someone else in the group already shared this - don't send it ourselves."""
-        now = time.time() if now is None else now
-        if msg.get("k") == "ship" and msg.get("id"):
-            # a crewmate (or anyone nearby) reported this ship first: ours stays home. With 10 crew in one capital
-            # ship, the 0-3 s send jitter means one of them goes first and the rest drop theirs.
-            self.ships[str(msg["id"])] = now
-            self.pending = [p for p in self.pending if not (p.get("k") == "ship" and str(p.get("id")) == str(msg["id"]))]
-            return
         if msg.get("k") != "sight" or not msg.get("name"):
             return
+        now = time.time() if now is None else now
         key = msg["name"].lower()
         self.shared[key] = (msg.get("status"), msg.get("shard"), now)
         self.pending = [p for p in self.pending if not (p.get("k") == "sight" and (p.get("name") or "").lower() == key
@@ -189,11 +182,6 @@ class ShareQueue:
 
     def add(self, msg: dict, now: float | None = None) -> bool:
         now = time.time() if now is None else now
-        if msg.get("k") == "ship":
-            sid = str(msg.get("id") or "")
-            if not sid or now - self.ships.get(sid, -1e9) < RESEND_AFTER:
-                return False     # the group already has this ship
-            self.ships[sid] = now
         if msg.get("k") == "sight":
             if self._known(msg, now):
                 return False  # nothing new for the group

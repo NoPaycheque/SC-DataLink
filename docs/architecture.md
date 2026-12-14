@@ -12,7 +12,6 @@
 | `ProcessMonitor` | procmon.py | Every 2 s: is `StarCitizen.exe` running, plus its CPU and RAM |
 | `PartyLoop` / `GroupNet` / `Nostr <url>` | core.py / party.py / nostr.py | Shared group sightings: one WebSocket per public Nostr relay (or one to the group's own relay) |
 | `BackupScan` | `ServerHistory.scan_backups` (servers.py) | Reads every `LogBackups` file once at start (cached) for servers, players, ships and prices |
-| `OrgLookup` | players.py | Looks up players' RSI orgs on the public citizen pages, throttled and cached for 7 days |
 | `ScreenWatcher` | screen.py | Screenshot and OCR when you're downed, injured or killed |
 | `ServerNameReader` | screen.py | At the main menu: OCRs the "Connecting to <name>." dialog |
 | `WalletReader` | wallet.py | Every 1.5 s while the game is in front: OCRs the mobiGlas bottom bar for your balance. While the mobiGlas is open, and for 2 minutes after a Fleet Manager terminal opens, it also reads the middle of the screen (claim fee, landing prices). Saves to `wallet.json` |

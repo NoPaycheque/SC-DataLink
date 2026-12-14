@@ -12,11 +12,7 @@ import re
 
 from .common import TS_PREFIX_RE, parse_ts
 from .notifications import parse_notification
-from .rules import CARRIAGE_INFO_RE, LINE_RULES, NICK_RE, SYSINFO_RES
-
-TRANSIT_KIND = {"elev": "elevator", "tram": "tram", "train": "train"}
-TRANSIT_PLACE = {"a18": "Area18", "orison": "Orison", "levski": "Levski", "grimhex": "GrimHex", "lorville": "Lorville",
-                 "nb": "New Babbage"}
+from .rules import LINE_RULES, NICK_RE, SYSINFO_RES
 
 NOTIF_START = '<SHUDEvent_OnNotification> Added notification "'
 NOTIF_END_RE = re.compile(r'"\s*\[(\d+)\] to queue\..*?MissionId: \[([^\]]*)\]')
@@ -44,14 +40,13 @@ class LineParser:
         self._profile_lines = 0
         self._sysinfo_done: set[str] = set()
         self._nick_done = False
-        self._carriage: dict | None = None   # an elevator entry waiting for the next line, which names the car
         self.lines_seen = 0
 
     # ------------------------------------------------------------------ api
     def flush(self) -> list[dict]:
-        """End of a file: hand over an event still waiting for its next line (an elevator entry)."""
-        ev, self._carriage = self._carriage, None
-        return [ev] if ev else []
+        """End of a file. (Nothing waits for a following line any more: the elevator lines, which named other
+        players, were dropped in 0.19.4 - see docs/game-log.md "Not used on purpose".)"""
+        return []
 
     def feed_end(self, line: str | None) -> list[dict]:
         """feed(line), or flush() for None - for loops over a whole file: chain(file, [None])."""
@@ -60,18 +55,6 @@ class LineParser:
     def feed(self, line: str) -> list[dict]:
         self.lines_seen += 1
         out: list[dict] = []
-        if self._carriage is not None:
-            ev, self._carriage = self._carriage, None
-            m = CARRIAGE_INFO_RE.search(line) if "SCTransportCarriage" in line else None
-            if m:
-                code, kind, car, manager = m.groups()
-                place = TRANSIT_PLACE.get(code, code.title())
-                if "Hangar" in manager:
-                    place += " spaceport hangars"
-                ev.update(kind=TRANSIT_KIND.get(kind, "transit car"), place=place, car=car)
-                out.append(ev)
-                return out
-            out.append(ev)
 
         if self._notif is not None:
             done = self._continue_notification(line, out)
@@ -100,10 +83,7 @@ class LineParser:
                     ev = fn(m)
                     if ev:
                         ev["ts"] = ts
-                        if ev["type"] == "carriage":
-                            self._carriage = ev      # emitted with the next line, which names the car
-                        else:
-                            out.append(ev)
+                        out.append(ev)
                     return out
 
         if len(self._sysinfo_done) < len(SYSINFO_RES) and self.lines_seen < 3000:

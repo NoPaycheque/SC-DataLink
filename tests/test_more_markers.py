@@ -1,6 +1,6 @@
 """Log markers added in 0.17.9 - every line format copied from the user's real 4.x Game.log backups (names replaced):
-players on foot right next to you, party members coming online, CrimeStat, gear bricking, restricted areas, the
-hangar queue, money you sent, rewards."""
+party members coming online, CrimeStat, gear bricking, restricted areas, the hangar queue, money you sent, rewards.
+(The "players on foot right next to you" lines were removed in 0.19.4 - see test_tos_compliance.py.)"""
 import tempfile
 import unittest
 from pathlib import Path
@@ -36,18 +36,6 @@ def parse(lines):
 
 
 class MarkerTests(unittest.TestCase):
-    def test_players_close_by(self):
-        evs = parse([
-            "<2026-11-24T04:27:57.563Z> [Error] <Too many actions> Attempting to queue too many actions (11) on entity "
-            "'Stranger_One'. Can't remove anything [Team_ActorTech][Mannequin]",
-            "<2026-12-12T03:55:20.639Z> [Notice] <Actor Position Divergence> [Stranger_Two] [AI 0] diverging 75.745804m "
-            "(threshold 4.000000m) for over 10.026309s (threshold 10.000000s): server (x: -0.367673, y: 37.398146, "
-            "z: 0.383865) client (x: 0.807277, y: -38.336836, z: -0.124498) server zone [RSI_Polaris_959237649600] "
-            "client zone [RSI_Polaris_959237649600] localClient [Me_Pilot] (x: 2.466212, y: -38.202444, z: -0.124498)",
-            "<2026-12-12T03:55:20.639Z> [Notice] <Actor Position Divergence> [PU_Human_Enemy_01] [AI 1] diverging 9m"])
-        self.assertEqual([(e["type"], e["name"], e["how"]) for e in evs],
-                         [("player_close", "Stranger_One", "actions"), ("player_close", "Stranger_Two", "desync")])
-
     def test_notifications(self):
         lines = (notif("2026-05-28T01:57:54.254Z", "Party", "Party_Mate connected.")
                  + notif("2026-05-28T02:57:54.254Z", "Party", "Party_Mate disconnected.")
@@ -99,15 +87,6 @@ class StateTests(unittest.TestCase):
         for ev in p.flush():
             items.extend(self.state.apply(ev))
         return [i for i in items if i and "title" in i]
-
-    def test_close_players_once_per_burst(self):
-        line = ("<2026-11-24T04:27:{s}.563Z> [Error] <Too many actions> Attempting to queue too many actions (11) on "
-                "entity '{n}'. Can't remove anything [Team_ActorTech][Mannequin]")
-        self.run_lines([line.format(s="10", n="Stranger_One"), line.format(s="11", n="Stranger_One"),
-                        line.format(s="12", n="Me_Pilot")])
-        esp = {e["name"]: e for e in self.state.snapshot()["esp"]}
-        self.assertEqual(list(esp), ["Stranger_One"])
-        self.assertEqual(esp["Stranger_One"]["count"], 1)
 
     def test_alerts_and_money(self):
         items = self.run_lines(

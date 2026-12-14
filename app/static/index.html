@@ -130,56 +130,33 @@
     <div class="sight-bar">
       <div class="subtabs" id="sight-tabs">
         <button class="chip on" data-sub="main">Sightings</button>
-        <button class="chip" data-sub="dossier">Hostile dossier <span class="count" id="c-dossier"></span></button>
+        <button class="chip" data-sub="threats">Threats <span class="count" id="c-threats"></span></button>
         <button class="chip" data-sub="group">Group <span class="count" id="c-group"></span></button>
       </div>
-      <input id="esp-search" placeholder="Search players and ships..." type="search">
+      <input id="esp-search" placeholder="Search players..." type="search">
       <label class="toggle"><input type="checkbox" id="esp-active-only"> nearby now only</label>
-      <span class="help" id="sight-help" title="Players the game log names around you (and what your group shares). It isn't radar: a player shows up once the game writes their name. Nearby now = seen in the last few minutes on your server (Settings). Ships: every player ship that loads in around you - the log names the ship, not the owner. Global chat: everyone who talks there is on your server.">?</span>
+      <span class="help" title="Players the game itself shows you: your party, friends, crew channels, money transfers, party quantum travel, and the players in fights you were part of (who destroyed your ship, whose ship you destroyed). Plus what your group tells you - a member's ship destroyed by someone, or a member destroying someone's. Nothing here comes from hidden log lines. Nearby now = seen in the last few minutes on your server (Settings).">?</span>
     </div>
 
     <div class="sub" id="sub-main">
       <div class="threat-strip" id="threat-strip" hidden></div>
-      <div class="halves">
-        <div class="card half-main">
-          <div class="card-head"><h2>Players <span class="count" id="c-players"></span></h2>
-            <span class="muted small" id="players-split"></span></div>
-          <div id="esp-list"></div>
-        </div>
-        <aside class="half-side">
-          <div class="card">
-            <div class="card-head"><h2>Nearby ships <span class="count" id="c-ships"></span></h2>
-              <label class="toggle small" title="Ships parked at the station you're at (and for 3 minutes after you leave)"><input type="checkbox" id="ships-parked"> parked</label></div>
-            <div class="muted small side-sum" id="ships-summary"></div>
-            <div id="ships-near"></div>
-          </div>
-          <div class="card">
-            <div class="card-head"><h2>Global chat <span class="count" id="c-chat"></span></h2></div>
-            <div class="muted small side-sum" id="chat-here"></div>
-            <div id="chat-players"></div>
-          </div>
-        </aside>
+      <div class="card">
+        <div class="card-head"><h2>Players <span class="count" id="c-players"></span></h2>
+          <span class="muted small" id="players-split"></span></div>
+        <div id="esp-list"></div>
       </div>
     </div>
 
-    <div class="sub" id="sub-dossier" hidden>
+    <div class="sub" id="sub-threats" hidden>
       <div class="card">
-        <div class="card-head"><h2>Threat board</h2><span class="muted small">your group's ships hit by players, last 30 min</span></div>
+        <div class="card-head"><h2>Threat board</h2><span class="muted small">your group's ships destroyed by players, last 30 min (members' own reports)</span></div>
         <table class="tbl" id="threats"></table>
-      </div>
-      <div class="card">
-        <div class="card-head"><h2>Hostile dossier</h2><input id="dossier-search" placeholder="Search..." type="search">
-          <span class="muted small">everyone who destroyed or disabled a group member's ship, last 30 days</span></div>
-        <div class="note small" style="margin-top:0">Built from every member's own log and shared in the group's encrypted
-          messages. A player on it shows up as hostile the moment the log names them near you. "Where" is the last quantum
-          destination of the member who was hit, so it can be a little off.</div>
-        <table class="tbl" id="dossier"></table>
       </div>
     </div>
 
     <div class="sub" id="sub-group" hidden>
       <div class="card">
-        <div class="card-head"><h2>Shared sightings (everyone in your group)</h2><span class="muted small" id="party-state"></span>
+        <div class="card-head"><h2>Your group</h2><span class="muted small" id="party-state"></span>
           <a href="#group" class="small" onclick="showTab('group')">manage group</a></div>
         <div id="party-links"></div>
       </div>
@@ -194,7 +171,7 @@
         <button class="chip" data-f="fought">Fought</button>
         <button class="chip" data-f="hostile">Hostile</button>
       </div>
-      <input id="fl-search" placeholder="Search player / org..." type="search">
+      <input id="fl-search" placeholder="Search players..." type="search">
       <div class="statchips" id="flyer-stats"></div>
       <span class="help" id="fl-help" title="">?</span>
     </div>
@@ -207,8 +184,6 @@
       <aside class="half-side">
         <div class="card"><div class="card-head"><h2>Top rivals</h2><span class="muted small">most ship fights with you</span></div>
           <div id="fl-rivals"></div></div>
-        <div class="card"><div class="card-head"><h2>Orgs you meet most</h2></div>
-          <div id="fl-orgs"></div></div>
       </aside>
     </div>
   </section>
@@ -516,7 +491,6 @@
           <label class="toggle"><input type="checkbox" id="set-rtss-close"> close RivaTuner when SC DataLink closes (untick if you use RivaTuner for other games too)</label>
           <label class="toggle"><input type="checkbox" id="set-wallet"> read my aUEC balance off the mobiGlas, and claim fees and landing prices off the screen (works out the costs the game log doesn't record)</label>
           <label class="toggle"><input type="checkbox" id="set-mining"> read mining pings, rock scans and cargo off the screen (Mining tab: what a signature is before you fly over)</label>
-          <label class="toggle"><input type="checkbox" id="set-hud"> read my target's name and Global chat off the screen while playing (who you target goes on Sightings; everyone talking on Global counts toward the players on your server)</label>
           <label class="toggle"><input type="checkbox" id="set-namer"> read the server name from the "Connecting to …" screen when I join (main menu only; a name you type yourself always wins)</label>
           <label>FPS overlay corner <select id="set-ov-corner">
               <option value="top-left">Top left</option><option value="top-right">Top right</option>
@@ -534,7 +508,6 @@
           <label>Monitor number (fixed mode, or if the game window isn't found; 1 = primary) <input type="number" id="set-monitor" min="1" max="8"></label>
           <div class="row"><button id="test-capture">Test screen capture</button>
             <span class="muted small">takes one screenshot now and reads it - result shows on the Combat tab</span></div>
-          <label class="toggle"><input type="checkbox" id="set-orgs"> look up players' orgs on the public RSI website (only the player's handle is sent)</label>
           <label>Frequent flyer: minimum fights <input type="number" id="set-fl-fights" min="1" max="50"></label>
           <label>Frequent flyer: or minimum different days seen <input type="number" id="set-fl-days" min="1" max="100"></label>
           <label>Keep last N session log folders <input type="number" id="set-keep" min="1" max="200"></label>

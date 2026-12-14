@@ -1,5 +1,6 @@
-"""Group intel (app/intel.py + AppState): records from real 4.x <Vehicle Destroyed> lines, the hostile dossier,
-the threat board, and the ore finder (MiningData.find_ore)."""
+"""Group intel (app/intel.py + AppState): records from real 4.x <Vehicle Destroyed> lines (what a member would say out
+loud: "X destroyed my ship", "I destroyed X's ship"), the threat board, and the ore finder (MiningData.find_ore).
+The 30-day hostile dossier was removed in 0.19.4 (Terms of Service)."""
 import tempfile
 import time
 import unittest
@@ -67,10 +68,12 @@ class IntelStateTests(unittest.TestCase):
         self.assertEqual((out[0]["e"], out[0]["foe"], out[0]["ship"], out[0]["place"], out[0]["shard"]),
                          ("lost", "SomePirate", "MISC Prospector", "CRU-L1", SHARD))
         self.assertNotIn("by", out[0])                     # the sender is known from the signed message
-        # my kill: the owner is only an id until a later line names them
+        # my kill: the owner is only an id until a line the game writes names that id (here: an earlier fight of theirs)
+        self.feed(DESTROYED.format(ts=iso(-250), cls="MISC_Prospector", vid="971678549811", owner="100000000001",
+                                   killer="Cutlass_Owner", kid="204000000009"))
+        self.state.take_outbox()
         self.feed(DESTROYED.format(ts=iso(-200), cls="DRAK_Cutlass_Black", vid="971678549810", owner="204000000009",
-                                   killer="Me_Pilot", kid="100000000001"),
-                  TRAM.format(ts=iso(-190), name="Cutlass_Owner", id="204000000009"))
+                                   killer="Me_Pilot", kid="100000000001"))
         kill = [o for o in self.state.take_outbox() if o["k"] == "intel"]
         self.assertEqual([(k["e"], k["foe"], k["ship"]) for k in kill], [("kill", "Cutlass_Owner", "Drake Cutlass Black")])
         # reading the same log again (app restart) adds nothing and shares nothing
@@ -79,8 +82,7 @@ class IntelStateTests(unittest.TestCase):
         self.feed(DESTROYED.format(ts=out[0]["ts"], cls="MISC_Prospector", vid="971678549809", owner="100000000001",
                                    killer="SomePirate", kid="204354540823"), replay=True)
         self.assertEqual(len(self.intel.records), n)
-        d = self.intel.dossier()
-        self.assertEqual([(r["name"], r["hits"]) for r in d], [("SomePirate", 1)])   # only people who hit us
+        self.assertTrue(self.intel.is_foe("SomePirate"))
 
     def test_remote_threat_alerts_and_marks_the_foe_hostile(self):
         self.feed(LOGIN.format(ts=iso(-600)), JOIN.format(ts=iso(-590)))
@@ -100,24 +102,12 @@ class IntelStateTests(unittest.TestCase):
         self.assertEqual(self.state.take_pending_items(), [])
         snap = self.state.snapshot()["intel"]
         self.assertEqual([t["foe"] for t in snap["threats"]], ["Pirate_X"])
-        self.assertEqual(snap["dossier"][0]["victims"], [["Wingman_A", 1]])
-        # an old record (a re-send from yesterday) fills the dossier quietly
-        self.state.apply_remote("Wingman_A", {**rec, "id": "old-1", "ts": iso(-86400), "foe": "Old_Foe"})
+        self.assertNotIn("dossier", snap)
+        # an old record (a re-send from hours ago) is kept quietly - no alert
+        self.state.apply_remote("Wingman_A", {**rec, "id": "old-1", "ts": iso(-6 * 3600), "foe": "Old_Foe"})
         self.assertFalse(any(i["kind"] == "party_threat" for i in self.state.take_pending_items()))
 
-    def test_a_dossier_player_seen_near_you_is_hostile(self):
-        self.intel.add({"id": "a", "by": "Wingman_A", "e": "lost", "ts": iso(-3600), "foe": "Pirate_X",
-                        "what": "destroyed", "ship": "Drake Golem"})
-        self.feed(LOGIN.format(ts=iso(-600)), JOIN.format(ts=iso(-590)))
-        items = self.feed(TRAM.format(ts=iso(-10), name="Pirate_X", id="777"))
-        alert = [i for i in items if i.get("kind") == "esp_alert"]
-        self.assertEqual(alert[0]["title"], "HOSTILE nearby: Pirate_X")
-        self.assertIn("has hit your group 1 time", alert[0]["detail"])
-
-    def test_group_members_and_friendlies_never_make_the_dossier(self):
-        self.intel.add({"id": "1", "by": "Wingman_A", "e": "lost", "ts": iso(-100), "foe": "Wingman_B", "what": "destroyed"})
-        self.intel.add({"id": "2", "by": "Wingman_B", "e": "lost", "ts": iso(-90), "foe": "Real_Foe", "what": "disabled"})
-        self.assertEqual([d["name"] for d in self.intel.dossier()], ["Real_Foe"])   # friendly fire within the group
+    def test_friendly_killers_are_not_recorded(self):
         self.state.contacts.data["Buddy"] = {"status": "friendly"}
         self.feed(LOGIN.format(ts=iso(-600)))
         self.feed(DESTROYED.format(ts=iso(-50), cls="MISC_Prospector", vid="9716785", owner="100000000001",
@@ -131,7 +121,7 @@ class IntelLedgerTests(unittest.TestCase):
             p = Path(tmp) / "intel.json"
             led = IntelLedger(p)
             self.assertTrue(led.add({"id": "x", "by": "A", "e": "lost", "ts": iso(-10), "foe": "F", "what": "destroyed"}))
-            self.assertFalse(led.add({"id": "old", "by": "A", "e": "lost", "ts": iso(-40 * 86400), "foe": "F"}))
+            self.assertFalse(led.add({"id": "old", "by": "A", "e": "lost", "ts": iso(-2 * 86400), "foe": "F"}))   # kept a day
             led.flush()
             self.assertEqual(len(IntelLedger(p).records), 1)
         self.assertIsNone(clean_record({"id": "1", "e": "lost", "ts": iso(), "foe": "two words"}, "A"))

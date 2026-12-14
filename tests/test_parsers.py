@@ -93,14 +93,12 @@ class ParserTests(unittest.TestCase):
             "<2026-12-11T02:06:53.445Z> CPU (WholeFrame)    : 84.0 FPS (11.9 ms)|94.4%| 3.5%| 1.2%| 0.6%| 0.1%| 0.0%| 0.0%| 0.0%| 0.1%")
         self.assertEqual((ev["frames"], ev["fps_whole"], ev["mem_max_mb"]), (226199, 84.0, 20863.09))
 
-    def test_carriage_and_rock_and_medbed(self):
+    def test_rock_and_medbed(self):
         evs = parse(
-            "<2026-12-10T23:19:13.152Z> [Notice] <Player entered carriage> [TRANSPORT] Player Tram_Rider42[204354535386] entered this carriage, which is NOT authoritative",
             "<2026-12-11T03:51:19.826Z> Entity : 'MineableRock_FPS_Hadanite_976304651980 - Class(MineableRock_FPS_Hadanite) - Context(Streamable Runtime-spawned) - Socpak()' [Team_Production][Gamecode][VFX]",
             "<2026-12-11T01:58:32.858Z> [Notice] <MED BED HEAL> Actor: PartialLaugh (Non-Authoritative CLIENT: PartialLaugh) | [CEntityComponentMedBed::HandleComponentEvent:1101] | -> Perform surgery event Success, med bed name: Bed_Single_Medical_Galaxy_Tier_002, vehicle name: @vehicle_NameRSI_Galaxy, head: false torso: false leftArm: true rightArm: false leftLeg: false rightLeg: false [Team_ActorFeatures][Actor]")
-        self.assertEqual((evs[0]["type"], evs[0]["name"]), ("carriage", "Tram_Rider42"))
-        self.assertEqual((evs[1]["rock"], evs[1]["entity_id"]), ("Hadanite (hand)", "976304651980"))
-        self.assertEqual((evs[2]["healed"], evs[2]["vehicle"]), (["left arm"], "RSI Galaxy"))
+        self.assertEqual((evs[0]["rock"], evs[0]["entity_id"]), ("Hadanite (hand)", "976304651980"))
+        self.assertEqual((evs[1]["healed"], evs[1]["vehicle"]), (["left arm"], "RSI Galaxy"))
 
     def test_legacy_actor_death(self):
         (ev,) = parse("<2025-10-25T12:00:00.000Z> <Actor Death> CActor::Kill: 'Victim_Cass' [123456] in zone 'Crusader_789' killed by 'Killer_Djin' [789012] using 'Unknown' [Class unknown] with damage type 'VehicleDestruction' from direction x: 1.0, y: 0.0, z: 0.0")
@@ -226,33 +224,6 @@ class ServerTests(StateTests):
         self.state.set_game(True, {})
         self.assertIsNotNone(self.state.snapshot()["servers"]["current"])
 
-    def test_elevators_are_not_trams(self):
-        # Real lines (names replaced). Every "carriage" line in the user's logs is a station / spaceport elevator.
-        def car(ts, who, action, car_id):
-            verb = "entered" if action == "entered" else "left"
-            return [f"<{ts}> [Notice] <Player {action} carriage> [TRANSPORT] Player {who}[100000000009] {verb} this carriage, which is NOT authoritative",
-                    f"<{ts}> LOGGER: on (class SCTransportCarriage entity StreamingSOC_transport_carriage_a18_elev_default[{car_id}]) on manager (TransportManager_Area18_Spaceport_Hangars)[899826647682] [Team_CGP5][Code][TransportSystem]",
-                    f"<{ts}>    Class: [SCTransportCarriage]"]
-        (ev,) = parse(*car("2026-12-12T17:33:24.409Z", "SomePilot", "entered", "899831738542"))
-        self.assertEqual((ev["type"], ev["kind"], ev["place"], ev["car"]),
-                         ("carriage", "elevator", "Area18 spaceport hangars", "899831738542"))
-        self.feed('<2026-12-12T17:28:35.289Z> [Notice] <Expect Incoming Connection> session=x node_id=y nickname="MePlayer" playerGEID=100000000002 [Team_Network][Network][Gateway]',
-                  *car("2026-12-12T17:33:20.000Z", "OtherGuy", "entered", "899831738543"),
-                  *car("2026-12-12T17:33:24.000Z", "MePlayer", "entered", "899831738542"),
-                  *car("2026-12-12T17:33:25.000Z", "SomePilot", "entered", "899831738542"))
-        esp = {p["name"]: p for p in self.state.snapshot()["esp"]["players"]} if "players" in self.state.snapshot()["esp"] else None
-        details = {e["name"]: e for e in self.state.esp.values()} if esp is None else esp
-        text = str(details)
-        self.assertIn("used an elevator at Area18 spaceport hangars", text)
-        self.assertIn("rode the same elevator as you (Area18 spaceport hangars)", text)
-        self.assertNotIn("tram", text)
-        self.assertNotIn("MePlayer", details)
-        # The line after an elevator entry isn't swallowed when it's something else.
-        evs = parse(car("2026-12-12T17:33:24.409Z", "SomePilot", "entered", "1")[0],
-                    "<2026-12-12T17:32:20.764Z> [Notice] <Join PU> address[203.0.113.10] port[64297] shard[ptu_use1b_13416434_010] locationId[562954248454145] [Team_GameServices][GIM][Matchmaking]")
-        self.assertEqual([e["type"] for e in evs], ["carriage", "join_pu"])
-        self.assertNotIn("place", evs[0])
-
     def test_ptu_server(self):
         # Real PTU (5.0) join, 2026-12-12. DisconnectLight is the local main-menu connection closing - not an error.
         r = region_of("ptu_use1b_13416434_010")
@@ -374,7 +345,7 @@ class ServerTests(StateTests):
             _t.sleep(0.05)
         snap = self.state.snapshot()
         self.assertEqual([k["killer"] for k in snap["combat"]["kills"]], ["Pirate_Two"])
-        self.assertEqual([p["name"] for p in snap["esp"]], ["Pirate_Two"])
+        self.assertEqual(snap["esp"], [])      # someone else's fight: in the ship log, but not a sighting (0.19.4)
         self.assertEqual([s["shard"] for s in snap["servers"]["today"]], ["pub_use1b_13165946_120"])
         # a.log and b.log may cover the day (a.log runs until its last change); Game.log starts later: not read
         self.assertEqual(c.history["status"], "2 logs loaded")
@@ -522,8 +493,9 @@ NOTIF = '<{ts}> [Notice] <SHUDEvent_OnNotification> Added notification "{text}: 
 class IncidentTests(StateTests):
     def test_on_foot_death_injury_and_nearby_players(self):
         self.feed(JOIN.format(ts="2026-12-11T03:24:28.000Z", shard="pub_apse2a_13165946_090"),
-                  TRAM.format(ts="2026-12-11T03:20:00.000Z", name="Stranger_A", id="555"),
-                  TRAM.format(ts="2026-12-11T03:26:00.000Z", name="Stranger_B", id="556"))
+                  # players the game showed you (here: money offers on your HUD) - not hidden log lines (0.19.4)
+                  NOTIF.format(ts="2026-12-11T03:20:00.000Z", text="Stranger_A wants to send you 100 aUEC"),
+                  NOTIF.format(ts="2026-12-11T03:26:00.000Z", text="Stranger_B wants to send you 100 aUEC"))
         self.state.set_contact("Stranger_B", "hostile")
         self.state.me = {"name": "Me_Pilot", "geid": "100000000001"}
         self.feed(MY_BODY.format(ts="2026-12-11T03:00:00.000Z"))
@@ -833,31 +805,22 @@ class OverlayPlacementTests(unittest.TestCase):
 
 
 class PartyStateTests(StateTests):
-    def test_party_tracking_outbox_and_remote_sightings(self):
+    def test_party_tracking_and_no_sighting_sharing(self):
         self.feed("<2026-12-11T01:19:57.380Z> [Notice] <AccountLoginCharacterStatus_Character> Character: createdAt 1 - updatedAt 2 - geid 111 - accountId 1 - name Me_Pilot - state STATE_CURRENT [x]",
                   JOIN.format(ts="2026-12-11T03:00:00.000Z", shard="pub_use1b_13165946_350"),
                   '<2026-12-11T03:01:00.000Z> [Notice] <SHUDEvent_OnNotification> Added notification "New Member Joined',
                   '<2026-12-11T03:01:00.000Z> Wingman_A has joined the party.: " [15] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [x]')
         self.assertEqual(self.state.party, {"Wingman_A"})
         self.state.take_outbox()
-        # a local sighting is queued for sharing (with my status)
-        self.feed(TRAM.format(ts="2026-12-11T03:02:00.000Z", name="Stranger_C", id="777"))
-        out = self.state.take_outbox()
-        self.assertEqual((out[0]["k"], out[0]["name"], out[0]["status"], out[0]["server"]),
-                         ("sight", "Stranger_C", "unknown", "use1b #350"))
-        # a party member's sighting on MY server -> Sightings entry + alert; on another server -> Sightings only
+        # sightings are NOT shared any more (0.19.4: Terms of Service), and members' sightings are ignored -
+        # the group only gets what someone would say out loud (intel / incident records, see test_intel.py)
+        self.feed(NOTIF.format(ts="2026-12-11T03:02:00.000Z", text="Stranger_C wants to send you 100 aUEC"))
+        self.assertEqual([o for o in self.state.take_outbox() if o.get("k") == "sight"], [])
         self.state.apply_remote("Wingman_A", {"k": "sight", "name": "Pirate_X", "status": "hostile",
                                               "shard": "pub_use1b_13165946_350", "server": "use1b #350",
                                               "ts": "2026-12-11T03:03:00.000Z", "detail": "destroyed their ship"})
-        self.state.apply_remote("Wingman_A", {"k": "sight", "name": "Far_Away", "status": "unknown",
-                                              "shard": "pub_euw1b_13165946_500", "ts": "2026-12-11T03:03:00.000Z"})
-        items = self.state.take_pending_items()
-        self.assertTrue(any("HOSTILE nearby: Pirate_X (seen by Wingman_A)" in i["title"] for i in items))
-        self.assertFalse(any("Far_Away" in i["title"] for i in items))
-        esp = {e["name"]: e for e in self.state.snapshot()["esp"]}
-        self.assertEqual((esp["Pirate_X"]["status"], esp["Pirate_X"]["via"]), ("hostile", ["Wingman_A"]))
-        self.assertIn("Far_Away", esp)
-        self.assertEqual(self.state.take_outbox(), [])  # remote sightings are never re-shared (no echo loops)
+        self.assertEqual(self.state.take_pending_items(), [])
+        self.assertNotIn("Pirate_X", {e["name"] for e in self.state.snapshot()["esp"]})
         # leaving the party clears it
         self.feed('<2026-12-11T03:10:00.000Z> [Notice] <SHUDEvent_OnNotification> Added notification "You have been kicked from the party.: " [52] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [x]')
         self.assertEqual(self.state.party, set())
@@ -1096,9 +1059,9 @@ class FlyerTests(unittest.TestCase):
             VD.format(ts="2026-12-01T01:20:00.000Z", cls="AEGS_Gladius", vid="900000002", owner="222", killer="Me_Pilot", kid="111"),
             # you destroy an NPC ship (owner 0) -> not a player fight
             VD.format(ts="2026-12-01T01:25:00.000Z", cls="ORIG_300i_PU_AI_CRIM", vid="900000003", owner="0", killer="Me_Pilot", kid="111"),
-            # you destroy a ship whose owner is only named later (tram line)
+            # you destroy a ship whose owner is only named later (a ship-kill line where they are the killer)
             VD.format(ts="2026-12-01T01:30:00.000Z", cls="RSI_Aurora_Mk2", vid="900000004", owner="333", killer="Me_Pilot", kid="111"),
-            "<2026-12-01T01:40:00.000Z> [Notice] <Player entered carriage> [TRANSPORT] Player Late_Name[333] entered this carriage, which is NOT authoritative",
+            VD.format(ts="2026-12-01T01:40:00.000Z", cls="ORIG_300i_PU_AI_CRIM", vid="900000006", owner="0", killer="Late_Name", kid="333"),
             VD.format(ts="2026-12-02T01:10:00.000Z", cls="ANVL_Arrow", vid="900000005", owner="111", killer="Rival_One", kid="222"),
         ]
         for l in lines:
@@ -1108,25 +1071,10 @@ class FlyerTests(unittest.TestCase):
         self.assertEqual((res["Rival_One"]["killed_me"], res["Rival_One"]["i_killed"]), (2, 1))
         self.assertEqual(res["Rival_One"]["my_ships_lost"], {"Anvil Arrow": 2})
         self.assertEqual(res["Late_Name"]["i_killed"], 1)
-        rows, totals = flyer_rows(merge_players([res]), {}, None)
+        rows, totals = flyer_rows(merge_players([res]), {})
         self.assertEqual(rows[0]["name"], "Rival_One")
         self.assertEqual(rows[0]["kd"], 0.5)
         self.assertEqual(totals, {"killed_me": 2, "i_killed": 2, "fought": 2})
-
-    def test_citizen_page_parsing(self):
-        from app.players import parse_citizen_page
-        visible = ('<span class="label">Enlisted</span>\n <strong class="value">Mar 3, 2016</strong>'
-                   '<div class="main-org right-col visibility-V"> <span class="title">Main organization </span> <div class="inner clearfix">'
-                   '<a href="/orgs/THECU8E" class="value data11" style="x">THE CUBE</a> <p class="entry"> <span class="label data3">Spectrum Identification (SID)</span>'
-                   ' <strong class="value data15">THECU8E</strong> </p> <p class="entry"> <span class="label data14">Organization rank</span> '
-                   '<strong class="value data15">Member</strong> </p></div> <span class="deco-separator top"></span>')
-        self.assertEqual(parse_citizen_page(visible), {"status": "visible", "org": "THE CUBE", "sid": "THECU8E",
-                                                       "rank": "Member", "enlisted": "Mar 3, 2016"})
-        hidden = '<div class="main-org right-col visibility-H"> <a href="/orgs/AVOCADO"><img/></a> <span class="deco-separator top">'
-        h = parse_citizen_page(hidden)
-        self.assertEqual((h["status"], h["sid"], h["org"]), ("hidden", None, None))  # hidden stays hidden
-        none = '<div class="main-org right-col visibility-"> <div class="empty">NO MAIN ORG FOUND IN PUBLIC RECORDS</div> <span class="deco-separator top">'
-        self.assertEqual(parse_citizen_page(none)["status"], "none")
 
 
 # Real lines from the user's logs (ids kept, other players' names replaced).
@@ -1142,7 +1090,6 @@ RELEASE = ("<{ts}> [Notice] <Vehicle Control Flow> CVehicleMovementBase::ClearDr
 DESTROYED = ("<{ts}> [Notice] <Vehicle Destroyed> Vehicle '{cls}_{vid}' [{vid}] class '{cls}' (owner player [{owner}], "
              "driver [0]) destroyed: reason [Combat] level [0] -> [2] flags [4066] killer '{killer}' [{kid}] authority [0] "
              "[Team_CGP4][Vehicle]")
-TRAM_ID = "<{ts}> [Notice] <Player entered carriage> [TRANSPORT] Player {name}[{id}] entered this carriage, which is NOT authoritative"
 ATTACH = ("<{ts}> [Notice] <AttachmentReceived> Player[Me_Pilot] Attachment[{item}_200000000219, {item}, 200000000219] "
           "Status[persistent] Port[{port}] Elapsed[25.726448] [Team_CoreGameplayFeatures][Inventory]")
 BUY = ("<{ts}> [Notice] <CEntityComponentShopUIProvider::SendShopBuyRequest> Sending SShopBuyRequest - playerId[100000000001] "
@@ -1202,9 +1149,10 @@ class ShipTests(unittest.TestCase):
         store.close()
         tmp.cleanup()
 
-    def test_kill_finished_as_self_destruct_names_hostile_owner(self):
-        """Real sequence from 2026-12-12: a party member's kill is logged as SelfDestruct credited to them; the
-        owner (an id) is named ~30 s later by the body clean-up line -> hostile, one alert."""
+    def test_others_kills_and_cleanup_lines_name_nobody(self):
+        """Real sequence from 2026-12-12: a party member's kill, then body clean-up lines that name its owner and a
+        passer-by. Until 0.19.3 those named the owner (hostile) and the passer-by; since 0.19.4 (Terms of Service)
+        clean-up lines are not read and someone else's fight makes no sightings - only the party member is listed."""
         tmp = tempfile.TemporaryDirectory()
         root = Path(tmp.name)
         store = SessionStore(root)
@@ -1232,12 +1180,8 @@ class ShipTests(unittest.TestCase):
             for ev in p.feed(l):
                 items.extend(i for i in state.apply(ev) if i)
         esp = {e["name"]: e for e in state.snapshot()["esp"]}
-        self.assertEqual(esp["Target_Brask"]["status"], "hostile")
-        self.assertEqual(esp["Passerby_N85"]["status"], "unknown")
-        self.assertNotIn("PU_Human-Populace-Civilian-Male-Levski_002", esp)
-        self.assertNotIn("Bed_Single_Spawnpoint_Front-000", esp)
-        rock = [i["title"] for i in items if i.get("kind") == "esp_alert" and "Target_Brask" in i["title"]]
-        self.assertEqual(rock, ["HOSTILE nearby: Target_Brask"])
+        self.assertEqual(list(esp), ["Wingman_Orrin"])
+        self.assertFalse([i for i in items if i.get("kind") == "esp_alert"])
         store.close()
         tmp.cleanup()
 
@@ -1284,7 +1228,8 @@ class ShipTests(unittest.TestCase):
                              owner="204782726688", killer="Someone", kid="204354540822"),
             DESTROYED.format(ts="2026-12-11T22:06:00.000Z", cls="RSI_Perseus", vid="972019275438",
                              owner="0", killer="Someone", kid="204354540822"),       # NPC ship: owner 0
-            TRAM_ID.format(ts="2026-12-11T22:30:00.000Z", name="Hornet_Guy", id="204782726688"))  # names the owner id
+            DESTROYED.format(ts="2026-12-11T22:30:00.000Z", cls="ORIG_300i_PU_AI_CRIM", vid="972019275439",
+                             owner="0", killer="Hornet_Guy", kid="204782726688"))      # a kill line names the owner id
         res = eb.result()
         self.assertEqual(res["Hornet_Guy"]["flies"], {"Anvil Hornet F7CM Mk2": 1})
         self.assertEqual(res["Someone"]["flies"], {})

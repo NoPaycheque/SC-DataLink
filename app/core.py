@@ -23,7 +23,6 @@ from .procmon import ProcessMonitor
 from .fps import FrameMonitor, end_trace_session
 from .party import (AVAILABLE as PARTY_AVAILABLE, GroupNet, ShareQueue, make_invite, new_code, normalize_code,
                     parse_invite, valid_code)
-from .players import OrgLookup
 from .rtss_setup import RtssManager
 from .update import Updater, restart_into
 from .screen import ScreenWatcher, ServerNameReader
@@ -32,7 +31,6 @@ from .intel import IntelLedger, pretty_dest
 from .intel import clean_record as clean_intel
 from .mining import MiningData, MiningLedger, MiningReader, clean_record
 from .usercfg import UserCfg
-from .hudreader import HudReader
 from .clips import Clips, Hotkey, find_obs_installs, launch_obs, list_videos, parse_hotkey, video_path
 from .servers import LOG_SCOPES, ServerHistory
 from .server import Broadcaster, DashboardServer, static_fingerprint
@@ -86,9 +84,13 @@ class Companion:
         self.store = SessionStore(self.root, int(self.settings.get("keep_sessions")))
         self.contacts = JsonFile(self.root / "contacts.json")
         self.servers = ServerHistory(self.root / "server_history.json")
-        self.orgs = OrgLookup(self.root / "orgs.json", self.stop_event, lambda: bool(self.settings.get("org_lookup")),
-                              self._mark_dirty)
-        self.state = AppState(self.settings, self.store, self.contacts, self.servers, self.orgs)
+        # (0.19.4: no more RSI profile look-ups - fetching other players' profile pages is the "scraping
+        # information about other users" the RSI Terms of Service forbid. The old cache is removed.)
+        try:
+            (self.root / "orgs.json").unlink(missing_ok=True)
+        except OSError:
+            pass
+        self.state = AppState(self.settings, self.store, self.contacts, self.servers)
         self.history: dict | None = None    # a loaded history range (None = the last session in Game.log, live)
         self.history_lines = 0
         self.state.history_info = lambda: dict(self.history) if self.history else None
@@ -101,9 +103,6 @@ class Companion:
         self.namer = ServerNameReader(self.stop_event, lambda: bool(self.settings.get("server_name_ocr")),
                                       self.state.server_name_read)
         self.state.namer = self.namer
-        self.hud = HudReader(self.stop_event, lambda: bool(self.settings.get("hud_ocr")),
-                             lambda: bool(self.state.shard) and bool(self.state.game_running),
-                             self.state.screen_target, self.state.screen_chat)
         self.wallet_ledger = WalletLedger(self.root / "wallet.json")
         self.wallet = WalletReader(self.stop_event, lambda: bool(self.settings.get("wallet_ocr")),
                                    self.wallet_ledger, self._mark_dirty)
@@ -166,10 +165,8 @@ class Companion:
         """Start every background thread. The log is replayed from the start, then followed live."""
         self.server.start()
         self.procmon.start()
-        self.orgs.start()
         self.screen.start()
         self.namer.start()
-        self.hud.start()
         self.wallet.start()
         self.mining.start()
         self.clips.start()
@@ -471,7 +468,7 @@ class Companion:
                     queue.pending = [p for p in queue.pending if p.get("k") in ("mine", "intel")][-300:]
                     continue
                 if self.state.intel_resend or time.time() - intel_sent > MINING_RESEND_S:
-                    # the same for intel: our records of the last day, so the dossier agrees for everyone
+                    # the same for intel: our records of the last day, so everyone knows who hit the group today
                     self.state.intel_resend = False
                     intel_sent = time.time()
                     for r in self.intel.own(self.state.me.get("name") or "you"):
@@ -678,8 +675,7 @@ class Companion:
                 "since": cur["start"], "visited_today": cur["visited_today"], "last_visit": cur["last_visit"],
                 "errors": sum(1 for e in cur["errors"] if e["kind"] != "game crash"),
                 "crashes": sum(1 for e in cur["errors"] if e["kind"] == "game crash"),
-                "strangers": cur["strangers"], "scan": self.servers.scan_status,
-                "players": self.state.players_here()}
+                "strangers": cur["strangers"], "friends": cur.get("friends", 0), "scan": self.servers.scan_status}
 
     def installs_info(self) -> dict:
         return {"active": self.install["version"] if self.install else None,
