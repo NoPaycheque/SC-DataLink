@@ -177,14 +177,16 @@ class OcrReader:
         return out
 
 
-CONNECTING_RE = re.compile(r"Connecting\s+to\s+([A-Za-z]{2,30})\s?[_—–\-~]\s?([A-Za-z]{2,30})")
+NAME_SEP = r"\s?[_—–\-~]\s?"     # OCR at low resolutions reads the underscore as a dash (or a dash with spaces)
+# Two to four words: most names are two ("helpful_restriction"), some are three ("big_red_balloon").
+CONNECTING_RE = re.compile(rf"Connecting\s+to\s+([A-Za-z]{{2,30}}(?:{NAME_SEP}[A-Za-z]{{2,30}}){{1,3}})")
 
 
 def parse_server_name(text: str) -> str | None:
-    """'Connecting to helpful_restriction.' -> 'helpful_restriction'. At low resolutions the OCR
-    sometimes reads the underscore as a dash, so any separator is accepted and turned back into '_'."""
+    """'Connecting to helpful_restriction.' -> 'helpful_restriction'; three-word names too
+    ('Connecting to big_red_balloon.'). Any separator OCR produced is turned back into '_'."""
     m = CONNECTING_RE.search(text or "")
-    return f"{m.group(1)}_{m.group(2)}".lower() if m else None
+    return "_".join(re.split(NAME_SEP, m.group(1))).lower() if m else None
 
 
 class ServerNameReader(threading.Thread):

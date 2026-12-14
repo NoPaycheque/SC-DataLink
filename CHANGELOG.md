@@ -4,6 +4,10 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.19.7] - 2026-12-13
+### Fixed
+- **Three-word server names are read too.** Most server names are two words ("helpful_restriction"), but some have three ("big_red_balloon"). The "Connecting to …" reader only accepted two, so those servers stayed unnamed. It now reads two to four words, and still accepts the dashes OCR sometimes produces instead of underscores.
+
 ## [0.19.6] - 2026-12-13
 ### Changed
 - **Updates are optional again.** 0.19.4 and 0.19.5 were required updates that installed themselves. This release isn't, so new versions are offered with the "Update now" button in the app instead of installing automatically, which avoids confusing anyone.

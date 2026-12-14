@@ -1,4 +1,4 @@
-# What `Game.log` contains (and doesn't)
+﻿# What `Game.log` contains (and doesn't)
 
 Everything here was checked against real Star Citizen 4.x LIVE logs from May to Dec 2026 (build 4.10). CIG changes log lines between patches, so **when something stops working after a patch, check here first, then grep a fresh `Game.log`.**
 
@@ -15,7 +15,7 @@ Don't build features that assume these exist; we have looked:
 - **Damage, hits, targeting, missile locks.** The **killer's ship** is never logged.
 - **Who killed you on foot.** The death screen is captured with OCR instead (`ScreenWatcher`).
 - **Sitting down in a pilot seat.** Only leaving the seat is logged.
-- **Server pretty names** such as `helpful_restriction`. They're only in the main-menu "Connecting to <name>." dialog, read with OCR (`ServerNameReader`).
+- **Server pretty names** such as `helpful_restriction` (two words, sometimes three: `big_red_balloon`). They're only in the main-menu "Connecting to <name>." dialog, read with OCR (`ServerNameReader`).
 - **Player count per server.** "Activity" means the players and kills the log mentions.
 - **Hull and shield health, weapons used, contract payout amounts, scanner signature values.**
 
@@ -104,9 +104,9 @@ RSI handles have no spaces, so a "name" with whitespace is a ship or object (e.g
 
 ### Read off the screen instead (wallet.py)
 What the log lacks about money is read with Windows OCR (checked on 4K screenshots of each screen):
-- **Balance:** the mobiGlas bottom bar shows `¤ 1,234,567` above the handle on **every** mobiGlas page. The bar is found by its app buttons (HOME, HEALTH, COMMS, ...). The OCR reads `¤` as `Ä`, `n`, ...
-- **Claim fee:** the Fleet Manager's `CLAIM VEHICLE INSURANCE` page shows `REPLACEMENT FEE: ¤ 4.8K`. It's **rounded** (the real fee was 4,847) and the page doesn't say which button you pressed ("Claim insured loadout" or the free "Claim default loadout"). `VEHICLE DELIVERY REQUEST` / `THE VEHICLE HAS BEEN DELIVERED` follows a claim.
-- **Landing services:** mobiGlas -> Landing shows `Welcome to <place>. Please choose a service:` and `AUTO ¤ <price>` for Repair, Restock, Refuel Quantum and Refuel Hydrogen. Opening that page logs nothing.
+- **Balance:** the mobiGlas bottom bar shows `Â¤ 1,234,567` above the handle on **every** mobiGlas page. The bar is found by its app buttons (HOME, HEALTH, COMMS, ...). The OCR reads `Â¤` as `Ã„`, `n`, ...
+- **Claim fee:** the Fleet Manager's `CLAIM VEHICLE INSURANCE` page shows `REPLACEMENT FEE: Â¤ 4.8K`. It's **rounded** (the real fee was 4,847) and the page doesn't say which button you pressed ("Claim insured loadout" or the free "Claim default loadout"). `VEHICLE DELIVERY REQUEST` / `THE VEHICLE HAS BEEN DELIVERED` follows a claim.
+- **Landing services:** mobiGlas -> Landing shows `Welcome to <place>. Please choose a service:` and `AUTO Â¤ <price>` for Repair, Restock, Refuel Quantum and Refuel Hydrogen. Opening that page logs nothing.
 - **The font:** the game's fonts are thin and stylised (`V` reads as `U`, `8` as `B`, `K` as `H`, `0` as `O`), and a big read often skips a number entirely. So numbers are re-read from a tight crop with a few contrast settings (`wallet.prep`).
 - **Exact amounts** come from the balance: the change between two readings, minus what the log explains (`economy.wallet_costs`).
 | `Entity : 'MineableRock_<kind>_<Rock>_<size>_<id> - Class(...)'` | rocks streamed in near you. **Rare and unreliable:** a few lines in some sessions, none during a whole mining session on 2026-12-12 (4.10.3). Parsed but no longer shown; the Mining tab reads the screen instead ([mining.md](mining.md)) |

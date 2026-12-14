@@ -424,6 +424,10 @@ class ServerNameTests(unittest.TestCase):
                                            "position in the queue is 5."), "helpful_restriction")
         self.assertEqual(parse_server_name("Connecting to helpful—restriction."), "helpful_restriction")  # low-res OCR
         self.assertEqual(parse_server_name("Connecting to Beautiful_Pigeon"), "beautiful_pigeon")
+        # three-word names, with OCR's mixed separators
+        self.assertEqual(parse_server_name("Connecting to big_red_balloon."), "big_red_balloon")
+        self.assertEqual(parse_server_name("Connecting to big—red _ balloon"), "big_red_balloon")
+        self.assertEqual(parse_server_name("Connecting to helpful_restriction. Your current position"), "helpful_restriction")
         self.assertIsNone(parse_server_name("Connecting to helpf striction."))  # unreadable -> ask the user
         self.assertIsNone(parse_server_name("PERSISTENT UNIVERSE"))
 
