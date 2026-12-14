@@ -322,14 +322,15 @@ class ServerTests(StateTests):
         from collections import deque
         from app.core import Companion
         kill = ("<{ts}> [Notice] <Vehicle Destroyed> Vehicle 'RSI_Aurora_MR_968380642559' [968380642559] class "
-                "'RSI_Aurora_MR' (owner player [204821709559], driver [0]) destroyed: reason [Combat] level [0] -> [2] "
-                "flags [4066] killer '{k}' [204538687888] authority [0] [Team_CGP4][Vehicle]")
+                "'RSI_Aurora_MR' (owner player [100000000001], driver [0]) destroyed: reason [Combat] level [0] -> [2] "
+                "flags [4066] killer '{k}' [204538687888] authority [0] [Team_CGP4][Vehicle]")   # MY ship: a fight I was in
+        me = LOGIN_T.format(ts="2026-12-01T17:59:00.000Z")
         root = Path(self.tmp.name)
         backups = root / "LogBackups"
         backups.mkdir()
-        (backups / "a.log").write_text("\n".join([JOIN.format(ts="2026-12-01T18:00:00.000Z", shard="pub_use1b_13165946_350"),
+        (backups / "a.log").write_text("\n".join([me, JOIN.format(ts="2026-12-01T18:00:00.000Z", shard="pub_use1b_13165946_350"),
                                                   kill.format(ts="2026-12-01T18:05:00.000Z", k="Raider_Kestrel")]))
-        (backups / "b.log").write_text("\n".join([JOIN.format(ts="2026-12-05T18:00:00.000Z", shard="pub_use1b_13165946_120"),
+        (backups / "b.log").write_text("\n".join([me, JOIN.format(ts="2026-12-05T18:00:00.000Z", shard="pub_use1b_13165946_120"),
                                                   kill.format(ts="2026-12-05T18:05:00.000Z", k="Pirate_Two")]))
         live = root / "Game.log"
         live.write_text(kill.format(ts="2026-12-10T18:05:00.000Z", k="Late_Name"))
@@ -345,7 +346,7 @@ class ServerTests(StateTests):
             _t.sleep(0.05)
         snap = self.state.snapshot()
         self.assertEqual([k["killer"] for k in snap["combat"]["kills"]], ["Pirate_Two"])
-        self.assertEqual(snap["esp"], [])      # someone else's fight: in the ship log, but not a sighting (0.19.4)
+        self.assertEqual([p["name"] for p in snap["esp"]], ["Pirate_Two"])   # destroyed MY ship
         self.assertEqual([s["shard"] for s in snap["servers"]["today"]], ["pub_use1b_13165946_120"])
         # a.log and b.log may cover the day (a.log runs until its last change); Game.log starts later: not read
         self.assertEqual(c.history["status"], "2 logs loaded")
@@ -1059,9 +1060,11 @@ class FlyerTests(unittest.TestCase):
             VD.format(ts="2026-12-01T01:20:00.000Z", cls="AEGS_Gladius", vid="900000002", owner="222", killer="Me_Pilot", kid="111"),
             # you destroy an NPC ship (owner 0) -> not a player fight
             VD.format(ts="2026-12-01T01:25:00.000Z", cls="ORIG_300i_PU_AI_CRIM", vid="900000003", owner="0", killer="Me_Pilot", kid="111"),
-            # you destroy a ship whose owner is only named later (a ship-kill line where they are the killer)
+            # you destroy a ship whose owner is only named later - when they destroy YOUR ship (a fight you were in)
             VD.format(ts="2026-12-01T01:30:00.000Z", cls="RSI_Aurora_Mk2", vid="900000004", owner="333", killer="Me_Pilot", kid="111"),
-            VD.format(ts="2026-12-01T01:40:00.000Z", cls="ORIG_300i_PU_AI_CRIM", vid="900000006", owner="0", killer="Late_Name", kid="333"),
+            # someone else's fight: ignored since 0.19.4, so it names nobody and counts for nothing
+            VD.format(ts="2026-12-01T01:35:00.000Z", cls="ORIG_300i_PU_AI_CRIM", vid="900000006", owner="0", killer="Other_Name", kid="444"),
+            VD.format(ts="2026-12-01T01:40:00.000Z", cls="MISC_Prospector", vid="900000007", owner="111", killer="Late_Name", kid="333"),
             VD.format(ts="2026-12-02T01:10:00.000Z", cls="ANVL_Arrow", vid="900000005", owner="111", killer="Rival_One", kid="222"),
         ]
         for l in lines:
@@ -1070,11 +1073,12 @@ class FlyerTests(unittest.TestCase):
         res = eb.result()
         self.assertEqual((res["Rival_One"]["killed_me"], res["Rival_One"]["i_killed"]), (2, 1))
         self.assertEqual(res["Rival_One"]["my_ships_lost"], {"Anvil Arrow": 2})
-        self.assertEqual(res["Late_Name"]["i_killed"], 1)
+        self.assertEqual((res["Late_Name"]["i_killed"], res["Late_Name"]["killed_me"]), (1, 1))
+        self.assertNotIn("Other_Name", res)
         rows, totals = flyer_rows(merge_players([res]), {})
         self.assertEqual(rows[0]["name"], "Rival_One")
         self.assertEqual(rows[0]["kd"], 0.5)
-        self.assertEqual(totals, {"killed_me": 2, "i_killed": 2, "fought": 2})
+        self.assertEqual(totals, {"killed_me": 3, "i_killed": 2, "fought": 2})
 
 
 # Real lines from the user's logs (ids kept, other players' names replaced).
@@ -1218,21 +1222,23 @@ class ShipTests(unittest.TestCase):
                             RELEASE.format(ts="2026-12-11T22:11:52.371Z"))
         self.assertEqual((sb2.current()["ship"], sb2.current()["confirmed"]), ("Esperia Talon", False))
 
-    def test_other_players_ships_resolved_to_names(self):
+    def test_ships_you_fought_resolved_to_names(self):
         _, eb = self.build(
             LOGIN_T.format(ts="2026-12-11T21:49:40.000Z"),
             DESTROYED.format(ts="2026-12-11T22:05:00.000Z", cls="ANVL_Hornet_F7CM_Mk2", vid="971678549809",
-                             owner="204782726688", killer="Someone", kid="204354540822"),
+                             owner="204782726688", killer="Me_Pilot", kid="100000000001"),
             # the same ship disabled then destroyed counts once
             DESTROYED.format(ts="2026-12-11T22:05:01.000Z", cls="ANVL_Hornet_F7CM_Mk2", vid="971678549809",
-                             owner="204782726688", killer="Someone", kid="204354540822"),
+                             owner="204782726688", killer="Me_Pilot", kid="100000000001"),
+            # someone else's fight: ignored (0.19.4)
             DESTROYED.format(ts="2026-12-11T22:06:00.000Z", cls="RSI_Perseus", vid="972019275438",
-                             owner="0", killer="Someone", kid="204354540822"),       # NPC ship: owner 0
-            DESTROYED.format(ts="2026-12-11T22:30:00.000Z", cls="ORIG_300i_PU_AI_CRIM", vid="972019275439",
-                             owner="0", killer="Hornet_Guy", kid="204782726688"))      # a kill line names the owner id
+                             owner="204782726699", killer="Someone", kid="204354540822"),
+            # the Hornet's owner destroys YOUR ship later: that names the owner id
+            DESTROYED.format(ts="2026-12-11T22:30:00.000Z", cls="MISC_Prospector", vid="972019275439",
+                             owner="100000000001", killer="Hornet_Guy", kid="204782726688"))
         res = eb.result()
         self.assertEqual(res["Hornet_Guy"]["flies"], {"Anvil Hornet F7CM Mk2": 1})
-        self.assertEqual(res["Someone"]["flies"], {})
+        self.assertNotIn("Someone", res)
 
     def test_loadout_and_prices(self):
         from app.ships import Loadout, PriceBook, merge_prices

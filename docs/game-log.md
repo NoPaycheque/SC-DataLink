@@ -66,7 +66,7 @@ Don't build features that assume these exist; we have looked:
 | Notifications `Party` / `X connected.` and `X disconnected.` | a party member logged in or out (friendly, `party_presence`) |
 | Notification `X` / `Party Invite Received: Accept Invitation?` | party invite (friendly) |
 | `You have joined channel '<Ship> : <owner>'` | boarding someone's ship (friendly). Boarding **your own** ship marks it as "flying now" |
-| `<Vehicle Destroyed>` killer and owner | only for fights **you** were in: who destroyed your ship (hostile), whose ship you destroyed. Other people's fights stay in the Combat tab's ship log and make no sightings. (A group member saying "X destroyed my ship" also marks X hostile.) |
+| `<Vehicle Destroyed>` killer and owner | **only fights you were in** (`common.about_me`): your ship destroyed (the killer is hostile), or you destroying a ship. Since 0.19.5 every other destruction and `[ActorState] Dead` line is dropped before anything sees it - except a private buffer that explains your own death aboard someone's ship. (A group member saying \"X destroyed my ship\" also marks X hostile.) |
 
 RSI handles have no spaces, so a "name" with whitespace is a ship or object (e.g. "MISC Hull C") and is rejected in `AppState._sight`.
 

@@ -20,7 +20,7 @@ from pathlib import Path
 
 from . import __version__
 from .parsers import LineParser
-from .parsers.common import is_npc, local_day, ts_epoch
+from .parsers.common import FIGHT_EVENTS, about_me, is_npc, local_day, ts_epoch
 from .economy import EconomyBuilder
 from .players import EncounterBuilder
 from .ships import PriceBook, ShipBuilder, merge_prices, merge_ships
@@ -34,8 +34,8 @@ REGIONS = [("apse", "Australia"), ("apne", "Asia NE"), ("aps", "Asia South"), ("
 # Disconnects that are normal (you quit / changed server), not server problems.
 # DisconnectLight (5.0+): the local main-menu connection closing as you join a server.
 NORMAL_DISCONNECT = re.compile(r"Player requested disconnect|ExitToMenu|Nub destroyed|DisconnectLight", re.I)
-CACHE_VERSION = 14  # bump whenever parsing changes so old logs are re-indexed (14: lines naming other players
-#                    the game doesn't show you removed - Terms of Service)
+CACHE_VERSION = 15  # bump whenever parsing changes so old logs are re-indexed (15: only fights you were in;
+#                    14: lines naming other players the game doesn't show you removed - Terms of Service)
 BUILD_IN_NAME = re.compile(r"Build\((\d+)\)")   # LogBackups names: 'Game Build(13220821) 11 Dec 26 (18 33 54).log'
 LOG_SCOPES = ("all", "50", "20", "10", "5", "patch", "build")
 
@@ -114,7 +114,7 @@ class ServerNames:
 class VisitBuilder:
     """Turns a stream of parsed events into server visits."""
 
-    STRANGER_EVENTS = {"vehicle_destroyed", "actor_dead", "actor_death"}
+    STRANGER_EVENTS = {"vehicle_destroyed", "actor_dead", "actor_death"}   # (only fights you were in)
     FRIEND_EVENTS = {"party_join", "party_leave", "party_leader", "friend_added", "crew_join", "crew_leave",
                      "qt_party", "qt_incoming", "uec_received", "uec_request", "uec_sent", "party_presence",
                      "party_invite"}
@@ -125,6 +125,7 @@ class VisitBuilder:
         self.orphan_errors: list[dict] = []
         self.cur: dict | None = None
         self.me: str | None = None
+        self.my_geid: str | None = None
         self._strangers: set[str] = set()
         self._friends: set[str] = set()
         self.last_ts: str | None = None
@@ -173,6 +174,9 @@ class VisitBuilder:
             self.last_ts = ev["ts"]
         if t in ("login", "nickname") and ev.get("name"):
             self.me = self.me or ev["name"]
+            self.my_geid = self.my_geid or ev.get("geid")
+        if t in FIGHT_EVENTS and not about_me(ev, self.me, self.my_geid):
+            return None     # someone else's fight (0.19.4, Terms of Service)
         if t == "join_pu":
             self._start(ev, ev["shard"], ev.get("address"))
             return None

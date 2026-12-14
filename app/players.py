@@ -13,7 +13,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from .parsers.common import entity_killer, is_kill, is_npc, local_day, pretty_ship
+from .parsers.common import FIGHT_EVENTS, about_me, entity_killer, is_kill, is_npc, local_day, pretty_ship
 
 HANDLE_RE = re.compile(r"^[A-Za-z0-9_-]{2,60}$")
 FRIENDLY_EVENTS = {"party_join", "party_leave", "party_leader", "friend_added", "crew_join", "crew_leave",
@@ -61,6 +61,8 @@ class EncounterBuilder:
 
     def feed(self, ev: dict, shard: str | None = None):
         t, ts = ev["type"], ev.get("ts")
+        if t in FIGHT_EVENTS and not about_me(ev, self.me, self.my_geid):
+            return      # someone else's fight (0.19.4, Terms of Service)
         if t == "login":
             self.me, self.my_geid = ev["name"], ev["geid"]
             self.ids[ev["geid"]] = ev["name"]

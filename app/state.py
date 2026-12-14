@@ -12,8 +12,8 @@ from collections import Counter, deque
 from .config import JsonFile, Settings
 from .exechangar import config as exec_config
 from .nostr import DEFAULT_RELAYS as DEFAULT_NOSTR_RELAYS
-from .parsers.common import (entity_killer, is_kill, is_npc, pretty_item, pretty_ship, remember_shop_request,
-                             take_shop_request, ts_epoch)
+from .parsers.common import (FIGHT_EVENTS, about_me, entity_killer, is_kill, is_npc, pretty_item, pretty_ship,
+                             remember_shop_request, take_shop_request, ts_epoch)
 from .players import flyer_rows, merge_players
 from .servers import ServerHistory, is_shard, region_of
 from .session_store import SessionStore
@@ -308,6 +308,9 @@ class AppState:
         also fed to the live server history and - unless record=False (old logs loaded for a history range) -
         written to this run's session log."""
         with self.lock:
+            if ev["type"] in FIGHT_EVENTS and not about_me(ev, self.me["name"], self.me["geid"]):
+                self._note_others_destruction(ev)
+                return []     # someone else's fight: not shown, counted, stored or shared (Terms of Service)
             self.dirty = True
             self.counts[ev["type"]] += 1
             server_err = self.servers.feed_live(ev)
@@ -599,6 +602,19 @@ class AppState:
         detail = f"their {p['ship']} was {p['what']} by {by}" + ("" if p["combat"] else " (not combat)")
         return self._sight(name, p["ts"], "ship lost", detail, hint=HOSTILE if hostile else None,
                            persist=False, replay=p["replay"])
+
+    def _note_others_destruction(self, ev: dict):
+        """A ship destroyed in a fight you weren't the owner or killer of. Kept only in the short private buffer that
+        explains YOUR death when you were aboard it (crewing a friend's ship) - the game shows you that on your
+        death screen. Never displayed, counted, stored or shared on its own."""
+        if ev["type"] != "vehicle_destroyed":
+            return
+        killer = ev["killer"]
+        if entity_killer(ev):
+            killer = pretty_ship(killer)
+        self._recent_destroyed.append({"ts": ev["ts"], "vehicle_id": ev["vehicle_id"], "killer": killer,
+                                       "reason": ev["reason"], "combat": is_kill(ev),
+                                       "self_inflicted": ev["killer_id"] == ev["owner_id"]})
 
     def _cause_for(self, vehicle_id: str | None, ts: str | None) -> dict | None:
         t = ts_epoch(ts)

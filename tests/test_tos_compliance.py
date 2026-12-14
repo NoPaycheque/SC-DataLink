@@ -107,6 +107,29 @@ class HiddenLinesTests(StateCase):
         items = self.state.take_pending_items()
         self.assertEqual([i["title"] for i in items], ["Wingman_A: Died on use1b #350"])   # what happened, nothing more
 
+    def test_other_peoples_fights_leave_no_trace(self):
+        vd = ("<2026-06-04T01:{m}:00.000Z> [Notice] <Vehicle Destroyed> Vehicle '{cls}_{vid}' [{vid}] class '{cls}' "
+              "(owner player [{owner}], driver [0]) destroyed: reason [Combat] level [0] -> [2] flags [4066] "
+              "killer '{killer}' [{kid}] authority [0] [Team_CGP4][Vehicle]")
+        dead = ("<2026-06-04T01:{m}:05.000Z> [Notice] <[ActorState] Dead> [ACTOR STATE][CSCActorControlStateDead::"
+                "PrePhysicsUpdate] Actor '{who}' [{wid}] ejected from zone '{cls}_{vid}' [{vid}] to zone "
+                "'OOC_Stanton_3_ArcCorp' [309009953142] due to previous zone being in a destroyed vehicle with detached "
+                "interior.")
+        items = self.feed(LOGIN, JOIN,
+                          vd.format(m="05", cls="AEGS_Gladius", vid="900000000001", owner="204000000001",
+                                    killer="Some_Pirate", kid="204000000002"),
+                          dead.format(m="05", who="Other_Pilot", wid="204000000001", cls="AEGS_Gladius", vid="900000000001"))
+        snap = self.state.snapshot()
+        self.assertEqual((snap["combat"]["kills"], snap["combat"]["scoreboard"], snap["esp"]), ([], [], []))
+        self.assertFalse([i for i in items if "Gladius" in i.get("title", "") or "Other_Pilot" in i.get("title", "")])
+        # ...but when YOU were aboard a friend's ship, your own death still says what destroyed it
+        self.feed(vd.format(m="10", cls="DRAK_Cutlass_Black", vid="900000000002", owner="204000000003",
+                            killer="Some_Pirate", kid="204000000002"),
+                  dead.format(m="10", who="Me_Pilot", wid="100000000001", cls="DRAK_Cutlass_Black", vid="900000000002"))
+        deaths = self.state.snapshot()["combat"]["deaths"]
+        self.assertIn("Some_Pirate", deaths[0]["how"])
+        self.assertEqual(self.state.snapshot()["combat"]["kills"], [])   # the friend's ship itself isn't listed
+
     def test_no_org_lookup(self):
         import app.players as players
         self.assertFalse(hasattr(players, "OrgLookup"))

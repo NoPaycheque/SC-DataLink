@@ -31,7 +31,10 @@ feature against this page **before** building it. `tests/test_tos_compliance.py`
 - **Log lines naming players or ships the game doesn't show you:** elevator riders, entity clean-up, animation and
   desync warnings, zone crossings, multi-tool users, crewmate error lines, ship ATC resets ("Nearby ships"). That
   works like an ESP. The full list is in [game-log.md](game-log.md#not-used-on-purpose-terms-of-service).
-- **Sightings of other people's fights.** Those stay in the Combat tab's ship log only.
+- **Other people's fights** (0.19.5): ship destructions and deaths where you were neither the owner nor the killer.
+  They aren't shown, counted, stored or shared anywhere: not in the ship log, scoreboard, feed, server or flyer history.
+  The only exception is a short private buffer that explains **your own** death when you were aboard someone's ship,
+  which the game shows on your death screen anyway (`AppState._note_others_destruction`, `common.about_me`).
 - **Automatic sharing of who or what is around you** (`sight` / `ship` group messages, and the "nearby" list on
   incidents). Messages like that from older versions are ignored.
 - **Reading other players off the HUD:** your target's name and the Global chat tally.

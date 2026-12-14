@@ -40,7 +40,7 @@ reports from Linux players are very welcome.
 | Tab | What it shows |
 |---|---|
 | Overview | Headline numbers and the live feed |
-| Combat | Your deaths and downs, who-gets-the-kill scoreboard, ship destruction log |
+| Combat | Your deaths and downs, and the fights you were in: your ships destroyed and ships you destroyed (other people's fights aren't shown) |
 | Sightings | Players the game shows you (party, friends, crew, fights you're in) and what your group tells you, plus the threat board (a member's ship destroyed in the last 30 minutes) |
 | Frequent Flyers | Players you keep meeting (all your logs) and your ship-kill record and K/D against each |
 | Servers | The server you're on and whether you've **already been there this session**, plus this session's servers |

@@ -4,6 +4,14 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.19.5] - 2026-12-13
+### Removed
+- **Other people's fights.** The log also records ship destructions and deaths near you that you weren't part of. The game doesn't show you those, so they're no longer used anywhere: not in the ship log, the scoreboard, the live feed, server history or Frequent Flyers, and they aren't saved. SC DataLink now only uses fights you were in: your ship destroyed, or you destroying a ship. One exception: when you die aboard someone else's ship, your death still says what destroyed it, just as your death screen does. That line is kept only for that and shown nowhere else.
+
+### Changed
+- This is a required update (like 0.19.4). Older versions install it automatically once Star Citizen is closed, and older releases have been removed from GitHub.
+- Old logs are indexed again once (server history cache version 15), so your history drops other people's fights too.
+
 ## [0.19.4] - 2026-12-13
 ### Removed
 - **Adjusting SC DataLink to the Star Citizen Terms of Service.** We checked the whole app against the game's EULA and Terms of Service. They forbid third-party software that gives "an advantage over other players" or "collects information from or through the Game", and scraping "information about other users". Everything that broke those rules or came close is gone:

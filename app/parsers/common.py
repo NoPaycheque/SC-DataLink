@@ -66,6 +66,24 @@ def is_npc(name: str | None) -> bool:
 KILL_REASONS_IF_CREDITED = ("SelfDestruct", "ShipItemCritical")
 
 
+FIGHT_EVENTS = ("vehicle_destroyed", "actor_dead", "actor_death")
+
+
+def about_me(ev: dict, name: str | None, geid: str | None) -> bool:
+    """Is this fight / death line about YOU? Since 0.19.4 SC DataLink only uses fights you were in - your ship
+    destroyed, you destroying a ship, your own death. Other people's fights near you are information the game
+    doesn't show you, so they're dropped (docs/terms-of-service.md). Other event types: always True."""
+    t = ev.get("type")
+    n = (name or "").lower()
+    if t == "vehicle_destroyed":
+        return bool(geid and geid in (ev.get("owner_id"), ev.get("killer_id"))) or bool(n and (ev.get("killer") or "").lower() == n)
+    if t == "actor_dead":
+        return bool(geid and ev.get("actor_id") == geid) or bool(n and (ev.get("actor") or "").lower() == n)
+    if t == "actor_death":
+        return bool(geid and geid in (ev.get("victim_id"), ev.get("killer_id"))) or             bool(n and n in ((ev.get("victim") or "").lower(), (ev.get("killer") or "").lower()))
+    return True
+
+
 def entity_killer(ev: dict) -> bool:
     """The 'killer' of a <Vehicle Destroyed> is an object (the ship itself, a turret...), not a player."""
     k, kid = ev.get("killer") or "", ev.get("killer_id") or ""
