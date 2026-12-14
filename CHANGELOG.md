@@ -4,6 +4,14 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.19.2] - 2026-12-13
+### Added
+- **Recent clips browser** on the Clips tab. It shows the newest videos in OBS's recording folder, newest first, and plays them right in the page. Each has a "Show in folder" button, and there's a search box. An **Open clips folder** button sits in the bar. SC DataLink asks OBS for the folder when connected and remembers it. Before OBS has ever connected, it reads the folder from OBS's own settings. Clips play straight from that folder and seeking works in big files. Only video files inside that folder can be opened. OBS's default .mkv files can't play in a browser, so they get "Show in folder" instead. A new option, "save as MP4 so clips play here", switches OBS to fragmented MP4 (as crash-safe as MKV) for new clips. It's off by default because it also changes OBS's normal recordings, and the browser offers it when it finds MKV clips.
+
+### Changed
+- **The Clips tab** is laid out like the other tabs: a bar with the replay buffer status, "Save a clip now" and "Open clips folder", then the clip browser beside the clip settings.
+- **Frequent Flyers redone.** One bar holds the filters (All / Fought / Hostile), the search and your all-time PvP numbers as chips. The flyers are compact rows you click for details. A side panel shows **Top rivals** (the most ship fights with you) and **Orgs you meet most**, which is new: how many players of each org you keep running into, with fights and hostiles.
+
 ## [0.19.1] - 2026-12-13
 ### Fixed
 - **The grid background fills the whole window again.** It stopped just below the content, so short pages had a hard edge halfway down. The page now always takes at least the full window height.

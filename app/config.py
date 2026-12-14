@@ -29,6 +29,8 @@ DEFAULT_SETTINGS = {
     "exec_anchor": None,        # a moment the executive hangar doors opened (you clicked the timer), else the default
     "hud_ocr": True,            # read your target's name and Global chat off the HUD while playing (hudreader.py)
     "server_name_ocr": True,    # read the server name off the 'Connecting to <name>.' dialog (main menu only)
+    "clip_mp4": False,          # have OBS save as fragmented MP4 (plays in the Clips tab; MKV doesn't)
+    "clip_dir": None,           # OBS's recording folder (asked from OBS on connect): the Clips tab's browser lists it
     "obs_path": "",             # which OBS to start ("" = the first found: the regular install before Steam's)
     "obs_autostart": False,     # start OBS (minimised to the tray) with SC DataLink while clips are on (Windows)
     "clips_on": False,          # keep OBS's replay buffer running for clips (clips.py; needs OBS with WebSocket on)

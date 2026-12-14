@@ -247,6 +247,71 @@ def auth_string(password: str, salt: str, challenge: str) -> str:
     return base64.b64encode(hashlib.sha256((secret + challenge).encode()).digest()).decode()
 
 
+VIDEO_EXT = {".mp4", ".mkv", ".mov", ".flv", ".ts", ".m4v", ".webm"}
+PLAYABLE_EXT = {".mp4", ".mov", ".m4v", ".webm"}      # what a browser's video player can play (not .mkv / .flv / .ts)
+CLIP_NAME_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}) (\d{2})-(\d{2})-(\d{2}) (.+)$")
+
+
+def obs_record_dir() -> str | None:
+    """OBS's recording folder from its own config, for when OBS hasn't been connected yet: the current profile
+    (user.ini on OBS 31+, global.ini before) -> basic/profiles/<profile>/basic.ini -> Simple: [SimpleOutput]
+    FilePath, Advanced: [AdvOut] RecFilePath (written with doubled backslashes)."""
+    import configparser
+    base = Path(os.environ.get("APPDATA") or Path.home()) / "obs-studio" if IS_WINDOWS else         Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "obs-studio"
+
+    def ini(path: Path):
+        c = configparser.ConfigParser(strict=False, interpolation=None)
+        c.optionxform = str
+        try:
+            c.read_string(path.read_text(encoding="utf-8-sig", errors="replace"))
+        except (OSError, configparser.Error):
+            return None
+        return c
+    profile = None
+    for name in ("user.ini", "global.ini"):
+        c = ini(base / name)
+        if c and c.has_section("Basic"):
+            profile = c["Basic"].get("ProfileDir") or c["Basic"].get("Profile")
+            if profile:
+                break
+    c = ini(base / "basic" / "profiles" / (profile or "Untitled") / "basic.ini")
+    if not c:
+        return None
+    advanced = c.get("Output", "Mode", fallback="Simple").lower() == "advanced"
+    path = c.get("AdvOut", "RecFilePath", fallback=None) if advanced else c.get("SimpleOutput", "FilePath", fallback=None)
+    path = (path or "").replace("\\\\", "\\").strip()
+    return path if path and os.path.isdir(path) else None
+
+
+def list_videos(folder: str | Path | None, limit: int = 60) -> list[dict]:
+    """The newest videos in the recording folder: [{name, title, size, mtime, playable}]. Our clips are named
+    "2026-12-12 13-05-41 Killed by X.mp4" - the title is the part after the time."""
+    if not folder:
+        return []
+    try:
+        files = [e for e in os.scandir(folder) if e.is_file() and Path(e.name).suffix.lower() in VIDEO_EXT]
+    except OSError:
+        return []
+    files.sort(key=lambda e: e.stat().st_mtime, reverse=True)
+    out = []
+    for e in files[:limit]:
+        st, stem = e.stat(), Path(e.name).stem
+        m = CLIP_NAME_RE.match(stem)
+        out.append({"name": e.name, "title": m.group(5) if m else stem, "size": st.st_size,
+                    "mtime": datetime.fromtimestamp(st.st_mtime).isoformat(timespec="seconds"),
+                    "playable": Path(e.name).suffix.lower() in PLAYABLE_EXT})
+    return out
+
+
+def video_path(folder: str | Path | None, name: str) -> Path | None:
+    """A video in the recording folder by its plain file name - nothing outside it (no paths, no ..)."""
+    bad = not name or name != Path(name).name or name.startswith(".") or Path(name).suffix.lower() not in VIDEO_EXT
+    if not folder or bad:
+        return None
+    p = Path(folder) / name
+    return p if p.is_file() else None
+
+
 def clip_name(reason: str, when: datetime, ext: str) -> str:
     safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", reason).strip()[:90] or "Clip"
     return f"{when:%Y-%m-%d %H-%M-%S} {safe}{ext}"
@@ -342,6 +407,7 @@ class Clips(threading.Thread):
         self._applied: tuple | None = None    # (seconds, quality) last written to OBS
         self._checked = 0.0                   # last time the replay buffer's state was checked
         self._lock = threading.Lock()
+        self._cfg_dir: tuple[float, str | None] = (0.0, None)   # (when read, OBS's recording folder from its config)
 
     # ----- called from other threads
     def save(self, reason: str = "Clip"):
@@ -363,11 +429,29 @@ class Clips(threading.Thread):
                 if reason not in self._auto["reasons"]:
                     self._auto["reasons"].append(reason)
 
+    def _remember_dir(self, folder: str):
+        """Keep OBS's recording folder in the settings, for the clip browser while OBS is closed."""
+        try:
+            self.settings.update({"clip_dir": folder})
+        except Exception:     # never let this get in the way of saving a clip
+            log.exception("remembering the clips folder")
+
+    def folder(self) -> str | None:
+        """Where clips are: what OBS said when connected, else OBS's own config, else the last clip's folder."""
+        if self.settings.get("clip_dir"):
+            return self.settings.get("clip_dir")
+        if time.time() - self._cfg_dir[0] > 60:      # read OBS's config at most once a minute
+            self._cfg_dir = (time.time(), obs_record_dir())
+        cfg = self._cfg_dir[1]
+        if cfg:
+            return cfg
+        return str(Path(self.recent[0]["path"]).parent) if self.recent and self.recent[0].get("path") else None
+
     def info(self) -> dict:
         o = obs_settings()
         return {"status": self.status, "connected": self.connected, "buffer_on": self.buffer_on,
                 "output_mode": self.output_mode, "obs_found": bool(o), "obs_server_enabled": o.get("enabled", False),
-                "recent": self.recent[:20], "auto_pending": bool(self._auto),
+                "recent": self.recent[:20], "auto_pending": bool(self._auto), "folder": self.folder(),
                 "obs_running": obs_running(), "obs_installs": _obs_proc["installs"] if IS_WINDOWS else None,
                 "hotkey_supported": IS_WINDOWS}
 
@@ -426,15 +510,22 @@ class Clips(threading.Thread):
             return None
         self._applied, self._checked = None, 0.0
         self._set(True, False, "connected to OBS")
+        try:      # where OBS saves recordings (and so our clips) - kept for when OBS is closed
+            folder = conn.request("GetRecordDirectory").get("recordDirectory")
+            if folder and folder != self.settings.get("clip_dir"):
+                self._remember_dir(folder)
+        except Exception as e:  # older obs-websocket: fall back to the folder of the last saved clip
+            log.info("OBS record directory: %s", e)
         return conn
 
     def _ensure_buffer(self, conn: ObsConnection):
         seconds = max(10, min(600, int(self.settings.get("clip_seconds") or 60)))
         quality = self.settings.get("clip_quality") or "Small"
-        if self._applied == (seconds, quality) and time.time() - self._checked < 5.0:
+        mp4 = bool(self.settings.get("clip_mp4"))
+        if self._applied == (seconds, quality, mp4) and time.time() - self._checked < 5.0:
             return      # checked recently; OBS tells us about changes (ReplayBufferStateChanged) anyway
         self._checked = time.time()
-        if self._applied != (seconds, quality):
+        if self._applied != (seconds, quality, mp4):
             mode = conn.request("GetProfileParameter", {"parameterCategory": "Output", "parameterName": "Mode"})
             self.output_mode = (mode.get("parameterValue") or "Simple")
             cat = "SimpleOutput" if self.output_mode == "Simple" else "AdvOut"
@@ -448,7 +539,12 @@ class Clips(threading.Thread):
             if cat == "SimpleOutput" and quality in QUALITIES:
                 conn.request("SetProfileParameter", {"parameterCategory": cat, "parameterName": "RecQuality",
                                                      "parameterValue": quality})
-            self._applied = (seconds, quality)
+            if mp4:
+                # Fragmented MP4: as safe as MKV if OBS crashes (why OBS defaults to MKV), and a browser can play it -
+                # so the Clips tab's player works. Only ever switched TO it, on the player's request; never back.
+                conn.request("SetProfileParameter", {"parameterCategory": cat, "parameterName": "RecFormat2",
+                                                     "parameterValue": "fragmented_mp4"})
+            self._applied = (seconds, quality, mp4)
         if not conn.request("GetReplayBufferStatus").get("outputActive"):
             conn.request("StartReplayBuffer")
             time.sleep(0.5)
@@ -523,6 +619,8 @@ class Clips(threading.Thread):
             self.recent.insert(0, {"ts": datetime.now().isoformat(timespec="seconds"), "reason": reason,
                                    "path": final, "name": Path(final).name if final else ""})
             del self.recent[50:]
+            if final and not self.settings.get("clip_dir"):
+                self._remember_dir(str(Path(final).parent))
             log.info("clip saved: %s", final)
             self.on_change()
 

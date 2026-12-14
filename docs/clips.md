@@ -15,6 +15,11 @@ Then:
   Both start it minimised to the tray. With several copies installed (the regular one from obsproject.com and the
   Steam one), the regular install is used unless you pick another under **Which OBS**. SC DataLink never closes
   OBS: OBS's game capture hooks into the game too, and closing such tools mid-game has crashed it before.
+- **Recent clips browser** (Clips tab): the newest videos in OBS's recording folder, newest first, playable right in
+  the page (mp4 / mov / webm - an .mkv shows "Show in folder" instead; the `clip_mp4` option sets OBS's `RecFormat2` to
+  `fragmented_mp4` in `_ensure_buffer`, only ever to it, never back), with search, "Show in folder" per clip and
+  **Open clips folder** in the bar. The folder is what OBS reports when connected (`GetRecordDirectory`, kept as the
+  `clip_dir` setting), else read from OBS's own config (`obs_record_dir`: the current profile's basic.ini).
 - **The Save clip button in the small SC DataLink window** saves a clip without finding the dashboard tab. It's
   greyed out, with the reason, while clips are off or OBS isn't recording.
 - **The hotkey** (default **Alt+F10**, Windows) saves the last N seconds, whenever something looked good.
@@ -37,6 +42,10 @@ Then:
   entry's InstallLocation / DisplayIcon / UninstallString) and every Steam library (`libraryfolders.vdf`). Deduplicated,
   regular installs before Steam's. Note: when a Steam copy exists, the regular installer reuses its folder (it reads
   the registry), so both can be the same files. `pick_obs` uses the `obs_path` setting if that install still exists.
+- **Serving clips** (`server._clipfile`, `GET /clipfile/<name>`): only a plain file name inside the clips folder
+  (`clips.video_path` refuses paths, `..`, hidden files and non-video extensions), streamed in 1 MB pieces with HTTP
+  range support so the player can seek in big files. `GET /api/clips_list`, `POST /api/clips_open {name?}` (Explorer,
+  with the clip selected).
 - **Starting OBS** (`launch_obs`): `obs64.exe --minimize-to-tray --disable-shutdown-check`, with the working folder set to
   its `bin\64bit` (OBS won't start from another folder). The process scan is cached for 5 s, the install scan for 60 s.
 - **obs-websocket v5:**

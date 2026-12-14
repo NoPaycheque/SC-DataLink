@@ -267,3 +267,14 @@ tr.clickable:hover td { background: rgba(255,255,255,0.04); }
 .srow.byme b { color: var(--accent); }
 .half-main > .card { margin-bottom: 14px; }
 .sight-bar .eco-quick button { padding: 2px 9px; font-size: 12px; }
+/* Clips tab: recent clips browser */
+.clip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.clip-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
+.clip-card video { width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 4px; display: block; }
+.clip-noplay { aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; text-align: center;
+  font-size: 12px; color: var(--text-2); background: var(--surface); border-radius: 4px; padding: 10px; }
+.clip-title { font-weight: 600; margin: 6px 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clip-card .small-btn { float: right; padding: 0 7px; font-size: 11px; }
+.prow.flyer { cursor: pointer; }
+.flyer-more { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); cursor: default; }
+.flyer-more > div { margin-bottom: 3px; }

@@ -582,35 +582,34 @@ function orgHtml(o, lookupOn = true) {
 }
 const openFlyers = new Set();
 const shipList = (o) => Object.entries(o).map(([s, n]) => `${esc(s)}${n > 1 ? " ×" + n : ""}`).join(", ");
+let flyerFilter = "all";
 function renderFlyers() {
-  const F = S.flyers, st = S.settings;
-  $("#fl-min-fights").textContent = st.flyer_min_fights;
-  $("#fl-min-days").textContent = st.flyer_min_days;
-  const t = F.totals;
+  const F = S.flyers, st = S.settings, t = F.totals;
   const kd = t.killed_me ? (t.i_killed / t.killed_me).toFixed(2) : t.i_killed ? "∞" : "-";
-  html("#flyer-tiles", [
-    tile("Frequent flyers", fmtN(F.rows.length), `${fmtN(F.known_players)} players in your logs`),
-    tile("Players fought", fmtN(t.fought || 0), "at least one ship fight, all history"),
-    tile("Player ships you destroyed", fmtN(t.i_killed || 0), "all history"),
-    tile("Your ships lost to players", fmtN(t.killed_me || 0), "all history"),
-    tile("PvP K/D (ships)", kd, "destroyed ÷ lost"),
-    tile("This session", `${fmtN(S.my.pvp_kills || 0)} / ${fmtN(S.my.pve_kills || 0)}`, "your PvP / PvE ship kills"),
+  $("#fl-help").title = `Players you keep running into, across this session and all your old logs. Fights are ship destructions between you and them (current builds don't log on-foot kills). "You destroyed" relies on the game naming the ship's owner elsewhere in the log, so it can undercount. Orgs come from each player's public RSI profile (cached 7 days). A player is listed after ${st.flyer_min_fights}+ fights or on ${st.flyer_min_days}+ different days.`;
+  const chip = (n, label, cls = "") => `<span class="statchip ${cls}"><b>${n}</b> ${label}</span>`;
+  html("#flyer-stats", [
+    chip(fmtN(t.fought || 0), "players fought"), chip(fmtN(t.i_killed || 0), "ships destroyed", "good"),
+    chip(fmtN(t.killed_me || 0), "ships lost to players", t.killed_me ? "bad" : ""), chip(kd, "PvP K/D"),
+    chip(`${fmtN(S.my.pvp_kills || 0)} / ${fmtN(S.my.pve_kills || 0)}`, "PvP / PvE this session"),
   ].join(""));
   const q = $("#fl-search").value.trim().toLowerCase();
-  const fightsOnly = $("#fl-fights-only").checked;
-  const rows = F.rows.filter((r) => (!fightsOnly || r.fights > 0)
+  const rows = F.rows.filter((r) => (flyerFilter === "all" || (flyerFilter === "fought" && r.fights > 0) || (flyerFilter === "hostile" && r.status === "hostile"))
     && (!q || (r.name + " " + (r.org?.org || "") + " " + (r.org?.sid || "")).toLowerCase().includes(q)));
-  const out = [];
-  for (const r of rows) {
+  $("#c-flyers").textContent = rows.length || "";
+  html("#flyers", rows.length ? rows.map((r) => {
     const kdCls = r.kd == null ? "" : r.kd >= 1 ? "kd-good" : "kd-bad";
     const kdTxt = r.kd == null ? (r.i_killed ? "∞" : "-") : r.kd;
-    const tag = r.status === "hostile" ? '<span class="tag bad">hostile</span>' : r.status === "friendly" ? '<span class="tag good">friendly</span>' : "";
-    out.push(`<tr class="flyer" data-name="${esc(r.name)}"><td><b>${esc(r.name)}</b> ${tag}</td><td>${orgHtml(r.org, F.org_lookup)}</td>
-      <td class="num">${r.killed_me}${r.disabled_me ? ` <span class="muted small">+${r.disabled_me} dis.</span>` : ""}</td>
-      <td class="num">${r.i_killed}${r.i_disabled ? ` <span class="muted small">+${r.i_disabled} dis.</span>` : ""}</td>
-      <td class="num ${kdCls}">${kdTxt}</td><td class="num">${r.days}</td><td class="num">${r.seen}</td><td>${dLocal(r.last)}</td></tr>`);
-    if (openFlyers.has(r.name)) {
-      out.push(`<tr class="detail"><td colspan="8">
+    const status = r.status === "hostile" || r.status === "friendly" ? r.status : "unknown";
+    const fights = r.killed_me || r.i_killed || r.disabled_me || r.i_disabled
+      ? `<span class="bad-text">${r.killed_me} lost to them</span>${r.disabled_me ? ` (+${r.disabled_me} disabled)` : ""} · <span class="good-text">${r.i_killed} destroyed</span>${r.i_disabled ? ` (+${r.i_disabled} disabled)` : ""} · K/D <span class="${kdCls}">${kdTxt}</span>`
+      : '<span class="muted">no fights</span>';
+    const open = openFlyers.has(r.name);
+    return `<div class="prow flyer ${status}" data-name="${esc(r.name)}">
+      <div class="prow-top"><span class="sdot"></span><b class="pname">${esc(r.name)}</b> ${orgHtml(r.org, F.org_lookup)}
+        <span class="muted small" style="margin-left:auto">met ${r.days} day${r.days === 1 ? "" : "s"} · seen ${r.seen}× · last ${esc(dLocal(r.last))}</span></div>
+      <div class="prow-detail small">${fights}</div>
+      ${open ? `<div class="flyer-more small">
         ${Object.keys(r.my_ships_lost).length ? `<div>Your ships they destroyed: ${shipList(r.my_ships_lost)}</div>` : ""}
         ${Object.keys(r.their_ships).length ? `<div>Their ships you destroyed: ${shipList(r.their_ships)}</div>` : ""}
         ${Object.keys(r.flies || {}).length ? `<div>Seen flying: ${shipList(r.flies)}</div>` : ""}
@@ -619,24 +618,40 @@ function renderFlyers() {
         <div class="btns" style="margin-top:6px"><button data-contact="${esc(r.name)}" data-st="friendly">Mark friendly</button>
           <button data-contact="${esc(r.name)}" data-st="hostile">Mark hostile</button>
           <a href="https://robertsspaceindustries.com/citizens/${encodeURIComponent(r.name)}" target="_blank" rel="noopener">RSI profile ↗</a></div>
-      </td></tr>`);
-    }
+      </div>` : ""}
+    </div>`;
+  }).join("") : `<div class="empty">${flyerFilter === "fought" ? "No ship fights with other players recorded yet." : flyerFilter === "hostile" ? "No hostile frequent flyers." : q ? "Nobody matches." : "No frequent flyers yet."}</div>`);
+  // side: top rivals (most fights either way) and the orgs you run into most
+  const rivals = F.rows.filter((r) => r.fights > 0).sort((a, b) => b.fights - a.fights || b.killed_me - a.killed_me).slice(0, 8);
+  html("#fl-rivals", rivals.length ? rivals.map((r) => `<div class="srow ${r.status}"><span class="sdot"></span><b>${esc(r.name)}</b>
+      <span class="muted small" style="float:right"><span class="bad-text">${r.killed_me}</span> / <span class="good-text">${r.i_killed}</span></span></div>`).join("")
+    : '<div class="empty">No ship fights with other players yet.</div>');
+  const orgs = {};
+  for (const r of F.rows) {
+    if (!r.org || r.org.status !== "visible" || !r.org.sid) continue;
+    const o = orgs[r.org.sid] || (orgs[r.org.sid] = { name: r.org.org, sid: r.org.sid, players: 0, fights: 0, hostile: 0 });
+    o.players++; o.fights += r.fights || 0; o.hostile += r.status === "hostile" ? 1 : 0;
   }
-  table("#flyers", ["Player", "Organization", "Killed you#", "You killed#", "Your K/D#", "Days met#", "Times seen#", "Last met"], out,
-    fightsOnly ? "No ship fights with other players recorded yet." : "No frequent flyers yet.");
+  const ol = Object.values(orgs).sort((a, b) => b.players - a.players || b.fights - a.fights).slice(0, 10);
+  html("#fl-orgs", ol.length ? ol.map((o) => `<div class="srow"><b>${esc(o.name)}</b> <span class="muted small">[${esc(o.sid)}]</span>
+      <span class="muted small" style="float:right">${o.players} player${o.players === 1 ? "" : "s"}${o.fights ? ` · ${o.fights} fight${o.fights === 1 ? "" : "s"}` : ""}${o.hostile ? ` · <span class="bad-text">${o.hostile} hostile</span>` : ""}</span></div>`).join("")
+    : `<div class="empty">${F.org_lookup ? "No org info yet (looked up from public RSI profiles)." : "Org lookup is off (Settings)."}</div>`);
 }
 $("#flyers").addEventListener("click", (e) => {
   const c = e.target.closest("button[data-contact]");
   if (c) { post("/api/contact", { name: c.dataset.contact, status: c.dataset.st }); return; }
   if (e.target.closest("a")) return;
-  const tr = e.target.closest("tr.flyer"); if (!tr) return;
-  const n = tr.dataset.name; openFlyers.has(n) ? openFlyers.delete(n) : openFlyers.add(n); renderFlyers();
+  const row = e.target.closest(".flyer"); if (!row) return;
+  const n = row.dataset.name; openFlyers.has(n) ? openFlyers.delete(n) : openFlyers.add(n); renderFlyers();
 });
 $("#fl-search").oninput = renderFlyers;
+$("#fl-filters").onclick = (e) => {
+  const b = e.target.closest("[data-f]"); if (!b) return;
+  flyerFilter = b.dataset.f; $$("#fl-filters .chip").forEach((c) => c.classList.toggle("on", c === b)); renderFlyers();
+};
 
 // ----------------------------------------------------------------- ships
 const aUEC = (n) => (n == null ? "-" : `${fmtN(n)} aUEC`);
-$("#fl-fights-only").onchange = renderFlyers;
 
 // --------------------------------------------------------------- servers
 const mins = (m) => (m == null ? "-" : m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`);
@@ -1200,7 +1215,7 @@ function renderClips(st) {
   const keep = (id, v) => { const el = $(id); if (document.activeElement !== el) { if (el.type === "checkbox") el.checked = v; else el.value = v; } };
   keep("#clip-on", !!st.clips_on); keep("#clip-seconds", st.clip_seconds || 60); keep("#clip-quality", st.clip_quality || "Small");
   keep("#clip-hotkey", st.clip_hotkey || ""); keep("#clip-death", st.clip_on_death !== false); keep("#clip-kill", st.clip_on_kill !== false);
-  keep("#clip-delay", st.clip_delay || 12);
+  keep("#clip-delay", st.clip_delay || 12); keep("#clip-mp4", !!st.clip_mp4);
   $("#clip-status").textContent = !st.clips_on ? "off" : C.buffer_on ? `● ${C.status}` : C.status;
   $("#clip-status").style.color = st.clips_on ? (C.buffer_on ? "var(--good)" : "var(--warn)") : "";
   const setup = !C.obs_found ? "OBS Studio wasn't found on this PC. Install it (obsproject.com or Steam), start it once, then enable its WebSocket server."
@@ -1224,9 +1239,9 @@ function renderClips(st) {
   $("#obs-start").disabled = !win || !inst.length || C.obs_running;
   $("#obs-state").textContent = !win ? "" : !inst.length ? "OBS Studio isn't installed - get it free from obsproject.com"
     : C.obs_running ? "OBS is running" : `OBS isn't running${inst.length === 1 ? ` (${inst[0].steam ? "Steam" : "regular install"})` : ""}`;
-  table("#clip-recent", ["Saved", "Clip"], (C.recent || []).map((c) =>
-    `<tr><td class="small">${esc(dLocal(c.ts))}</td><td>${esc(c.reason)}<div class="muted small" title="${esc(c.path)}">${esc(c.name)}</div></td></tr>`),
-    st.clips_on ? "No clips yet this session." : "Clips are off.");
+  // the clip browser re-reads the folder when it changes (a new clip saved, the folder learned) or on first view
+  const key = `${C.folder}|${(C.recent || []).length}|${((C.recent || [])[0] || {}).name || ""}`;
+  if (clipList === null || key !== clipListKey) { clipListKey = key; loadClipList(); }
 }
 $("#clip-on").onchange = (e) => saveSettings({ clips_on: e.target.checked });
 $("#clip-seconds").onchange = (e) => saveSettings({ clip_seconds: Number(e.target.value) || 60 });
@@ -1240,6 +1255,7 @@ $("#obs-start").onclick = async () => {
   const r = await post("/api/obs_launch", {});
   toast(r && r.ok ? (r.already ? "OBS is already running" : "Starting OBS…") : (r && r.error) || "couldn't start OBS", r && r.ok ? "good" : "bad");
 };
+$("#clip-mp4").onchange = (e) => saveSettings({ clip_mp4: e.target.checked });
 $("#clip-delay").onchange = (e) => saveSettings({ clip_delay: Number(e.target.value) || 12 });
 $("#top-clip").onclick = () => $("#clip-save").onclick();
 $("#clip-save").onclick = async () => { const r = await post("/api/clip_save", {}); toast(r && r.ok ? "Saving a clip…" : (r && r.error) || "couldn't save", r && r.ok ? "good" : "bad"); };
@@ -1376,3 +1392,47 @@ function initSubtabs(name, def) {
 }
 initSubtabs("mining", "live");
 initSubtabs("economy", "overview");
+
+// ---------------------------------------------- Clips tab: recent clips browser (/api/clips_list, /clipfile/<name>)
+let clipList = null, clipListKey = "";
+async function loadClipList() {
+  try { clipList = await (await fetch("/api/clips_list")).json(); } catch { clipList = { folder: null, clips: [] }; }
+  renderClipBrowser();
+}
+const fmtSize = (b) => b >= 1 << 30 ? (b / (1 << 30)).toFixed(1) + " GB" : (b / (1 << 20)).toFixed(0) + " MB";
+function renderClipBrowser() {
+  if (!clipList) return;
+  $("#clips-folder").textContent = clipList.folder || "folder not known yet - connect OBS once";
+  $("#clips-folder").title = clipList.folder || "";
+  const q = $("#clips-search").value.trim().toLowerCase();
+  const list = clipList.clips.filter((c) => !q || c.name.toLowerCase().includes(q));
+  $("#c-clips").textContent = clipList.clips.length || "";
+  const mkv = clipList.clips.filter((c) => !c.playable).length, st = S.settings;
+  $("#clips-mkv").hidden = !mkv || st.clip_mp4;
+  if (mkv && !st.clip_mp4) html("#clips-mkv", `${mkv} of these are MKV files (OBS's default), which a browser can't play.
+    <button id="clips-to-mp4" class="small-btn">Save new clips as MP4</button> <span class="muted">- switches OBS to fragmented MP4, as crash-safe as MKV;
+    applies the next time SC DataLink talks to OBS with clips on. Existing MKVs stay as they are ("Show in folder").</span>`);
+  html("#clips-grid", list.length ? list.map((c) => {
+    const src = "/clipfile/" + encodeURIComponent(c.name);
+    return `<div class="clip-card">
+      ${c.playable ? `<video src="${src}#t=0.5" preload="metadata" controls></video>`
+        : `<div class="clip-noplay">${esc(c.name.split(".").pop().toUpperCase())} file - the browser can't play it here.<br>Use "Show in folder".</div>`}
+      <div class="clip-title" title="${esc(c.name)}">${esc(c.title)}</div>
+      <div class="muted small">${esc(dLocal(c.mtime))} · ${fmtSize(c.size)}
+        <button class="small-btn" data-show="${esc(c.name)}">Show in folder</button></div>
+    </div>`;
+  }).join("") : `<div class="empty">${clipList.folder ? (q ? "No clips match." : "No videos in the clips folder yet.") : "SC DataLink learns where OBS saves clips the first time it connects to OBS."}</div>`);
+}
+$("#clips-search").oninput = renderClipBrowser;
+$("#clips-mkv").onclick = async (e) => {
+  if (!e.target.closest("#clips-to-mp4")) return;
+  await saveSettings({ clip_mp4: true }); toast("New clips will be saved as MP4", "good"); renderClipBrowser();
+};
+$("#clips-refresh").onclick = loadClipList;
+$("#clips-grid").onclick = async (e) => {
+  const b = e.target.closest("[data-show]"); if (!b) return;
+  const r = await post("/api/clips_open", { name: b.dataset.show }); if (r && r.ok === false) toast(r.error, "bad");
+};
+$("#clips-open-folder").onclick = async () => {
+  const r = await post("/api/clips_open", {}); if (r && r.ok === false) toast(r.error, "bad");
+};

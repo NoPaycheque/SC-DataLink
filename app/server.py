@@ -8,7 +8,7 @@ import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import TYPE_CHECKING
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from .config import resource_path
 
@@ -137,6 +137,48 @@ def make_handler(app: "Companion"):
             self.end_headers()
             self.wfile.write(body)
 
+        def _clipfile(self, name: str):
+            """A clip from OBS's recording folder for the Clips tab's player. Streamed in pieces with HTTP range
+            support, so the player can seek without the whole (often 100+ MB) file being read."""
+            path = app.clip_file(unquote(name))
+            if not path:
+                return self.send_error(404)
+            size = path.stat().st_size
+            start, end = 0, size - 1
+            rng = self.headers.get("Range") or ""
+            m = re.match(r"bytes=(\d*)-(\d*)$", rng.strip())
+            if m and (m.group(1) or m.group(2)):
+                if m.group(1):
+                    start = int(m.group(1))
+                    end = min(int(m.group(2)), size - 1) if m.group(2) else size - 1
+                else:                                   # "bytes=-500": the last 500 bytes
+                    start = max(0, size - int(m.group(2)))
+                if start > end or start >= size:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.end_headers()
+                    return
+                self.send_response(206)
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            else:
+                self.send_response(200)
+            self.send_header("Content-Type", mimetypes.guess_type(str(path))[0] or "video/mp4")
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(end - start + 1))
+            self.end_headers()
+            left = end - start + 1
+            try:
+                with open(path, "rb") as f:
+                    f.seek(start)
+                    while left > 0:
+                        chunk = f.read(min(1 << 20, left))
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        left -= len(chunk)
+            except (ConnectionError, OSError):
+                pass        # the player seeks by dropping the connection: normal
+
         # ------------------------------------------------------------ routes
         def do_GET(self):
             path = urlparse(self.path).path
@@ -150,6 +192,10 @@ def make_handler(app: "Companion"):
                 return self._sse()
             if path.startswith("/captures/"):
                 return self._capture(path[len("/captures/"):])
+            if path.startswith("/clipfile/"):
+                return self._clipfile(path[len("/clipfile/"):])
+            if path == "/api/clips_list":
+                return self._json(app.clips_list())
             if path == "/api/health":
                 return self._json(app.health())
             if path == "/api/bootstrap":
@@ -200,6 +246,8 @@ def make_handler(app: "Companion"):
                 return self._json(app.mining_tally(str(body.get("action", ""))))
             if path == "/api/clip_save":
                 return self._json(app.clip_save())
+            if path == "/api/clips_open":
+                return self._json(app.clips_open(str(body.get("name") or "")))
             if path == "/api/exec_sync":
                 return self._json(app.exec_sync(bool(body.get("clear"))))
             if path == "/api/obs_launch":

@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import subprocess
 import threading
 import time
 from collections import deque
@@ -32,7 +33,7 @@ from .intel import clean_record as clean_intel
 from .mining import MiningData, MiningLedger, MiningReader, clean_record
 from .usercfg import UserCfg
 from .hudreader import HudReader
-from .clips import Clips, Hotkey, find_obs_installs, launch_obs, parse_hotkey
+from .clips import Clips, Hotkey, find_obs_installs, launch_obs, list_videos, parse_hotkey, video_path
 from .servers import LOG_SCOPES, ServerHistory
 from .server import Broadcaster, DashboardServer, static_fingerprint
 from .session_store import SessionStore
@@ -803,6 +804,29 @@ class Companion:
         r = launch_obs(self.settings.get("obs_path"))
         self._mark_dirty()
         return r
+
+    def clips_list(self) -> dict:
+        """GET /api/clips_list: the newest videos in OBS's recording folder (the Clips tab's browser)."""
+        folder = self.clips.folder()
+        return {"folder": folder, "clips": list_videos(folder)}
+
+    def clip_file(self, name: str):
+        return video_path(self.clips.folder(), name)
+
+    def clips_open(self, name: str = "") -> dict:
+        """POST /api/clips_open: open the clips folder in Explorer, with one clip selected if a name is given."""
+        folder = self.clips.folder()
+        if not folder or not os.path.isdir(folder):
+            return {"ok": False, "error": "no clips folder yet - connect OBS once (Clips tab) so SC DataLink can ask it"}
+        target = video_path(folder, name) if name else None
+        try:
+            if target:
+                subprocess.Popen(["explorer", "/select,", str(target)])
+            else:
+                os.startfile(folder)  # type: ignore[attr-defined]
+            return {"ok": True}
+        except OSError as e:
+            return {"ok": False, "error": str(e)}
 
     def clip_save(self) -> dict:
         """POST /api/clip_save: save the last N seconds now (the dashboard's button)."""

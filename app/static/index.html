@@ -188,18 +188,28 @@
 
   <!-- FREQUENT FLYERS -->
   <section id="tab-flyers" class="tab">
-    <div class="tiles" id="flyer-tiles"></div>
-    <div class="note">Players you keep running into, across this session and all your old logs. <b>Fights</b> are ship destructions
-      between you and them (current builds don't log on-foot kills). "You killed" relies on the game naming the ship's owner
-      elsewhere in the log, so it can undercount. Orgs come from each player's public RSI profile (cached 7 days).
-      A player is listed after <span id="fl-min-fights"></span>+ fights or on <span id="fl-min-days"></span>+ different days.</div>
-    <div class="card">
-      <div class="card-head"><h2>Frequent flyers</h2>
-        <div class="row">
-          <input id="fl-search" placeholder="Search player / org..." type="search">
-          <label class="toggle"><input type="checkbox" id="fl-fights-only"> fights only</label>
-        </div></div>
-      <table class="tbl" id="flyers"></table>
+    <div class="sight-bar">
+      <div class="subtabs" id="fl-filters">
+        <button class="chip on" data-f="all">All</button>
+        <button class="chip" data-f="fought">Fought</button>
+        <button class="chip" data-f="hostile">Hostile</button>
+      </div>
+      <input id="fl-search" placeholder="Search player / org..." type="search">
+      <div class="statchips" id="flyer-stats"></div>
+      <span class="help" id="fl-help" title="">?</span>
+    </div>
+    <div class="halves">
+      <div class="card half-main">
+        <div class="card-head"><h2>Frequent flyers <span class="count" id="c-flyers"></span></h2>
+          <span class="muted small">click a player for details</span></div>
+        <div id="flyers"></div>
+      </div>
+      <aside class="half-side">
+        <div class="card"><div class="card-head"><h2>Top rivals</h2><span class="muted small">most ship fights with you</span></div>
+          <div id="fl-rivals"></div></div>
+        <div class="card"><div class="card-head"><h2>Orgs you meet most</h2></div>
+          <div id="fl-orgs"></div></div>
+      </aside>
     </div>
   </section>
 
@@ -442,29 +452,43 @@
 
   <!-- CLIPS -->
   <section id="tab-clips" class="tab">
-    <div class="card" id="clips-card">
-      <div class="card-head"><h2>Clips</h2><span class="muted small" id="clip-status"></span></div>
-      <div class="note small" style="margin-top:0">Uses <b>OBS Studio</b>'s replay buffer (free, keep it running minimised).
-        In OBS once: <b>Tools → WebSocket Server Settings → Enable WebSocket server</b>. SC DataLink reads the password
-        from OBS itself. Clips are saved where OBS saves recordings, named after what happened.</div>
-      <div id="clip-setup" class="note small" style="display:none;color:var(--warn)"></div>
-      <div class="form">
-        <label class="toggle"><input type="checkbox" id="clip-on"> keep a replay buffer running (clips on)</label>
-        <div id="obs-row"><button id="obs-start">Start OBS</button> <span class="muted small" id="obs-state"></span></div>
-        <label id="obs-pick-row">Which OBS <select id="obs-pick"></select></label>
-        <label class="toggle" id="obs-auto-row"><input type="checkbox" id="obs-auto"> start OBS automatically with SC DataLink (minimised to the tray)</label>
-        <label>Clip length (seconds) <input type="number" id="clip-seconds" min="10" max="600" style="width:80px"></label>
-        <label>Quality <select id="clip-quality">
-          <option value="Small">High (smaller files)</option><option value="HQ">Very high (big files)</option>
-          <option value="Stream">Same as stream</option><option value="Lossless">Lossless (huge files)</option></select></label>
-        <label>Hotkey <input type="text" id="clip-hotkey" placeholder="alt+f10" style="width:110px">
-          <span class="muted small" id="clip-hotkey-state"></span></label>
-        <label class="toggle"><input type="checkbox" id="clip-death"> save a clip automatically when I die or lose a ship</label>
-        <label class="toggle"><input type="checkbox" id="clip-kill"> save a clip automatically when I destroy a ship</label>
-        <label>Wait after the kill / death before saving (seconds) <input type="number" id="clip-delay" min="5" max="30" style="width:70px"></label>
-        <div><button id="clip-save" class="primary">Save a clip now</button></div>
+    <div class="sight-bar">
+      <span class="small">OBS replay buffer: <b id="clip-status"></b></span>
+      <button id="clip-save" class="primary">Save a clip now</button>
+      <button id="clips-open-folder" title="Open the folder OBS saves recordings (and your clips) to">Open clips folder</button>
+      <span class="muted small" id="clips-folder"></span>
+      <span class="help" title="Uses OBS Studio's replay buffer (free, keep it running minimised). In OBS once: Tools → WebSocket Server Settings → Enable WebSocket server. SC DataLink reads the password from OBS itself. Clips are saved where OBS saves recordings, named after what happened.">?</span>
+    </div>
+    <div id="clip-setup" class="threat-strip" style="display:none"></div>
+    <div class="halves">
+      <div class="card half-main">
+        <div class="card-head"><h2>Recent clips <span class="count" id="c-clips"></span></h2>
+          <input id="clips-search" placeholder="Search clips..." type="search">
+          <button id="clips-refresh" title="Look in the folder again">Refresh</button></div>
+        <div class="note small" id="clips-mkv" hidden></div>
+        <div class="clip-grid" id="clips-grid"></div>
       </div>
-      <table class="tbl" id="clip-recent"></table>
+      <aside class="half-side">
+        <div class="card" id="clips-card">
+          <div class="card-head"><h2>Clip settings</h2></div>
+          <div class="form">
+            <label class="toggle"><input type="checkbox" id="clip-on"> keep a replay buffer running (clips on)</label>
+            <div id="obs-row"><button id="obs-start">Start OBS</button> <span class="muted small" id="obs-state"></span></div>
+            <label id="obs-pick-row">Which OBS <select id="obs-pick"></select></label>
+            <label class="toggle" id="obs-auto-row"><input type="checkbox" id="obs-auto"> start OBS automatically with SC DataLink (minimised to the tray)</label>
+            <label>Clip length (seconds) <input type="number" id="clip-seconds" min="10" max="600" style="width:80px"></label>
+            <label>Quality <select id="clip-quality">
+              <option value="Small">High (smaller files)</option><option value="HQ">Very high (big files)</option>
+              <option value="Stream">Same as stream</option><option value="Lossless">Lossless (huge files)</option></select></label>
+            <label>Hotkey <input type="text" id="clip-hotkey" placeholder="alt+f10" style="width:110px">
+              <span class="muted small" id="clip-hotkey-state"></span></label>
+            <label class="toggle"><input type="checkbox" id="clip-death"> save a clip automatically when I die or lose a ship</label>
+            <label class="toggle"><input type="checkbox" id="clip-kill"> save a clip automatically when I destroy a ship</label>
+            <label>Wait after the kill / death before saving (seconds) <input type="number" id="clip-delay" min="5" max="30" style="width:70px"></label>
+            <label class="toggle" title="Switches OBS's recording format to fragmented MP4 - as safe as MKV if OBS crashes, and it plays here. It also applies to OBS's normal recordings."><input type="checkbox" id="clip-mp4"> save as MP4 so clips play here (changes OBS's recording format)</label>
+          </div>
+        </div>
+      </aside>
     </div>
   </section>
 
