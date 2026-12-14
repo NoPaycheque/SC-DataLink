@@ -4,6 +4,10 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.19.6] - 2026-12-13
+### Changed
+- **Updates are optional again.** 0.19.4 and 0.19.5 were required updates that installed themselves. This release isn't, so new versions are offered with the "Update now" button in the app instead of installing automatically, which avoids confusing anyone.
+
 ## [0.19.5] - 2026-12-13
 ### Removed
 - **Other people's fights.** The log also records ship destructions and deaths near you that you weren't part of. The game doesn't show you those, so they're no longer used anywhere: not in the ship log, the scoreboard, the live feed, server history or Frequent Flyers, and they aren't saved. SC DataLink now only uses fights you were in: your ship destroyed, or you destroying a ship. One exception: when you die aboard someone else's ship, your death still says what destroyed it, just as your death screen does. That line is kept only for that and shown nowhere else.
