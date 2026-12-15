@@ -56,6 +56,7 @@ Don't build features that assume these exist; we have looked:
 - **`<MED BED HEAL> Actor: <you> ...`**: healed, including which limbs.
 - **The corpse burst: `<Adding non kept item [CSCActorCorpseUtils::PopulateItemPortForItemRecoveryEntitlement]> Item '<class>_<id> - Class(<class>) ...'`**
   - The game writes it for **any body near you**, not only yours.
+  - **It is written when the player respawns** (about 2 s before your new loadout's `AttachmentReceived` lines), not at the moment of death. Nothing is logged when you die on foot, so on-foot death clips are saved at once (`Clips.auto("foot_death")`).
   - **It is your death only when its `body_01_noMagicPocket_<id>` matches your body id.**
   - Your body id comes from `<AttachmentReceived> Player[you] Attachment[body_01_noMagicPocket_<id>, ...] Port[Body_ItemPort]` at spawn. It's tracked in `AppState._my_bodies`.
 

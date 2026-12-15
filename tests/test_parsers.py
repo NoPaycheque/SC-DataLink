@@ -1339,6 +1339,17 @@ class ClipTests(unittest.TestCase):
         self.assertIsNone(off._auto)
         self.assertIsNone(self.make(clips_on=False).auto("death", "Died"))
 
+    def test_on_foot_death_saves_at_once(self):
+        """The game writes an on-foot death only at respawn: waiting would push the death out of the buffer."""
+        from unittest import mock
+        c = self.make()
+        with mock.patch("app.clips.time.time", return_value=1000.0):
+            c.auto("downed", "Downed")
+        with mock.patch("app.clips.time.time", return_value=1004.0):
+            c.auto("foot_death", "Died")
+        self.assertEqual(c._auto["due"], 1004.0)
+        self.assertEqual(c._auto["reasons"], ["Downed", "Died"])
+
     def test_saved_clip_is_renamed(self):
         c = self.make()
         with tempfile.TemporaryDirectory() as d:

@@ -26,6 +26,9 @@ Then:
   don't need them: SC DataLink's hotkey works in game and tells OBS to save.
 - **Automatic clips:** when you die, lose a ship or destroy one, a clip is saved **12 seconds later** (5-30, your
   choice), so it holds the lead-up and the aftermath.
+  - **On-foot deaths are saved at once.** The game writes nothing when you die on foot: the only line (the corpse
+    burst) comes about 2 s before you respawn. So that clip ends at your respawn, and holds your death only if you
+    respawned within the clip length. If you wait on the death screen, use a longer clip (90-120 s).
   - A fight with several events becomes **one** clip. Each new event pushes the save back, but never more than 40 s
     after the first one, so the first event is still inside a 60 s clip.
 - **Names:** clips are renamed after what happened, e.g. `2026-12-12 13-05-41 Killed by SomePirate.mp4`. They stay

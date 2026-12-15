@@ -4,6 +4,10 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.19.11] - 2026-12-14
+### Fixed
+- **Clips of on-foot deaths showed the death screen and respawn instead of the fight.** The game doesn't log an on-foot death when it happens. The only line it writes comes about 2 s before you respawn, which can be a minute later. SC DataLink then waited another 12 s, so the clip held the time after your death. On-foot death clips are now saved as soon as that line appears. If you stay on the death screen longer than your clip length, the death is still too far back: use a longer clip (90-120 s). Deaths in ships, ship kills and downs keep the 12 s delay, because the game logs those when they happen.
+
 ## [0.19.10] - 2026-12-14
 ### Added
 - **Star Citizen settings advice in the PC advisor.** The scan now also reads the performance summary the game writes to Game.log each time a level unloads, along with the resolution, upscaler and render scale it was using. It works out whether the CPU, the graphics card or memory held the game back in your slowest areas and in lighter ones, then suggests settings for that:

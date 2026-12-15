@@ -419,18 +419,20 @@ class Clips(threading.Thread):
         self.q.put(("save", reason))
 
     def auto(self, kind: str, reason: str):
-        """A death / ship loss / kill from the log: save a little later so the aftermath is in the clip."""
+        """A death / ship loss / kill from the log: save a little later so the aftermath is in the clip.
+        "foot_death" saves at once: the game writes an on-foot death only when you respawn, so the death itself is
+        already behind us and every second of waiting pushes it further out of the replay buffer."""
         if not self.settings.get("clips_on") or not self.settings.get(
-                {"death": "clip_on_death", "downed": "clip_on_death", "ship_lost": "clip_on_death",
-                 "kill": "clip_on_kill"}[kind]):
+                {"death": "clip_on_death", "foot_death": "clip_on_death", "downed": "clip_on_death",
+                 "ship_lost": "clip_on_death", "kill": "clip_on_kill"}[kind]):
             return
-        delay = max(5.0, min(30.0, float(self.settings.get("clip_delay") or 12)))
+        delay = 0.0 if kind == "foot_death" else max(5.0, min(30.0, float(self.settings.get("clip_delay") or 12)))
         now = time.time()
         with self._lock:
             if self._auto is None:
                 self._auto = {"first": now, "due": now + delay, "reasons": [reason]}
             else:   # same fight: one clip, saved after the last event (within what the buffer still holds)
-                self._auto["due"] = min(now + delay, self._auto["first"] + MAX_DEFER)
+                self._auto["due"] = now if delay == 0 else min(now + delay, self._auto["first"] + MAX_DEFER)
                 if reason not in self._auto["reasons"]:
                     self._auto["reasons"].append(reason)
 

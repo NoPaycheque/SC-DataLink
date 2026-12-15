@@ -743,7 +743,8 @@ class AppState:
         if kind == "death":
             self._last_death = d
             if not replay and self.clips is not None:
-                self.clips.auto("death", f"Killed by {d['killer']}" if d.get("killer") else "Died")
+                self.clips.auto("foot_death" if extra.get("reason") == "on foot" else "death",
+                                f"Killed by {d['killer']}" if d.get("killer") else "Died")
         elif kind == "downed" and not replay and self.clips is not None:
             self.clips.auto("downed", "Downed")
         if not replay and kind in ("death", "downed", "injury"):
