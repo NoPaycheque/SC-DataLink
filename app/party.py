@@ -474,11 +474,13 @@ class GroupNet(threading.Thread):
 
     # ------------------------------------------------------------- receiving
     def _on_text(self, text: str):
+        nonce_raw = None
         try:
             outer = json.loads(text)
             if not isinstance(outer, dict) or outer.get("v") != 2:
                 return                       # relay chatter (peer_joined/left) or an old app's v1 message
-            nonce = b64d(outer["n"])
+            nonce_raw = outer["n"]
+            nonce = b64d(nonce_raw)
             inner = json.loads(self.aead.decrypt(nonce, b64d(outer["c"]), self._ad))
             sender, pub, ts, body = str(inner["f"]), str(inner["p"]), int(inner["t"]), str(inner["b"])
             if not sender or sender.lower() == self.me.lower():
@@ -488,13 +490,16 @@ class GroupNet(threading.Thread):
             Ed25519PublicKey.from_public_bytes(b64d(pub)).verify(b64d(inner["s"]),
                                                                  self._signed_bytes(ts, sender, body))
             payload = json.loads(body)
-        except (InvalidSignature, ValueError, KeyError, TypeError, Exception):
-            return                           # not for this group, tampered or forged
+        except (InvalidSignature, ValueError, KeyError, TypeError, AttributeError):
+            return                           # not for this group, tampered or forged: expected, stays quiet
+                                             # (AttributeError: b64d on a non-string field of a crafted envelope)
+        except Exception:
+            log.exception("group message failed to process - that's a bug, not a forgery")
+            return
         with self._nonce_lock:
-            key = outer["n"]
-            if key in self._nonces:
+            if nonce_raw in self._nonces:
                 return                       # the same message again (replay, or a relay hiccup)
-            self._nonces[key] = None
+            self._nonces[nonce_raw] = None
             while len(self._nonces) > 5000:
                 self._nonces.popitem(last=False)
         self._accept(sender, pub, payload)

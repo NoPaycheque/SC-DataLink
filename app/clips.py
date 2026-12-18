@@ -237,7 +237,12 @@ def _read_obs_settings() -> dict:
         c = json.loads(obs_config_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    return {"enabled": bool(c.get("server_enabled")), "port": int(c.get("server_port") or 4455),
+    port = 4455
+    try:
+        port = int(c.get("server_port") or 4455)
+    except (TypeError, ValueError):
+        pass                                      # a hand-edited OBS config: keep the default port
+    return {"enabled": bool(c.get("server_enabled")), "port": port,
             "password": c.get("server_password") or "" if c.get("auth_required", True) else ""}
 
 
@@ -422,9 +427,12 @@ class Clips(threading.Thread):
         """A death / ship loss / kill from the log: save a little later so the aftermath is in the clip.
         "foot_death" saves at once: the game writes an on-foot death only when you respawn, so the death itself is
         already behind us and every second of waiting pushes it further out of the replay buffer."""
-        if not self.settings.get("clips_on") or not self.settings.get(
-                {"death": "clip_on_death", "foot_death": "clip_on_death", "downed": "clip_on_death",
-                 "ship_lost": "clip_on_death", "kill": "clip_on_kill"}[kind]):
+        key = {"death": "clip_on_death", "foot_death": "clip_on_death", "downed": "clip_on_death",
+               "ship_lost": "clip_on_death", "kill": "clip_on_kill"}.get(kind)
+        if key is None:
+            log.debug("a clip was asked for an unknown event kind %r", kind)
+            return
+        if not self.settings.get("clips_on") or not self.settings.get(key):
             return
         delay = 0.0 if kind == "foot_death" else max(5.0, min(30.0, float(self.settings.get("clip_delay") or 12)))
         now = time.time()
@@ -596,6 +604,10 @@ class Clips(threading.Thread):
     def _save(self, conn: ObsConnection, reason: str):
         if not self.buffer_on:
             return
+        # One name per save we asked for, matched to OBS's ReplayBufferSaved events in order. The cap keeps
+        # this bounded if events never arrive (a save that fails); names can still shift when OBS saves on
+        # its own (its hotkey) in between - the clip is saved either way, just named generically.
+        self._pending_names = self._pending_names[-9:]
         self._pending_names.append(reason)
         conn.request("SaveReplayBuffer")
 

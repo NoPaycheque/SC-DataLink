@@ -141,7 +141,8 @@ class IntelLedger:
 
     def is_foe(self, name: str | None) -> bool:
         """Has this player destroyed or disabled a group member's ship (today)?"""
-        return bool(name) and name.lower() in self._foes
+        with self.lock:
+            return bool(name) and name.lower() in self._foes
 
     def hits(self, name: str) -> int:
         with self.lock:

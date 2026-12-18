@@ -66,10 +66,20 @@ class RtssOsd:
             if sig != SIGNATURE or ver < 0x00020000:
                 self.status = "RTSS shared memory not recognised (old RTSS?)"
                 return False
+            # Sanity, not blind trust: a stale mapping or another build can hand out garbage sizes, and
+            # iterating those would read millions of addresses outside the mapping (hang or crash).
+            # Real values: entries are 512 B (older RTSS) to 4608 B (v2.7+), and the table holds far fewer
+            # than these bounds.
+            if not 0 < entry_size <= 65536 or not 0 < arr_size <= 4096:
+                self.status = "RTSS shared memory has an unexpected layout"
+                return False
             for claim in ((False, True) if claim_ok else (False,)):
                 for i in range(1, arr_size):
                     entry = base + arr_off + i * entry_size
-                    owner = ctypes.string_at(entry + OWNER_OFF, 256).split(b"\0", 1)[0]
+                    try:
+                        owner = ctypes.string_at(entry + OWNER_OFF, 256).split(b"\0", 1)[0]
+                    except OSError:
+                        break                     # past the end of the mapping: no more entries to scan
                     if claim and not owner:
                         ctypes.memmove(entry + OWNER_OFF, OWNER + b"\0", len(OWNER) + 1)
                         owner = OWNER

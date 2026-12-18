@@ -96,6 +96,40 @@ class GamePerfTests(unittest.TestCase):
         r = gameperf.analyze(self.logs(level(80, gpu_fps=3444), level(50, frames=500)), {})
         self.assertEqual([i["id"] for i in r["items"]], ["game_none"])
 
+    def test_cpu_fps_comes_from_the_main_thread_time(self):
+        """cpu_fps used to be a copy of fps (whole-frame): the main thread at 20 ms inside a 25 ms frame
+        runs at 50 FPS, not 40."""
+        r = gameperf.analyze(self.logs(level(40, main_ms=20.0), level(40, main_ms=20.0)), {})
+        for side in ("slow", "fast"):
+            self.assertAlmostEqual(r[side]["fps"], 40, delta=0.5)
+            self.assertAlmostEqual(r[side]["cpu_fps"], 50, delta=0.5)
+
+    def test_recent_logs_orders_backups_newest_first_and_drops_old_ones(self):
+        import os
+        import time as _time
+        root = Path(self.tmp.name)
+        live = root / "Game.log"
+        live.write_text("x", encoding="utf-8")
+        bdir = root / "backups"
+        bdir.mkdir()
+        old = bdir / "Game Build 1.log"
+        old.write_text("x", encoding="utf-8")
+        os.utime(old, (_time.time() - 30 * 86400,) * 2)          # a month old: past the 21-day window
+        new = bdir / "Game Build 2.log"
+        new.write_text("x", encoding="utf-8")
+        install = {"path": str(root), "log": str(live), "backups": str(bdir)}
+        got = gameperf.recent_logs(install)
+        self.assertEqual(got[0], live)
+        self.assertEqual(got[1:], [new])                          # newest first, the old one dropped
+
+    def test_basis_counts_sessions(self):
+        def mk(frames, wms):
+            return {"frames": frames, "whole_ms": wms, "main_ms": wms,
+                    "out_w": 3840, "out_h": 2160, "scale": 1.0}
+        logs = [{"levels": [mk(50000, 25.0)]}, {"levels": [mk(50000, 30.0)]}]
+        r = gameperf.analyze(logs, {})
+        self.assertIn("last 2 sessions", r["basis"])
+
 
 if __name__ == "__main__":
     unittest.main()

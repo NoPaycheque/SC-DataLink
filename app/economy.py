@@ -199,8 +199,13 @@ def ship_costs(losses: list[dict], wallet_items: list[dict]) -> list[dict]:
 
 
 def _key(e: dict) -> tuple:
-    return (e["k"], e.get("ts"), e.get("item") or e.get("from") or e.get("name") or e.get("ship"),
-            e.get("price") or e.get("amount") or e.get("full"))
+    """What makes two events the same event (the same log read as live and as a backup). A fixed set of the
+    fields that identify one - no `or` chains: a 0 price or full=False must not fall through to another
+    field and merge unrelated events. Two genuinely identical purchases in the same second still collapse -
+    the log gives no way to tell those apart."""
+    return (e["k"], e.get("ts"), e.get("item"), e.get("from"), e.get("to"), e.get("name"), e.get("ship"),
+            e.get("price"), e.get("amount"), e.get("rep"), e.get("full"), e.get("qty"), e.get("shop"),
+            e.get("by"))
 
 
 def summarize(chunks: list[list[dict]], lo: float, hi: float, max_rows: int = 500, wallet: dict | None = None) -> dict:

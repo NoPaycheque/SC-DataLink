@@ -80,6 +80,7 @@ class Updater:
         self._last_check = 0.0
         self._exe_url: str | None = None    # public source: where the release's exe is downloaded from
         self._lock = threading.Lock()
+        self._install_lock = threading.Lock()   # guards install(): the button and a required update can collide
         self._cleanup_old()
 
     # ---------------------------------------------------------------- helpers
@@ -172,41 +173,46 @@ class Updater:
             return {"ok": False, "error": "no update available"}
         if not self.frozen:
             return {"ok": False, "error": "running from source - pull the new code instead"}
-        self.busy = True
-        self.status = f"downloading v{m['version']}…"
-        self.on_change()
-        try:
-            self.dir.mkdir(parents=True, exist_ok=True)
-            tmp = self.dir / f"SCDataLink-{m['version']}.download"
-            h = hashlib.sha256()
-            if not self._exe_url:
-                raise ValueError("check for updates first")
-            with self._get(self._exe_url, timeout=120) as r, open(tmp, "wb") as f:
-                while chunk := r.read(1 << 16):
-                    h.update(chunk)
-                    f.write(chunk)
-            if h.hexdigest() != m["sha256"] or tmp.stat().st_size != m["size"]:
-                tmp.unlink(missing_ok=True)
-                raise ValueError("downloaded file doesn't match the signed release - refused")
-            cur = Path(sys.executable)
-            old = cur.with_suffix(".old.exe")
-            if old.exists():
-                old.unlink()
-            os.replace(cur, old)            # a running exe can be renamed, just not overwritten
+        if self.busy:   # fast answer for the common case; the check under the lock is the authoritative one
+            return {"ok": False, "error": "an update is already being installed"}
+        with self._install_lock:
+            if self.busy:   # check-and-set inside the lock: the dashboard button and a required update
+                return {"ok": False, "error": "an update is already being installed"}   # must not download twice
+            self.busy = True
+            self.status = f"downloading v{m['version']}…"
+            self.on_change()
             try:
-                os.replace(tmp, cur)
-            except OSError:
-                os.replace(old, cur)        # put the original back
-                raise
-            self.status = f"installed v{m['version']} - restarting"
-            self.on_change()
-            on_restart(cur)
-            return {"ok": True}
-        except Exception as e:
-            self.status = f"update failed: {e}"
-            self.busy = False
-            self.on_change()
-            return {"ok": False, "error": str(e)}
+                self.dir.mkdir(parents=True, exist_ok=True)
+                tmp = self.dir / f"SCDataLink-{m['version']}.download"
+                h = hashlib.sha256()
+                if not self._exe_url:
+                    raise ValueError("check for updates first")
+                with self._get(self._exe_url, timeout=120) as r, open(tmp, "wb") as f:
+                    while chunk := r.read(1 << 16):
+                        h.update(chunk)
+                        f.write(chunk)
+                if h.hexdigest() != m["sha256"] or tmp.stat().st_size != m["size"]:
+                    tmp.unlink(missing_ok=True)
+                    raise ValueError("downloaded file doesn't match the signed release - refused")
+                cur = Path(sys.executable)
+                old = cur.with_suffix(".old.exe")
+                if old.exists():
+                    old.unlink()
+                os.replace(cur, old)            # a running exe can be renamed, just not overwritten
+                try:
+                    os.replace(tmp, cur)
+                except OSError:
+                    os.replace(old, cur)        # put the original back
+                    raise
+                self.status = f"installed v{m['version']} - restarting"
+                self.on_change()
+                on_restart(cur)
+                return {"ok": True}             # busy stays True: the app is restarting into the new version
+            except Exception as e:
+                self.status = f"update failed: {e}"
+                self.busy = False               # a failed install (or a failed restart) can be retried
+                self.on_change()
+                return {"ok": False, "error": str(e)}
 
 
 def restart_into(exe: Path):

@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import APP_NAME, __version__, advisor, browsers
-from .osinfo import IS_WINDOWS
+from .osinfo import IS_WINDOWS, open_path
 from .config import JsonFile, Settings, data_dir
 from .game_paths import find_installs, pick_install
 from .parsers import LineParser
@@ -200,7 +200,8 @@ class Companion:
                 log.info("left RivaTuner running (restarting into the new version)")
             else:
                 try:
-                    self.rtss.stop(game_running=self._game_live())
+                    # unknown counts as running: closing RivaTuner under a running game can freeze it
+                    self.rtss.stop(game_running=self._game_live() is not False)
                 except Exception:
                     log.exception("rtss stop")
         if self.party:
@@ -537,8 +538,9 @@ class Companion:
 
     def _required_update(self):
         """A required update (the publisher's min_version) installs by itself - but never mid-game: it waits
-        until Star Citizen isn't running (checked by the push loop). The button still installs it any time."""
-        if self._game_live():
+        until Star Citizen isn't running (checked by the push loop). The button still installs it any time.
+        An unknown answer (psutil failing) counts as running: waiting is safe, installing mid-game isn't."""
+        if self._game_live() is not False:
             if not self._update_waiting:
                 log.info("required update waits until Star Citizen closes")
             self._update_waiting = True
@@ -549,15 +551,18 @@ class Companion:
         self._update_waiting = False
         self.update_install()
 
-    def _game_live(self) -> bool:
-        """Is Star Citizen running right now? The process monitor's view, checked again directly."""
+    def _game_live(self) -> bool | None:
+        """Is Star Citizen running right now? The process monitor's view, checked again directly.
+        None = couldn't tell (no psutil / access denied). Callers treat unknown as running: both decisions
+        guarded by this - installing a required update, closing RivaTuner - are only safe when the game
+        is definitely NOT running, and waiting / leaving RTSS up is always recoverable."""
         if self.state.game_running:
             return True
         try:
             import psutil
             return any((p.info.get("name") or "").lower() == "starcitizen.exe" for p in psutil.process_iter(["name"]))
-        except Exception:  # noqa: BLE001 - no psutil / access: trust the monitor
-            return False
+        except Exception:  # noqa: BLE001 - no psutil / access: unknown, not "not running"
+            return None
 
     def _sample(self, sample: dict):
         """Process CPU/RAM sample (every 2 s) + live FPS when the overlay's frame monitor runs."""
@@ -812,16 +817,17 @@ class Companion:
         return video_path(self.clips.folder(), name)
 
     def clips_open(self, name: str = "") -> dict:
-        """POST /api/clips_open: open the clips folder in Explorer, with one clip selected if a name is given."""
+        """POST /api/clips_open: open the clips folder in the file manager, with one clip selected if a name is
+        given (selecting is Windows' explorer; elsewhere the folder simply opens)."""
         folder = self.clips.folder()
         if not folder or not os.path.isdir(folder):
             return {"ok": False, "error": "no clips folder yet - connect OBS once (Clips tab) so SC DataLink can ask it"}
         target = video_path(folder, name) if name else None
         try:
-            if target:
+            if target and IS_WINDOWS:
                 subprocess.Popen(["explorer", "/select,", str(target)])
             else:
-                os.startfile(folder)  # type: ignore[attr-defined]
+                open_path(folder)
             return {"ok": True}
         except OSError as e:
             return {"ok": False, "error": str(e)}
@@ -1037,7 +1043,7 @@ class Companion:
     def open_folder(self, which: str) -> dict:
         target = {"session": self.store.dir, "data": self.root}.get(which, self.store.dir)
         try:
-            os.startfile(str(target))  # type: ignore[attr-defined]
+            open_path(target)
             return {"ok": True}
         except OSError as e:
             return {"ok": False, "error": str(e)}

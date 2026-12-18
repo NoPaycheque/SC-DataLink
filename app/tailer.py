@@ -7,10 +7,13 @@
 """
 from __future__ import annotations
 
+import logging
 import os
 import threading
 import time
 from typing import Callable
+
+log = logging.getLogger("scdatalink.tailer")
 
 CHUNK = 4 * 1024 * 1024
 
@@ -40,6 +43,14 @@ class LogTailer(threading.Thread):
     def _stopped(self) -> bool:
         return self.stop_event.is_set() or self.local_stop.is_set()
 
+    def _safe(self, cb: Callable, *args):
+        """Callbacks run in this thread: one bad batch of lines must not end log-following for good.
+        An exception here used to kill the thread silently - the app kept running but stopped updating."""
+        try:
+            cb(*args)
+        except Exception:
+            log.exception("log %s failed - carrying on", getattr(cb, "__name__", "callback"))
+
     def run(self):
         ident = None
         buf = b""
@@ -51,9 +62,9 @@ class LogTailer(threading.Thread):
             except OSError:
                 if ident is not None or first_check:
                     self.status = "waiting for Game.log"
-                    self.on_event("missing", {"path": self.path})
+                    self._safe(self.on_event, "missing", {"path": self.path})
                     if first_check:
-                        self.on_event("replay_done", {"lines": 0})
+                        self._safe(self.on_event, "replay_done", {"lines": 0})
                 ident, buf, self.offset = None, b"", 0
                 replay = False
                 first_check = False
@@ -63,12 +74,12 @@ class LogTailer(threading.Thread):
             new_ident = getattr(st, "st_birthtime", None) or st.st_ctime
             if ident is None:
                 ident = new_ident
-                self.on_event("found", {"path": self.path})
+                self._safe(self.on_event, "found", {"path": self.path})
             elif new_ident != ident or st.st_size < self.offset:
                 # Game restarted: a fresh Game.log was created.
                 ident, buf, self.offset = new_ident, b"", 0
                 replay = False
-                self.on_event("log_reset", {"path": self.path})
+                self._safe(self.on_event, "log_reset", {"path": self.path})
             first_check = False
 
             if st.st_size > self.offset:
@@ -88,7 +99,7 @@ class LogTailer(threading.Thread):
                 self.lines_read += len(lines)
                 self.status = "replaying" if replay else "live"
                 if lines:
-                    self.on_lines(lines, replay)
+                    self._safe(self.on_lines, lines, replay)
                 if self.offset < st.st_size:
                     continue  # more to read right away
             elif buf and time.time() - self.last_growth > 2.0:
@@ -97,10 +108,10 @@ class LogTailer(threading.Thread):
                 buf = b""
                 if line.strip():
                     self.lines_read += 1
-                    self.on_lines([line], replay)
+                    self._safe(self.on_lines, [line], replay)
 
             if replay:
                 replay = False
                 self.status = "live"
-                self.on_event("replay_done", {"lines": self.lines_read})
+                self._safe(self.on_event, "replay_done", {"lines": self.lines_read})
             self.stop_event.wait(self.interval)

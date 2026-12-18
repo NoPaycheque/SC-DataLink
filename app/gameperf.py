@@ -93,12 +93,15 @@ def recent_logs(install: dict | None, limit: int = 8, max_age_days: int = 21) ->
         paths.append(log)
     bdir = install.get("backups")
     if bdir:
+        cutoff = time.time() - max_age_days * 86400
         try:
-            backups = sorted((p for p in Path(bdir).glob("Game Build*.log")), key=lambda p: -p.stat().st_mtime)
+            # one stat() per backup, inside the try: a backup deleted between the glob and the stat
+            # must not raise out of scan() (and statting twice was wasted work)
+            backups = [(p.stat().st_mtime, p) for p in Path(bdir).glob("Game Build*.log")]
         except OSError:
             backups = []
-        cutoff = time.time() - max_age_days * 86400
-        paths += [p for p in backups if p.stat().st_mtime >= cutoff][: max(0, limit - len(paths))]
+        backups.sort(key=lambda t: -t[0])
+        paths += [p for mt, p in backups if mt >= cutoff][: max(0, limit - len(paths))]
     return paths
 
 
@@ -166,7 +169,8 @@ def analyze(logs: list[dict], cfg: dict | None = None, ram_gb: float | None = No
     cur = levels[-1]
     same = [lv for lv in levels if _same_setup(lv, cur)]
     use = same if sum(lv.get("frames", 0) for lv in same) >= 15000 else levels
-    n_sessions = len({id(lg) for lg in logs for lv in lg["levels"] if lv in use})
+    use_ids = {id(lv) for lv in use}   # identity, not dict equality: equal-looking levels from other files
+    n_sessions = sum(1 for lg in logs if any(id(lv) in use_ids for lv in lg["levels"]))
     frames = sum(lv.get("frames", 0) for lv in use)
 
     # the slowest quarter of play (by frames) and the faster half
@@ -182,13 +186,14 @@ def analyze(logs: list[dict], cfg: dict | None = None, ram_gb: float | None = No
 
     def stats(group: list[dict]) -> dict:
         whole_ms = _wavg(group, "whole_ms")
+        main_ms = _wavg([lv for lv in group if lv.get("main_ms")], "main_ms")
         gpu_ms = _wavg([lv for lv in group if lv.get("gpu_ms")], "gpu_ms")
         bounds: dict[str, int] = {}
         for lv in group:
             b = _bound(lv)
             bounds[b] = bounds.get(b, 0) + lv.get("frames", 0)
         main = max(bounds, key=bounds.get) if bounds else "unknown"
-        return {"fps": 1000 / whole_ms if whole_ms else None, "cpu_fps": 1000 / whole_ms if whole_ms else None,
+        return {"fps": 1000 / whole_ms if whole_ms else None, "cpu_fps": 1000 / main_ms if main_ms else None,
                 "gpu_fps": 1000 / gpu_ms if gpu_ms else None, "bound": main}
     s_slow, s_fast = stats(slow), stats(fast)
 

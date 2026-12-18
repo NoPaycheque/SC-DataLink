@@ -121,6 +121,13 @@ class AdvisorTests(unittest.TestCase):
     def test_open_only_known_targets(self):
         self.assertFalse(advisor.open_target("cmd.exe /c anything")["ok"])
 
+    def test_big_programs_without_known_ram_stay_info(self):
+        """RAM unknown (total = 0) used to read as "less than 30 GB" and escalate the item to warn/medium."""
+        f = facts(ram={"total_gb": 0, "modules": []}, procs=[{"name": "browser.exe", "mb": 3000}], avail_gb=20)
+        i = by_id(advisor.evaluate(f))["procs"]
+        self.assertEqual(i["status"], "info")
+        self.assertEqual(i["impact"], "small")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -17,16 +17,25 @@ CYCLE_MS = 11_100_279        # one full cycle (open + closed, as measured - not 
 ANCHOR = "2026-11-12T19:01:40.977Z"     # a moment the doors opened (UTC)
 
 
+def _anchor(value: str | None) -> datetime | None:
+    """A stored ISO moment, or None when it isn't one (a hand-edited setting must not break the countdown)."""
+    try:
+        return datetime.fromisoformat((value or "").replace("Z", "+00:00"))
+    except (ValueError, AttributeError):
+        return None
+
+
 def config(user_anchor: str | None = None) -> dict:
     """What the dashboard needs to run the countdown itself (it ticks every second without the app)."""
-    return {"anchor": user_anchor or ANCHOR, "open_ms": OPEN_MS, "close_ms": CLOSE_MS, "cycle_ms": CYCLE_MS,
-            "synced_by_you": bool(user_anchor)}
+    anchor = user_anchor if _anchor(user_anchor) else ANCHOR
+    return {"anchor": anchor, "open_ms": OPEN_MS, "close_ms": CLOSE_MS, "cycle_ms": CYCLE_MS,
+            "synced_by_you": bool(user_anchor) and anchor != ANCHOR}
 
 
 def status(now: datetime | None = None, user_anchor: str | None = None) -> tuple[bool, float]:
     """(open?, seconds until it changes) - the same sum the dashboard does."""
     now = now or datetime.now(timezone.utc)
-    anchor = datetime.fromisoformat((user_anchor or ANCHOR).replace("Z", "+00:00"))
+    anchor = _anchor(user_anchor) or _anchor(ANCHOR)
     t = ((now - anchor).total_seconds() * 1000) % CYCLE_MS
     if t < OPEN_MS:
         return True, (OPEN_MS - t) / 1000

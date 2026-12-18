@@ -481,7 +481,8 @@ def evaluate(f: dict) -> list[dict]:
                                link=DRIVER_PAGES.get(vendor or "")))
         else:
             items.append(_item("driver", "good", "Graphics driver is recent", found))
-        if vram is not None and vram < 7.5 and vendor != "intel" or vram is not None and vram < 3:
+        # Intel iGPUs share system memory, so the 7.5 GB line doesn't apply to them - only the hard 3 GB floor does
+        if vram is not None and (vram < 3 or (vram < 7.5 and vendor != "intel")):
             items.append(_item("vram", "warn", f"{vram:g} GB of video memory", x["name"],
                                "Star Citizen fills 8 GB easily. In game, lower Texture quality and Planet terrain "
                                "textures one step, and keep the resolution / upscaling modest to avoid stutters.",
@@ -592,10 +593,11 @@ def evaluate(f: dict) -> list[dict]:
     if big:
         names = ", ".join(f"{p['name']} {p['mb'] / 1024:.1f} GB" for p in big)
         low = avail is not None and avail < 6 and not f.get("game_running")
-        items.append(_item("procs", "warn" if low or total < 30 else "info", "Big programs running", names,
+        tight = bool(total) and total < 30     # unknown RAM (total = 0) must not read as "less than 30 GB"
+        items.append(_item("procs", "warn" if low or tight else "info", "Big programs running", names,
                            "Close what you don't need while playing - browsers with many tabs are the usual "
                            "culprit." + (f" Only {avail:.0f} GB of memory is free right now." if low else ""),
-                           "medium" if total < 30 else "small", action="taskmgr"))
+                           "medium" if tight else "small", action="taskmgr"))
     return items
 
 

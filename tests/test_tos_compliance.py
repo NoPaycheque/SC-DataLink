@@ -163,6 +163,16 @@ class ExecHangarTests(unittest.TestCase):
         self.assertTrue(exechangar.status(datetime(2026, 12, 13, 20, 5, tzinfo=timezone.utc), mine)[0])
         self.assertTrue(exechangar.config(mine)["synced_by_you"])
 
+    def test_a_bad_saved_anchor_falls_back(self):
+        """A hand-edited exec_anchor must not raise into the dashboard / control-window render loop."""
+        is_open, left = exechangar.status(datetime.now(timezone.utc), user_anchor="not a date")
+        self.assertIn(is_open, (True, False))
+        self.assertGreaterEqual(left, 0)
+        self.assertEqual(exechangar.config("not a date")["anchor"], exechangar.ANCHOR)
+        self.assertFalse(exechangar.config("not a date")["synced_by_you"])
+        self.assertEqual(exechangar.config(None)["anchor"], exechangar.ANCHOR)
+        self.assertFalse(exechangar.config(None)["synced_by_you"])
+
 
 if __name__ == "__main__":
     unittest.main()

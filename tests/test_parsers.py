@@ -1293,6 +1293,13 @@ class ShipTests(unittest.TestCase):
 class ClipTests(unittest.TestCase):
     """Clips through OBS's replay buffer (app/clips.py) - everything except the live OBS connection."""
 
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.settings_path = Path(self.tmp.name) / "settings.json"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
     def test_obs_auth_matches_the_protocol_docs(self):
         from app.clips import auth_string
         self.assertEqual(auth_string("supersecretpassword", "lM1GncleQOaCu9lT1yeUZhFYnqhsLLP1G5lAGo3ixaI=",
@@ -1319,7 +1326,11 @@ class ClipTests(unittest.TestCase):
     def make(self, **settings):
         from app.clips import Clips
         vals = {"clips_on": True, "clip_on_death": True, "clip_on_kill": True, "clip_delay": 12, **settings}
-        return Clips(SimpleNamespace(get=vals.get), threading.Event(), lambda: None)
+        # the real Settings on a temp file: clips.py also writes clip_dir through it (update()), which a
+        # get()-only fake would miss - the save path would then raise inside its own except and pass silently
+        s = Settings(self.settings_path)
+        s.update(vals)
+        return Clips(s, threading.Event(), lambda: None)
 
     def test_auto_save_waits_and_one_fight_is_one_clip(self):
         from unittest import mock
@@ -1350,6 +1361,18 @@ class ClipTests(unittest.TestCase):
         self.assertEqual(c._auto["due"], 1004.0)
         self.assertEqual(c._auto["reasons"], ["Downed", "Died"])
 
+    def test_obs_settings_survive_a_hand_edited_config(self):
+        """A non-numeric server_port in OBS's config.json must not raise into the Clips tab / connect path."""
+        from unittest import mock
+        from app.clips import _read_obs_settings
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "config.json"
+            p.write_text('{"server_enabled": true, "server_port": "not a number", "auth_required": false}',
+                         encoding="utf-8")
+            with mock.patch("app.clips.obs_config_path", return_value=p):
+                s = _read_obs_settings()
+        self.assertEqual((s["enabled"], s["port"]), (True, 4455))
+
     def test_saved_clip_is_renamed(self):
         c = self.make()
         with tempfile.TemporaryDirectory() as d:
@@ -1361,6 +1384,8 @@ class ClipTests(unittest.TestCase):
             self.assertEqual(len(names), 1)
             self.assertTrue(names[0].endswith(" Killed by SomePirate.mp4"), names)
             self.assertEqual(c.recent[0]["reason"], "Killed by SomePirate")
+            # the clips folder is remembered through the settings (Settings.update), for the browser while OBS is closed
+            self.assertEqual(Path(c.settings.get("clip_dir")), Path(d))
             g = Path(d) / "Replay 2.mp4"                          # saved from OBS's own hotkey: left alone
             g.write_bytes(b"video")
             c._on_event("ReplayBufferSaved", {"savedReplayPath": str(g)})
@@ -1541,6 +1566,21 @@ class GroupTests(unittest.TestCase):
         self.assertEqual([i["name"] for _, i in b.got], ["Real"])
         self.assertIn(("key_changed", "Alice_Pilot"), b.events)
 
+    def test_garbage_envelopes_are_dropped_quietly(self):
+        """Crafted or corrupted v2 envelopes must not raise into the relay thread (that would tear the
+        connection down), and must not stop later real messages either."""
+        a, b = self.net("Alice_Pilot"), self.net("Bob_Gunner")
+        for junk in ('{"v": 2, "n": "!!!not base64!!!", "c": "x"}',
+                     '{"v": 2, "n": 123, "c": "x"}',                 # non-string fields
+                     '{"v": 2}',                                     # missing fields
+                     '{"v": 2, "n": "YWJj", "c": "YWJj"}',           # right shape, wrong key: won't decrypt
+                     "not json at all",
+                     '{"v": 1, "n": "YWJj", "c": "YWJj"}'):          # an old app's envelope
+            b._on_text(junk)
+        self.assertEqual(b.got, [])
+        b._on_text(a._envelope({"k": "sight", "name": "Pirate_X", "status": "hostile"}))
+        self.assertEqual(len(b.got), 1)                              # the connection still works
+
     def test_hello_marks_member_online(self):
         a, b = self.net("Alice_Pilot"), self.net("Bob_Gunner")
         b._last_hello = __import__("time").time()             # don't schedule the real reply timer in a test
@@ -1636,6 +1676,19 @@ class EconomyTests(unittest.TestCase):
         self.assertEqual(everything["categories"][0]["category"], "Ammo & grenades")
         one_day = summarize([events], ts_epoch("2026-12-02T00:00:00.000Z"), ts_epoch("2026-12-03T00:00:00.000Z"))
         self.assertEqual(one_day["spent"], 4700)
+
+    def test_dedupe_copies_but_keeps_distinct_purchases(self):
+        """The dedupe key used to `or`-chain price/amount (a 0 price fell through to nothing) and ignored the
+        quantity: two genuine purchases of one item in the same second merged into one, undercounting the spend."""
+        from app.economy import summarize
+        ts = "2026-05-30T06:27:36.099Z"
+        buy = {"k": "buy", "ts": ts, "item": "volt_lmg_energy_01_mag", "qty": 1, "price": 4700.0, "shop": "Live Fire"}
+        copy = dict(buy)                                   # the same line read again (live + a backup): collapses
+        other = {**buy, "qty": 5, "price": 23500.0}        # a genuinely different purchase, same second: kept
+        r = summarize([[buy, copy, other]], 0, float("inf"))
+        self.assertEqual((r["purchases_count"], r["spent_shops"]), (2, 28200))
+        it = next(i for i in r["top_items"] if i["item"] == "volt_lmg_energy_01_mag")
+        self.assertEqual((it["qty"], it["spent"]), (6, 28200))
 
 
 class BrowserTests(unittest.TestCase):

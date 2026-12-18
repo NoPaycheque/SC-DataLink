@@ -9,11 +9,22 @@ self-installing updates (the AppImage tells you about a new version instead).
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 from pathlib import Path
 
 IS_WINDOWS = sys.platform == "win32"
 IS_LINUX = sys.platform.startswith("linux")
+
+
+def open_path(path) -> None:
+    """Open a file or folder in the desktop's file manager (Windows: its shell; Linux: xdg-open).
+    os.startfile only exists on Windows - calling it there raises AttributeError, which is why the app
+    goes through here (docs/linux.md)."""
+    if IS_WINDOWS:
+        os.startfile(str(path))  # type: ignore[attr-defined]
+    else:
+        subprocess.Popen(["xdg-open", str(path)], env=child_env())
 
 
 def data_root() -> Path:

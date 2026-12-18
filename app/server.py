@@ -143,7 +143,10 @@ def make_handler(app: "Companion"):
             path = app.clip_file(unquote(name))
             if not path:
                 return self.send_error(404)
-            size = path.stat().st_size
+            try:
+                size = path.stat().st_size
+            except OSError:
+                return self.send_error(404)      # listed, then deleted or moved: a clean 404, not a traceback
             start, end = 0, size - 1
             rng = self.headers.get("Range") or ""
             m = re.match(r"bytes=(\d*)-(\d*)$", rng.strip())
