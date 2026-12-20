@@ -174,5 +174,32 @@ class ExecHangarTests(unittest.TestCase):
         self.assertFalse(exechangar.config(None)["synced_by_you"])
 
 
+class GameTelemetryTerms(unittest.TestCase):
+    """CIG's Star Citizen Developer Terms for the telemetry service (app/sctelemetry/LICENSE): telemetry stays on the
+    player's PC (never pooled with other players), and no game action unless the player deliberately presses one."""
+    APP = Path(__file__).resolve().parent.parent / "app"
+
+    def test_group_code_never_touches_telemetry(self):
+        # What the group gets is built in these files; none of them may see the telemetry.
+        # AppState only holds the dashboard's display hook (telemetry_info -> its snapshot, which stays local).
+        for name in ("party.py", "nostr.py", "state.py", "intel.py", "mining.py", "servers.py", "players.py"):
+            lines = (self.APP / name).read_text(encoding="utf-8").lower().splitlines()
+            bad = [l.strip() for l in lines if "telemetry" in l and "telemetry_info" not in l]
+            self.assertEqual(bad, [], name)
+
+    def test_no_game_actions(self):
+        for p in self.APP.rglob("*.py"):
+            if "sctelemetry" in p.parts:
+                continue        # CIG's generated schema defines them; nothing may call them
+            src = p.read_text(encoding="utf-8")
+            for name in ("TriggerGameAction", "ListTriggerableActions"):
+                self.assertFalse(name in src, f"{p.name} uses {name}")
+
+    def test_only_localhost(self):
+        src = (self.APP / "telemetry.py").read_text(encoding="utf-8")
+        self.assertIn('f"127.0.0.1:', src)
+        self.assertNotIn("0.0.0.0", src)
+
+
 if __name__ == "__main__":
     unittest.main()

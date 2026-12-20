@@ -45,6 +45,9 @@
 | `mining_hq_quality` | 700 | A mined rock with an ore of this quality or better is a "quality rock" in the group's log, CSV and feed (0-1000; the Mining tab's slider) |
 | `mining_tally_since` | "" | Start of the group mining tally (UTC ISO), set by "Start a new tally"; "" = the last 12 hours |
 | `mining_ocr`, `mining_place` | true, "auto" | Read mining pings, rock scans and cargo off the screen; where you mine ("auto" = your last quantum jump, or a location slug) ([mining.md](mining.md)) |
+| `telemetry_on` | true | Follow the game's telemetry (5.0+) when it's on in the game ([telemetry.md](telemetry.md)) |
+| `telemetry_passphrase` | "" | The passphrase from the game's options. **A secret:** `Settings.public()` sends the dashboard `telemetry_passphrase_set` instead |
+| `telemetry_port` | 2942 | The game's local services port |
 | `wallet_ocr` | true | Read the balance off the mobiGlas, and claim fees and landing prices off the screen (`WalletReader`) |
 | `window_pos` | null | Control window `[x, y]`, saved on close |
 | `rtss_close_on_exit`, `rtss_prompted` | true, false | RivaTuner |

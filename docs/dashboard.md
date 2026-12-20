@@ -34,6 +34,7 @@ Each open tab gets a `Broadcaster` queue of up to 4000 messages; a tab that fall
 | `state` | `StatePusher`, at most every 0.5 s, **only when `AppState.dirty`** | `AppState.snapshot()` | `S = data`, then re-renders the active tab |
 | `event` | Each new feed item (live only) | one feed item `{ts, cat, kind, title, sev, alert, detail?}` | Appends to the feed; toast and beep for alerts |
 | `raw` | Each batch of new log lines (live only) | list of strings | Settings → Raw log |
+| `tm` | Game telemetry (telemetry.py), at most every 0.5 s while it changes, never during replay | `TelemetryClient.info()`: `{status, live, view}` | `S.telemetry = data`; redraws only the Overview telemetry card or the telemetry settings status |
 | `sample` | Every 2 s while the game runs and `perf_live` is on | `{t, cpu, ram_mb, fps?, shown_fps?}` | Appends to `samples` (up to 1800); perf "now" numbers and status pill |
 
 ## Performance rules (important)

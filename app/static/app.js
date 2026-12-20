@@ -89,6 +89,13 @@ function connect() {
     else if (it.sev === "bad" || it.sev === "good") toast(it.title, it.sev);
     if (activeTab === "overview" && visible()) renderFeed(true);
   });
+  es.addEventListener("tm", (e) => {     // game telemetry, up to twice a second while it changes
+    if (!S) return;
+    S.telemetry = JSON.parse(e.data);
+    if (!visible()) return;
+    if (activeTab === "overview") renderTelemetry();
+    else if (view() === "general") renderTmSettings();
+  });
   es.addEventListener("raw", (e) => {
     raw.push(...JSON.parse(e.data)); if (raw.length > 1500) raw = raw.slice(-1500);
     if (view() === "raw" && visible()) renderRaw();
@@ -189,6 +196,61 @@ function renderOverview() {
     tile("Contracts done", fmtN(eco.contracts_done), `+${fmtN(eco.rep)} rep`),
     tile("Blueprints", fmtN(S.blueprints.session.length), `${fmtN(S.blueprints.all.length)} all-time`),
   ].join(""));
+  renderTelemetry();
+}
+
+// ----------------------------------------------------------------- game telemetry (telemetry.py, 5.0+, local only)
+const TM_WORD = { on_foot: "on foot", eva: "EVA", seated: "seated", in_game: "in game", front_end: "main menu",
+  loading: "loading", nav: "NAV", navigation: "NAV", scm: "SCM", stealth: "stealth", traveling: "traveling",
+  aligning: "aligning", idle: "ready", cooldown: "cooling down", off: "off", quantum_navigation: "quantum",
+  major_flashing: "major", major_on: "major", minor_flashing: "minor", minor_on: "minor" };
+const tmWord = (w) => (w == null ? "" : TM_WORD[w] || String(w).replace(/_/g, " "));
+const pct = (v) => (v == null ? "-" : `${v}%`);
+const fmtEta = (s) => (s == null ? "" : s >= 60 ? `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s` : `${s}s`);
+function renderTelemetry() {
+  const T = S.telemetry, st = S.settings || {};
+  const pill = $("#tm-pill");
+  if (!T || !T.live || !T.view) {
+    pill.textContent = "telemetry off"; pill.className = "pill";
+    const why = !st.telemetry_on ? "Turned off in Settings."
+      : !st.telemetry_passphrase_set ? "Star Citizen 5.0 can show your ship and character here live. Set it up in Settings > General (Game telemetry)."
+      : T ? `Telemetry: ${T.status}.` : "";
+    html("#tm-body", `<div class="muted small">${esc(why)}</div>`);
+    return;
+  }
+  pill.textContent = "live"; pill.className = "pill good";
+  const v = T.view, me = v.me || {}, sh = v.ship, p = v.perf, c = v.contract, tiles = [];
+  if (sh) {
+    tiles.push(tile(sh.name || "Ship", sh.health == null ? "-" : esc(pct(sh.health)),
+      `hull${sh.shields != null ? ` · shields ${sh.shields}%${sh.faces && sh.faces.length > 1 ? ` (${sh.faces.join(" / ")})` : ""}` : ""}${sh.mode ? ` · ${tmWord(sh.mode)}` : ""}`));
+    if (sh.qt && sh.qt.state && sh.qt.state !== "off")
+      tiles.push(tile("Quantum", esc(tmWord(sh.qt.state)),
+        [sh.qt.dest, sh.qt.eta != null ? `ETA ${fmtEta(sh.qt.eta)}` : "", sh.qt.km != null ? `${fmtN(sh.qt.km)} km` : ""].filter(Boolean).join(" · ")));
+    tiles.push(tile("Fuel", esc(pct(sh.fuel_h)), `hydrogen${sh.fuel_q != null ? ` · quantum ${sh.fuel_q}%` : ""}${sh.speed != null ? ` · ${fmtN(sh.speed)} m/s` : ""}`));
+  }
+  if (v.me) {
+    tiles.push(tile("You", esc(pct(me.health)), [`oxygen ${pct(me.oxygen)}`, me.bpm ? `${me.bpm} bpm` : "",
+      tmWord(me.on), me.role && me.role !== "pilot" ? tmWord(me.role) : ""].filter(Boolean).join(" · ")));
+    const where = (me.where || []);
+    tiles.push(tile("Where", esc(where.length ? where[where.length - 1] : "-"),
+      [where.slice(0, -1).join(" > "), me.law, me.armistice ? "armistice" : ""].filter(Boolean).join(" · ")));
+    if (me.crime) tiles.push(tile("CrimeStat", `<span style="color:var(--bad)">${esc(me.crime)}</span>`, me.law || ""));
+    if (me.balance != null) tiles.push(tile("Balance", fmtN(me.balance), "aUEC"));
+  }
+  if (c) tiles.push(tile("Contract", esc(c.total ? `${c.done}/${c.total}` : "tracked"),
+    [c.title, c.objective].filter(Boolean).join(" · ")));
+  if (p) tiles.push(tile("Game FPS", esc(p.fps ?? "-"), [p.ping != null ? `ping ${p.ping} ms` : "", p.server_fps != null ? `server ${p.server_fps} fps` : "",
+    p.shard_name || ""].filter(Boolean).join(" · ")));
+  const warn = sh && sh.warn ? Object.entries(sh.warn) : [];
+  html("#tm-body", `<div class="tiles" style="margin-bottom:${warn.length ? 8 : 0}px">${tiles.join("")}</div>`
+    + (warn.length ? `<div class="small">${warn.map(([k, s]) => `<span class="pill ${s.startsWith("major") ? "bad" : "warn"}">${esc(k.toUpperCase())} ${esc(tmWord(s))}</span>`).join(" ")}</div>` : ""));
+}
+function renderTmSettings() {
+  const st = S.settings, T = S.telemetry;
+  $("#set-tm-on").checked = !!st.telemetry_on;
+  if (document.activeElement !== $("#set-tm-port")) $("#set-tm-port").value = st.telemetry_port || 2942;
+  $("#set-tm-pass").placeholder = st.telemetry_passphrase_set ? "saved - paste a new one to change it" : "paste from the game";
+  $("#tm-set-status").textContent = T ? T.status : "";
 }
 
 function renderFeed(fresh = false) {
@@ -1040,6 +1102,7 @@ function renderSettings() {
   $("#set-capture").checked = !!st.screen_capture;
   $("#set-namer").checked = st.server_name_ocr !== false;
   $("#set-wallet").checked = st.wallet_ocr !== false;
+  renderTmSettings();
   $("#set-mining").checked = st.mining_ocr !== false;
   $("#set-rtss-close").checked = st.rtss_close_on_exit !== false;
   $("#set-capture-mode").value = st.capture_mode || "game";
@@ -1146,6 +1209,15 @@ $("#history-live").onclick = backToLive;
 $("#set-capture").onchange = (e) => saveSettings({ screen_capture: e.target.checked });
 $("#set-namer").onchange = (e) => saveSettings({ server_name_ocr: e.target.checked });
 $("#set-wallet").onchange = (e) => saveSettings({ wallet_ocr: e.target.checked });
+$("#set-tm-on").onchange = (e) => saveSettings({ telemetry_on: e.target.checked });
+$("#set-tm-port").onchange = (e) => saveSettings({ telemetry_port: Number(e.target.value) || 2942 });
+$("#set-tm-save").onclick = async () => {
+  const el = $("#set-tm-pass"), pp = el.value.trim();
+  if (!pp) { toast("Paste the passphrase from the game first", "warn"); return; }
+  const r = await saveSettings({ telemetry_passphrase: pp, telemetry_on: true });
+  if (r && r.ok) { el.value = ""; toast("Passphrase saved - connecting to the game", "good"); }
+  else if (r) toast(r.error || "Couldn't save the passphrase", "bad");
+};
 $("#set-mining").onchange = (e) => saveSettings({ mining_ocr: e.target.checked });
 $("#set-rtss-close").onchange = (e) => saveSettings({ rtss_close_on_exit: e.target.checked });
 $("#set-ov-corner").onchange = (e) => saveSettings({ overlay_corner: e.target.value });

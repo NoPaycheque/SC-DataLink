@@ -12,10 +12,13 @@ SC DataLink is licensed under the Apache License 2.0 (see `LICENSE` and `NOTICE`
 | [websocket-client](https://github.com/websocket-client/websocket-client) | Relay connections | Apache-2.0 |
 | [python-mss](https://github.com/BoboTiG/python-mss), © Mickaël Schoentgen | Screen capture | MIT |
 | [PyWinRT](https://github.com/pywinrt/pywinrt) (`winrt-*` packages) | Windows OCR | MIT |
+| [gRPC for Python](https://github.com/grpc/grpc) (`grpcio`), © the gRPC authors | Connecting to Star Citizen's game telemetry | Apache-2.0 |
+| [Protocol Buffers](https://github.com/protocolbuffers/protobuf) (`protobuf`), © Google LLC | Reading game telemetry messages | BSD-3-Clause |
+| Star Citizen telemetry schema (`app/sctelemetry`), from the [Star Citizen SDK](https://github.com/cig-oss/starcitizen-sdk), © Cloud Imperium Games | The message format of the game's telemetry service | Star Citizen Developer Terms and Licence. Full text in `app/sctelemetry/LICENSE`; what was changed is in `app/sctelemetry/README.md` |
 | [PyInstaller](https://pyinstaller.org) bootloader (compiled from source) | Packs the app into one exe | GPL-2.0-or-later with the PyInstaller bootloader exception, which allows distributing the built program under any license |
 
 **Not bundled:**
 - **RivaTuner Statistics Server** (© Unwinder / Guru3D) is installed from Microsoft's winget catalogue only if the user agrees. It is not distributed with SC DataLink.
 - **Public Nostr relays** are third-party services the app connects to. No Nostr code is included; the protocol support is SC DataLink's own.
 
-Star Citizen® is a trademark of Cloud Imperium Rights LLC. SC DataLink is a fan-made tool, not affiliated with or endorsed by Cloud Imperium Games. It reads the game's log file and the screen, and never modifies or injects into the game.
+Star Citizen® is a trademark of Cloud Imperium Rights LLC. SC DataLink is a fan-made tool, not affiliated with or endorsed by Cloud Imperium Games. It reads the game's log file, the screen and (when you turn it on) the game's official telemetry service, and never modifies or injects into the game.

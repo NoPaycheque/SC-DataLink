@@ -4,7 +4,17 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
-## [0.19.12] - 2026-12-20
+## [0.20.0] - 2026-12-20
+### Added
+- **Live from the game: Star Citizen 5.0's official telemetry.** Star Citizen 5.0 can send your ship and character to companion apps while you play, and SC DataLink can now use it. Turn on **Game Telemetry** in the game (Options > Comms, FOIP, VR & Head Tracking, at the end of the list), copy its passphrase, and paste it under Settings > General > Game telemetry. Then:
+  - **Overview** gets a "Live from the game" card: your ship's hull and shields, quantum travel (destination and ETA), fuel and speed, warning lights, your health and oxygen, where you are, the jurisdiction and armistice, your CrimeStat, your tracked contract and your balance. With **Game Telemetry Debug Info** on in the game, it also shows FPS, ping, server FPS and the server's name.
+  - **Your balance is exact.** The Economy tab gets it straight from the game instead of reading the mobiGlas off the screen (that reading pauses while the telemetry gives the balance).
+  - **Death clips hold the fight, on foot too.** The game log only writes an on-foot death when you respawn, so those clips came too late (see 0.19.11). The telemetry reports your death when it happens, and the clip is saved like a ship death.
+
+  Why: CIG added this service in 5.0 for exactly this kind of app, and it's the game's own data rather than guesses from the log or the screen. **It stays on your PC:** nothing from it is shared with your group, and SC DataLink never sends anything to the game. That's what CIG's terms for the service require. Everything else works as before without it.
+
+  **New and not yet tested with the live game** (it was built from CIG's documentation and tested against a stand-in for the game). If the card says it's waiting or the passphrase was refused while the game runs with Game Telemetry on, please report it.
+
 ### Changed
 - **Checked against Star Citizen 5.0.** 5.0 went LIVE on 18 December. A real 5.0 session (from the PTU) was replayed through SC DataLink, and everything it reads still works: kills, your deaths, ship losses, shops and kiosks, server joins and errors, party, friends, jurisdiction, armistice and contract notifications, quantum arrivals, and the PC advisor's performance summaries. The 5.0 changes to the login line and the main-menu disconnect were already handled in 0.16.0. A few lines didn't come up in that session, so they're still unchecked on 5.0: leaving the pilot seat, choosing a quantum destination, retrieving a ship, med bed heals and failed contracts. If one of those stops showing, that's why.
 - **The PC advisor no longer names your upscaler on 5.0.** 5.0 stopped writing which upscaler it uses (the "FSR initialized" line) to Game.log. The advice still works, but says "upscaling at 67%" instead of "FSR at 67%".

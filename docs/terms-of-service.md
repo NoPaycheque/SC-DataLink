@@ -26,6 +26,7 @@ feature against this page **before** building it. `tests/test_tos_compliance.py`
 | Reads **your own screen** for your balance, mining scans, the server name and death screenshots | It reads what you're looking at, the way mining tools do |
 | FPS counter (PresentMon / Windows events), RivaTuner overlay through RTSS's own interface, OBS clips, USER.cfg editor, power plan and process priority | Standard PC tools. Nothing touches the game's files or memory. USER.cfg is the game's own user config |
 | PC advisor: on request, reads hardware info, Windows settings, OBS's config, the size of the game's shader cache folders and the performance summaries in your own Game.log, and suggests changes | It only reads the PC's own settings and changes nothing; the player makes every change. Nothing about the game's memory, files or other players ([pc-advisor.md](pc-advisor.md)) |
+| Reads Star Citizen's **official game telemetry** (5.0+) when the player turns it on in the game and pastes its passphrase: your ship, your character, your balance, your tracked contract | CIG made it for companion apps and publishes its terms (Star Citizen Developer Terms, `app/sctelemetry/LICENSE`). Those terms add rules: telemetry stays on the PC (never shared with the group), no automated game actions, only documented data. See [telemetry.md](telemetry.md) |
 | Uses community data: the Star Citizen Wiki for mining spawns, the exec hangar cycle | It's public data that doesn't come from the game |
 
 ## What SC DataLink does NOT do (removed in 0.19.4)
@@ -49,6 +50,7 @@ feature against this page **before** building it. `tests/test_tos_compliance.py`
 Ask three questions:
 1. Is it information the game already **shows you**, or is it about **you**?
 2. Would sharing it be the same as a player **saying it** in voice chat?
-3. Does it leave the game's memory, files, input and network alone, and RSI's website too?
+3. Does it leave the game's memory, files, input and network alone, and RSI's website too? (The one exception is the
+   game's own telemetry service, used only the way CIG's terms for it allow: [telemetry.md](telemetry.md).)
 
 If any answer is no, don't build it.

@@ -17,6 +17,7 @@ These docs are for whoever works on the code next, a person or an LLM. They expl
 | [mining.md](mining.md) | the Mining tab: signature decoding, spawn data per location (and updating it each patch), reading the mining HUD |
 | [usercfg.md](usercfg.md) | the game's USER.cfg settings on Settings → Performance: what the game accepts, how "applied / ignored" is read from Game.log |
 | [pc-advisor.md](pc-advisor.md) | Settings → PC advisor: the on-request PC scan, every check and why it matters |
+| [telemetry.md](telemetry.md) | Star Citizen 5.0's official game telemetry: the protocol, what the app uses it for, and CIG's terms for it (local only, no game actions) |
 | [clips.md](clips.md) | game clips through OBS's replay buffer: setup, automatic clips, the OBS WebSocket protocol |
 | [linux.md](linux.md) | running on Linux: the AppImage, running from source, what's Windows-only, the Linux CI |
 | [releasing.md](releasing.md) | building, signing and publishing a release, and the antivirus-safe build |
@@ -29,6 +30,6 @@ These docs are for whoever works on the code next, a person or an LLM. They expl
 - **What you see:**
   - a small **Tk control window**; closing it stops everything;
   - a **local web dashboard** at `http://127.0.0.1:3970`, which gets live updates over Server-Sent Events.
-- **Everything comes from the log**, plus a little screen OCR of your own screen (server names, death screenshots, mining scans, your balance) and process stats. The game itself is never touched, injected into or read from memory.
+- **Everything comes from the log**, plus the game's official telemetry when the player turns it on (5.0+, local only, [telemetry.md](telemetry.md)), plus a little screen OCR of your own screen (server names, death screenshots, mining scans, your balance) and process stats. The game itself is never touched, injected into or read from memory.
 - **Sharing:** players in a group (the same group code, made with "Create group") share sightings through public Nostr relays. A group can also use its own relay. There's no server to run and no port forwarding. Messages are end-to-end encrypted and signed.
 - **Updates** come from the public GitHub releases. They are signed with an Ed25519 key that never leaves the publisher's PC.

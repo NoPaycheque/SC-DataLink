@@ -45,6 +45,7 @@ class AppState:
         self.wallet = None          # WalletReader, set by core
         self.clips = None           # Clips (OBS replay buffer), set by core
         self.mining_view = None     # callable -> the Mining tab's data (core.mining_info), set by core
+        self.telemetry_info = None  # callable -> game telemetry status + view (TelemetryClient.info), set by core
         self.mining_remote = None   # callable (peer, payload) -> the stored record if new (core.mining_remote)
         self.mining_resend = False  # a member came online: re-send our mining records (core's party loop)
         self.clips_view = None      # callable -> the Clips card's data (core.clips_info), set by core
@@ -1174,7 +1175,8 @@ class AppState:
                 "intel": {"threats": self.intel.threats()} if self.intel else None,
                 "party": self.party_status(),
                 "update": self.update_info(),
-                "settings": self.settings.values,
+                "settings": self.settings.public(),
+                "telemetry": self.telemetry_info() if self.telemetry_info else None,
                 "history": self.history_info(),
                 "default_nostr_relays": DEFAULT_NOSTR_RELAYS,
             }

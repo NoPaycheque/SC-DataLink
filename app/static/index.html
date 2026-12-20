@@ -49,6 +49,10 @@
   <!-- OVERVIEW -->
   <section id="tab-overview" class="tab active">
     <div class="tiles" id="tiles"></div>
+    <div class="card" id="tm-card">
+      <div class="card-head"><h2>Live from the game</h2><span class="pill" id="tm-pill">telemetry</span></div>
+      <div id="tm-body"></div>
+    </div>
     <div class="card">
       <div class="card-head">
         <h2>Live feed</h2>
@@ -451,6 +455,28 @@
           <label>Keep last N session log folders <input type="number" id="set-keep" min="1" max="200"></label>
           <label>Dashboard port (restart app to apply) <input type="number" id="set-port" min="1024" max="65535"></label>
           <div class="row"><button id="open-session">Open session logs</button><button id="open-data">Open data folder</button></div>        </div>
+      </div>
+    </div>
+    <div class="card" id="tm-settings">
+      <div class="card-head"><h2>Game telemetry (Star Citizen 5.0+)</h2><span class="muted small" id="tm-set-status"></span></div>
+      <div class="note small" style="margin-top:0">Star Citizen 5.0 can send your ship and character to companion apps
+        while you play: hull and shields, quantum travel, fuel, health, location, CrimeStat, your tracked contract and your
+        balance. SC DataLink then shows them under <b>Overview</b>, records your exact balance (instead of reading the
+        mobiGlas), and saves death clips at the moment you die, on foot too.
+        <br><b>It stays on this PC.</b> Nothing from the telemetry is shared with your group. SC DataLink only reads it:
+        it never sends anything to the game.</div>
+      <ol class="small muted" style="margin:6px 0 10px 18px;padding:0">
+        <li>In Star Citizen: <b>Options &gt; Comms, FOIP, VR &amp; Head Tracking</b>, scroll to the end, set
+          <b>Game Telemetry</b> to <b>Yes</b>. Optional: <b>Game Telemetry Debug Info</b> = Yes adds FPS, ping and the
+          server name. Leave <b>Local Services Access</b> on <b>Local Only</b>.</li>
+        <li>Click <b>Game Telemetry Passphrase</b> to copy it, and paste it below.</li>
+      </ol>
+      <div class="form">
+        <label class="toggle"><input type="checkbox" id="set-tm-on"> use the game's telemetry when it's on</label>
+        <label>Passphrase <span class="row"><input type="password" id="set-tm-pass" autocomplete="off" spellcheck="false"
+          maxlength="128" style="width:220px" placeholder="paste from the game">
+          <button id="set-tm-save" type="button">Save</button></span></label>
+        <label>Port (the game's default is 2942) <input type="number" id="set-tm-port" min="1024" max="65535"></label>
       </div>
     </div>
     <div class="card"><div class="card-head"><h2>Detected installs</h2></div><table class="tbl" id="installs"></table></div>

@@ -62,7 +62,13 @@ DEFAULT_SETTINGS = {
     "rtss_prompted": False,       # asked once whether to install RivaTuner
     "capture_mode": "game",     # "game" = find the Star Citizen window on any monitor; "monitor" = always capture_monitor
     "capture_monitor": 1,       # used for mode "monitor", or when the game window can't be found (1 = primary)
+    "telemetry_on": True,       # follow Star Citizen's official telemetry (5.0+) while the game serves it (telemetry.py)
+    "telemetry_passphrase": "", # the passphrase from the game's options. A secret: never sent to the dashboard or group
+    "telemetry_port": 2942,     # the game's local services port (grpc.client.server.port)
 }
+
+# Secrets: Settings.public() blanks them for the dashboard and adds "<key>_set": True/False instead.
+SECRET_SETTINGS = ("telemetry_passphrase",)
 
 
 def resource_path(*parts: str) -> Path:
@@ -131,6 +137,14 @@ class Settings:
 
     def get(self, key):
         return self.values.get(key, DEFAULT_SETTINGS.get(key))
+
+    def public(self) -> dict:
+        """The settings for the dashboard: secrets replaced by whether they're set."""
+        out = dict(self.values)
+        for k in SECRET_SETTINGS:
+            out[k + "_set"] = bool(out.get(k))
+            out[k] = ""
+        return out
 
     def update(self, changes: dict) -> dict:
         with self._lock:

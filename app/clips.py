@@ -41,6 +41,7 @@ QUALITIES = {"Stream": "Same as stream", "Small": "High (smaller files)", "HQ": 
              "Lossless": "Lossless (huge files)"}
 EVENT_OUTPUTS = 1 << 6      # obs-websocket EventSubscription.Outputs (ReplayBufferSaved, ReplayBufferStateChanged)
 MAX_DEFER = 40.0            # s - a fight keeps pushing the auto-save back, but never this far past its first event
+TELEMETRY_DEATH_COVERS = 900.0   # s - a death the telemetry reported covers the log's on-foot death line (at respawn)
 
 
 # ------------------------------------------------------------------ starting OBS
@@ -414,6 +415,7 @@ class Clips(threading.Thread):
         self.recent: list[dict] = []          # clips saved this run, newest first
         self._pending_names: list[str] = []   # reasons of saves we asked for, oldest first
         self._auto: dict | None = None        # {"due", "first", "reasons"} - a scheduled automatic save
+        self._telemetry_death = 0.0           # when the game telemetry last reported your death (time.time())
         self._applied: tuple | None = None    # (seconds, quality) last written to OBS
         self._checked = 0.0                   # last time the replay buffer's state was checked
         self._lock = threading.Lock()
@@ -434,6 +436,8 @@ class Clips(threading.Thread):
             return
         if not self.settings.get("clips_on") or not self.settings.get(key):
             return
+        if kind == "foot_death" and time.time() - self._telemetry_death < TELEMETRY_DEATH_COVERS:
+            return     # the telemetry reported this death when it happened, and that clip holds the fight
         delay = 0.0 if kind == "foot_death" else max(5.0, min(30.0, float(self.settings.get("clip_delay") or 12)))
         now = time.time()
         with self._lock:
@@ -443,6 +447,12 @@ class Clips(threading.Thread):
                 self._auto["due"] = now if delay == 0 else min(now + delay, self._auto["first"] + MAX_DEFER)
                 if reason not in self._auto["reasons"]:
                     self._auto["reasons"].append(reason)
+
+    def telemetry_death(self):
+        """The game's telemetry (5.0+) says you died, right now - on foot too, which the log only writes at respawn.
+        Saved like a ship death (with the aftermath delay); the log's later on-foot death line then adds no clip."""
+        self._telemetry_death = time.time()
+        self.auto("death", "Died")
 
     def _remember_dir(self, folder: str):
         """Keep OBS's recording folder in the settings, for the clip browser while OBS is closed."""

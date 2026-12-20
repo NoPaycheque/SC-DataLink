@@ -1,0 +1,350 @@
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
+"""Star Citizen's official game telemetry (5.0+): docs/telemetry.md.
+
+The game can host a local gRPC service, GameTelemetryService, on 127.0.0.1:2942. The player turns it on in the game
+(Options > Comms, FOIP, VR & Head Tracking > Game Telemetry) and pastes the passphrase shown there into SC DataLink.
+Every call sends "authorization: Bearer <passphrase>". The service streams a frame about 20 times a second: the
+player's vitals, location, CrimeStat, tracked contract and balance, the vehicle they control, and events such as
+death. The schema is CIG's (app/sctelemetry, under the Star Citizen Developer Terms and Licence).
+
+CIG's terms decide what this module may do:
+- **Telemetry stays on this PC.** Nothing from it goes to the group (party.py / Nostr): no frame, value or event.
+  It only feeds the local dashboard, the local wallet ledger and local OBS clips. AppState's outbox never sees it.
+- **No game actions.** The service's action calls aren't used: a display update must never trigger a gameplay
+  action, and actions need a deliberate press by the player (tests/test_tos_compliance.py checks this).
+- **Wrong passphrase: stop.** A retry with the old passphrase fails again (and a burst of them locks the service
+  for a second), so after UNAUTHENTICATED nothing is tried until the player enters another passphrase.
+"""
+from __future__ import annotations
+
+import logging
+import re
+import threading
+import time
+
+log = logging.getLogger(__name__)
+
+DEFAULT_PORT = 2942
+METHOD = "/sc.game.telemetry.v1.GameTelemetryService/TelemetryStream"
+RETRY_S = (2.0, 3.0, 5.0, 10.0)   # waits between connection attempts while the game isn't serving
+PUSH_EVERY = 0.5                   # s - at most this often to the dashboard (the stream runs at ~20 Hz)
+STALE_S = 5.0                      # s without a frame while connected: the stream is frozen (game loading / paused)
+BALANCE_STABLE_S = 3.0             # s a new balance must hold before it's recorded (see TelemetryClient._balance)
+_SEAT_ID = re.compile(r"_\d{6,}$")
+
+
+def load_schema():
+    """(grpc, api_pb2, types_pb2), or raises ImportError if gRPC / protobuf aren't available."""
+    import grpc  # noqa: PLC0415 - optional at import time: the rest of the app works without it
+
+    from .sctelemetry import api_pb2, types_pb2  # noqa: PLC0415
+    return grpc, api_pb2, types_pb2
+
+
+# ------------------------------------------------------------------ frame -> view
+def _enum(enum_type, value, prefix: str) -> str | None:
+    """VEHICLE_MASTER_MODE_SCM -> "scm". None for UNSPECIFIED or a value newer than our schema."""
+    try:
+        name = enum_type.Name(value)
+    except ValueError:
+        return None
+    name = name[len(prefix):] if name.startswith(prefix) else name
+    return None if name == "UNSPECIFIED" else name.lower()
+
+
+def _pct(gauge) -> int | None:
+    return round(100 * gauge.current / gauge.max) if gauge.max > 0 else None
+
+
+def _r(v, n: int = 0):
+    v = round(float(v), n)
+    return int(v) if n == 0 else v
+
+
+def _name(loc) -> str:
+    return loc.display_name or loc.id
+
+
+def frame_view(f, types, contract: dict) -> dict:
+    """One TelemetryStreamResponse -> the small dict the dashboard shows. `contract` keeps the tracked contract's
+    details between frames (the game sends them once per revision); it's updated in place."""
+    v: dict = {}
+    g = f.game
+    v["game"] = {"state": _enum(types.GameState, g.state, "GAME_STATE_"), "menu": g.menu_open, "mode": g.game_mode or None}
+    if g.HasField("debug"):
+        d = g.debug
+        p = {"fps": _r(d.fps), "frame_ms": _r(d.frame_time_ms, 1), "main_ms": _r(d.main_thread_ms, 1),
+             "render_ms": _r(d.render_thread_ms, 1)}
+        if d.HasField("gpu_ms"):
+            p["gpu_ms"] = _r(d.gpu_ms, 1)
+        if d.HasField("vram"):
+            p["vram"] = [d.vram.used_mb, d.vram.budget_mb]
+        if d.HasField("network"):
+            p["ping"], p["loss"] = _r(d.network.ping_ms), _r(d.network.packet_loss_percent, 1)
+        if d.HasField("server"):
+            p["server_fps"] = _r(d.server.fps)
+        if d.HasField("shard_id"):
+            p["shard"] = d.shard_id
+        if d.HasField("shard_name"):
+            p["shard_name"] = d.shard_name
+        v["perf"] = p
+    if f.HasField("actor"):
+        a, st, vit = f.actor, f.actor.state, f.actor.vitals
+        me = {"health": _pct(vit.health), "oxygen": _pct(vit.oxygen), "hunger": _pct(vit.hunger),
+              "thirst": _pct(vit.thirst), "temp": _r(vit.body_temperature.current, 1), "bpm": _r(vit.heart_rate),
+              "intox": vit.intoxication_level,
+              "on": _enum(types.ActorLocomotionState, st.locomotion, "ACTOR_LOCOMOTION_STATE_"),
+              "role": _enum(types.ActorCrewRole, st.crew_role, "ACTOR_CREW_ROLE_"),
+              "seat": _SEAT_ID.sub("", st.seat_name) or None, "crime": st.crime_stat,
+              # the balance before the server sent the player is a placeholder 0
+              "balance": int(st.uec_balance) if st.player_name else None,
+              "ext_temp": _r(a.environment.external_temperature), "breathable": a.environment.breathable_atmosphere}
+        if st.HasField("operator_mode"):
+            me["mode"] = _enum(types.ActorOperatorMode, st.operator_mode, "ACTOR_OPERATOR_MODE_")
+        if st.HasField("location"):
+            loc = st.location
+            me["where"] = [_name(x) for x in loc.hierarchy]
+            me["law"] = _name(loc.jurisdiction) if loc.HasField("jurisdiction") else None
+            me["armistice"] = loc.armistice_zone
+        v["me"] = me
+        if st.HasField("tracked_contract"):
+            tc = st.tracked_contract
+            if tc.HasField("details"):
+                d = tc.details
+                contract.clear()
+                contract.update({"rev": tc.revision, "title": d.title, "giver": d.giver_name or None,
+                                 "objective": d.current_objective.text if d.HasField("current_objective") else None,
+                                 "done": d.objectives_completed, "total": d.objectives_total,
+                                 "ends": int(d.ends_at_unix_ms) if d.HasField("ends_at_unix_ms") else None})
+            if contract.get("rev") == tc.revision:
+                v["contract"] = {k: x for k, x in contract.items() if k != "rev"}
+        else:
+            contract.clear()
+    if f.HasField("vehicle") and f.vehicle.HasField("state"):
+        s = f.vehicle.state
+        ship = {"name": s.name or s.class_name, "class": s.class_name, "maker": s.manufacturer or None,
+                "lights": s.lights_enabled}
+        if s.HasField("health"):
+            ship["health"] = _r(100 * s.health)
+        if s.HasField("shields"):
+            ship["shields"] = _r(100 * s.shields.level)
+            ship["faces"] = [_r(100 * x) for x in s.shields.faces]
+        if s.HasField("master_mode"):
+            ship["mode"] = _enum(types.VehicleMasterMode, s.master_mode.mode, "VEHICLE_MASTER_MODE_")
+            ship["spooled"] = s.master_mode.spooled
+        if s.HasField("quantum_travel"):
+            q = s.quantum_travel
+            qt = {"state": _enum(types.QuantumTravelState, q.state, "QUANTUM_TRAVEL_STATE_"),
+                  "spool": _r(100 * q.spool_ratio), "cal": _r(100 * q.calibration_ratio)}
+            if q.HasField("destination"):
+                qt["dest"] = _name(q.destination)
+            if q.HasField("eta_seconds"):
+                qt["eta"] = _r(q.eta_seconds)
+            if q.HasField("remaining_distance_m"):
+                qt["km"] = _r(q.remaining_distance_m / 1000)
+            ship["qt"] = qt
+        if s.HasField("flight"):
+            fl = s.flight
+            ins = fl.instruments
+            ship["speed"] = _r(ins.speed)
+            ship["fuel_h"] = _r(100 * ins.hydrogen_fuel)
+            if ins.HasField("quantum_fuel"):
+                ship["fuel_q"] = _r(100 * ins.quantum_fuel)
+            ship["landed"] = fl.state.is_landed
+            if fl.state.HasField("gear"):
+                ship["gear"] = _enum(types.VehicleComponentDeploymentState, fl.state.gear,
+                                     "VEHICLE_COMPONENT_DEPLOYMENT_STATE_")
+        if s.HasField("annunciators"):
+            an = s.annunciators
+            warn = {}
+            for fld in an.DESCRIPTOR.fields:
+                state = _enum(types.VehicleAnnunciator.AnnunciatorState, getattr(an, fld.name), "ANNUNCIATOR_STATE_")
+                if state and state not in ("nominal", "off"):
+                    warn[fld.name] = state
+            ship["warn"] = warn
+        v["ship"] = ship
+    v["events"] = [e for e in (_enum(types.GameEvent.GameEventType, ev.type, "GAME_EVENT_TYPE_")
+                               for ev in f.events.events) if e]
+    return v
+
+
+# ------------------------------------------------------------------ client
+class TelemetryClient(threading.Thread):
+    """Follows the game's telemetry stream while it's on, reconnecting when the game starts again.
+
+    config() -> (enabled, passphrase, port). Callbacks run on this thread:
+      on_view()          the view changed (at most every PUSH_EVERY s)
+      on_event(kind)     a game event: "actor_dead", "actor_downed", "actor_respawn", ...
+      on_balance(value)  the aUEC balance changed and held for BALANCE_STABLE_S
+    """
+
+    def __init__(self, stop: threading.Event, config, on_view=None, on_event=None, on_balance=None):
+        super().__init__(name="Telemetry", daemon=True)
+        self.stop_event = stop
+        self.config = config
+        self.on_view = on_view or (lambda: None)
+        self.on_event = on_event or (lambda kind: None)
+        self.on_balance = on_balance or (lambda value: None)
+        self.status = "starting"
+        self.view: dict = {}
+        self.frames = 0
+        self.last_frame = 0.0
+        self._wake = threading.Event()
+        self._call = None
+        self._lock = threading.Lock()
+        self._bad_key = None          # (passphrase, port) the game refused: not retried until it changes
+        self._contract: dict = {}
+        self._pushed = 0.0
+        self._pushed_view = None
+        self._bal_cand: tuple | None = None    # (value, since)
+        self._bal_saved: int | None = None
+
+    # ------------------------------------------------------------ control
+    def reconfigure(self):
+        """The settings changed: drop the current stream and start over with the new ones."""
+        self._bad_key = None
+        self._cancel()
+        self._wake.set()
+
+    def close(self):
+        self._cancel()
+        self._wake.set()
+
+    def _cancel(self):
+        with self._lock:
+            call = self._call
+        if call is not None:
+            try:
+                call.cancel()
+            except Exception:  # noqa: BLE001 - already finished
+                pass
+
+    # ------------------------------------------------------------ state
+    @property
+    def live(self) -> bool:
+        return bool(self.last_frame) and time.time() - self.last_frame < STALE_S
+
+    def balance_live(self) -> bool:
+        """True while the stream gives the balance, so the mobiGlas doesn't need reading (wallet.py)."""
+        return self.live and (self.view.get("me") or {}).get("balance") is not None
+
+    def info(self) -> dict:
+        """For the dashboard: status, and the latest view while live."""
+        live = self.live
+        status = self.status
+        if status == "live" and not live:
+            status = "connected - no data right now (loading, or the game is paused)"
+        return {"status": status, "live": live, "view": self.view if live else None}
+
+    # ------------------------------------------------------------ thread
+    def run(self):
+        try:
+            grpc, api, types = load_schema()
+        except Exception as e:  # noqa: BLE001 - a broken install mustn't stop the rest of the app
+            self.status = f"unavailable ({e.__class__.__name__}: {e})"
+            log.warning("game telemetry unavailable: %s", e)
+            return
+        fails = 0
+        while not self.stop_event.is_set():
+            enabled, passphrase, port = self.config()
+            key = (passphrase, port)
+            if not enabled:
+                self.status = "off"
+            elif not passphrase:
+                self.status = "needs the passphrase from the game"
+            elif key == self._bad_key:
+                pass        # status already says why; wait for another passphrase
+            else:
+                self.status = "connecting"
+                try:
+                    self._stream(grpc, api, types, passphrase, port)
+                    fails = 0
+                except grpc.RpcError as e:
+                    fails = self._failed(grpc, e, key, fails)
+                except Exception as e:  # noqa: BLE001 - keep the thread alive whatever a frame holds
+                    log.exception("game telemetry stream failed")
+                    self.status = f"error: {e.__class__.__name__}"
+                    fails += 1
+                self.last_frame = 0.0
+                self._pushed_view = None
+                self.on_view()
+                if self.stop_event.is_set():
+                    break
+                self._wake.wait(RETRY_S[min(fails, len(RETRY_S)) - 1] if fails else RETRY_S[0])
+                self._wake.clear()
+                continue
+            self._wake.wait(2.0)
+            self._wake.clear()
+
+    def _failed(self, grpc, e, key, fails: int) -> int:
+        code = e.code() if hasattr(e, "code") else None
+        if code == grpc.StatusCode.UNAUTHENTICATED:
+            self._bad_key = key
+            self.status = "the game refused the passphrase - copy it again from the game's options"
+            return fails
+        if code == grpc.StatusCode.CANCELLED:
+            return 0                                      # settings changed, or closing
+        if code == grpc.StatusCode.RESOURCE_EXHAUSTED:
+            self.status = "the game is pausing logins for a moment"
+            return max(fails, 1)
+        if code == grpc.StatusCode.UNAVAILABLE:
+            detail = (e.details() or "") if hasattr(e, "details") else ""
+            if "passphrase" in detail.lower():
+                self.status = "the game has no passphrase yet - open its telemetry options"
+            else:
+                self.status = "waiting for Star Citizen (with Game Telemetry on)"
+            return fails + 1
+        self.status = f"error: {code.name if code else e}"
+        return fails + 1
+
+    def _stream(self, grpc, api, types, passphrase: str, port: int):
+        channel = grpc.insecure_channel(f"127.0.0.1:{int(port)}", options=[("grpc.enable_http_proxy", 0)])
+        try:
+            stream = channel.unary_stream(METHOD, request_serializer=api.TelemetryStreamRequest.SerializeToString,
+                                          response_deserializer=api.TelemetryStreamResponse.FromString)
+            call = stream(api.TelemetryStreamRequest(), metadata=(("authorization", f"Bearer {passphrase}"),))
+            with self._lock:
+                self._call = call
+            if self.stop_event.is_set():
+                call.cancel()
+            for frame in call:
+                self._frame(frame, types)
+        finally:
+            with self._lock:
+                self._call = None
+            channel.close()
+
+    def _frame(self, frame, types):
+        now = time.time()
+        if not self.last_frame:
+            log.info("game telemetry connected")
+        self.status = "live"
+        self.last_frame = now
+        self.frames += 1
+        v = frame_view(frame, types, self._contract)
+        for kind in v.pop("events"):
+            try:
+                self.on_event(kind)
+            except Exception:  # noqa: BLE001
+                log.exception("telemetry event handler")
+        self._balance((v.get("me") or {}).get("balance"), now)
+        self.view = v
+        if v != self._pushed_view and now - self._pushed >= PUSH_EVERY:
+            self._pushed, self._pushed_view = now, v
+            self.on_view()
+
+    def _balance(self, value: int | None, now: float):
+        """Record a new balance once it has held for BALANCE_STABLE_S. The wait matters for the Economy tab: it
+        explains balance changes with the purchases in the log, so a reading must come after the purchase's log
+        line, never between the money leaving and the line being written."""
+        if value is None:
+            return
+        if self._bal_cand is None or self._bal_cand[0] != value:
+            self._bal_cand = (value, now)
+        elif value != self._bal_saved and now - self._bal_cand[1] >= BALANCE_STABLE_S:
+            self._bal_saved = value
+            try:
+                self.on_balance(value)
+            except Exception:  # noqa: BLE001
+                log.exception("telemetry balance handler")

@@ -18,6 +18,7 @@ REM Don't let pip replace it with the stock wheel: only install PyInstaller if i
   --version-file build\version_info.txt ^
   --add-data "app\static;app\static" ^
   --add-data "app\data;app\data" ^
+  --add-data "app\sctelemetry;app\sctelemetry" ^
   --add-binary "vendor\PresentMon.exe;vendor" ^
   --add-data "vendor\PresentMon-LICENSE.txt;vendor" ^
   --add-data "LICENSE;." ^
@@ -27,6 +28,8 @@ REM Don't let pip replace it with the stock wheel: only install PyInstaller if i
   --hidden-import psutil ^
   --hidden-import mss ^
   --hidden-import websocket ^
+  --hidden-import grpc ^
+  --hidden-import app.sctelemetry.api_pb2 ^
   --collect-all winrt ^
   run.py || exit /b 1
 echo.

@@ -39,7 +39,7 @@ reports from Linux players are very welcome.
 ## What's inside
 | Tab | What it shows |
 |---|---|
-| Overview | Headline numbers and the live feed |
+| Overview | Headline numbers, the live feed, and **Live from the game** (Star Citizen 5.0+ telemetry, when you turn it on: your ship's hull, shields, quantum travel and fuel, your health, location, CrimeStat, tracked contract and balance) |
 | Combat | Your deaths and downs, and the fights you were in: your ships destroyed and ships you destroyed (other people's fights aren't shown) |
 | Servers | The server you're on and whether you've **already been there this session**, plus this session's servers |
 | Economy | Where your money goes: purchases, your balance (read off the mobiGlas), claims, repairs and refuels, other income, what each of your ships has cost you in losses and claims, contracts |
@@ -78,6 +78,10 @@ Turn it on in the control window or on the Performance tab.
 ## Your data
 Everything stays on your PC, in `%LOCALAPPDATA%\SCDataLink\`. That's your settings, contacts, server names, blueprint log, and a log folder for each run, of which the newest 10 are kept.
 
+**Game telemetry (Star Citizen 5.0+):** if you turn on *Game Telemetry* in the game and paste its passphrase into SC DataLink, the app reads the game's official local telemetry service (on your own PC, `127.0.0.1`). It uses it for the "Live from the game" card, your exact balance on the Economy tab, and death clips. **None of it is shared with your group or sent anywhere,** the passphrase stays in your settings file, and SC DataLink never sends commands to the game. Turn it off any time in Settings, or in the game.
+
+Questions about support or privacy: open an issue at https://github.com/NoPaycheque/SC-DataLink/issues.
+
 The app only goes online for these (it never contacts RSI's website or game services):
 - group messages, which are encrypted;
 - update checks with GitHub;
@@ -97,4 +101,4 @@ Developer docs: [docs/](docs/README.md) covers architecture, every log marker, t
 - **Credit:** if you redistribute it or build on it, include the [NOTICE](NOTICE) file and credit SC DataLink with a link to this repository.
 - **Bundled components:** see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
-Star Citizen® is a trademark of Cloud Imperium Rights LLC. SC DataLink is a fan-made tool, not affiliated with or endorsed by Cloud Imperium Games.
+Star Citizen® is a trademark of Cloud Imperium Rights LLC. SC DataLink is a fan-made tool, independent and not affiliated with, endorsed or supported by Roberts Space Industries or Cloud Imperium Games. The telemetry schema in `app/sctelemetry/` comes from CIG's Star Citizen SDK and is under the Star Citizen Developer Terms and Licence (see that folder).

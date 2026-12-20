@@ -1,0 +1,62 @@
+# Game telemetry (Star Citizen 5.0+)
+
+Star Citizen 5.0 added an **official** local telemetry service for companion apps and hardware: `GameTelemetryService`,
+a gRPC server the game client hosts on the player's PC. CIG documents it in the Star Citizen SDK
+([developers.robertsspaceindustries.com/sc/sdk/5.0.0/telemetry](https://developers.robertsspaceindustries.com/sc/sdk/5.0.0/telemetry/),
+SDK source and schema: [github.com/cig-oss/starcitizen-sdk](https://github.com/cig-oss/starcitizen-sdk)).
+`app/telemetry.py` follows it.
+
+## How the player turns it on
+1. In the game: **Options > Comms, FOIP, VR & Head Tracking**, end of the list: **Game Telemetry** = Yes.
+   **Game Telemetry Debug Info** = Yes adds FPS, ping, server FPS and the shard name. **Local Services Access** stays
+   **Local Only**.
+2. **Game Telemetry Passphrase** copies the passphrase. The player pastes it into Settings > General > Game telemetry.
+
+The same switches exist as cvars (`server.game.telemetry.enabled`, `server.game.telemetry.passphrase`,
+`server.game.telemetry.debug.displayinfo`, `grpc.client.server.port`). SC DataLink doesn't set them: the player does,
+in the game.
+
+## Protocol (schema `sc.game.telemetry.v1`, SDK sc-5.0.4)
+- **Where:** `127.0.0.1:2942` (port: `grpc.client.server.port`). Plain gRPC, no TLS.
+- **Passphrase:** every call sends the metadata `authorization: Bearer <passphrase>`.
+  - `UNAUTHENTICATED`: missing or wrong. **Don't retry the same one** (it fails again). The client waits until the
+    player saves another passphrase. "Regenerate" in the game also closes open streams with this.
+  - `RESOURCE_EXHAUSTED`: a burst of wrong passphrases; every call fails for up to a second.
+  - `UNAVAILABLE`: the game isn't running / serving, or has no passphrase yet.
+- **RPCs:** `TelemetryStream` (server streaming, ~20 frames a second), `ListTriggerableActions` and `TriggerGameAction`.
+  **SC DataLink only uses `TelemetryStream`.**
+- **A frame** (`TelemetryStreamResponse`): `header` (sequence, game time), `game` (state, menu, mode, optional `debug`),
+  and, while they apply, `actor` (vitals, locomotion, seat, crew role, operator mode, balance, location hierarchy,
+  jurisdiction, armistice, CrimeStat, tracked contract, handle), `vehicle` (name, class, health, shields, master mode,
+  quantum travel, fuel, flight state, power, warning lights), `weapons`, `turret`, `force_feedback`, and `events`
+  (spawn, death, downed, respawn, enter / leave seat).
+- **Tracked contract:** the details come once per revision; keep the last ones until the revision changes.
+- **Compatibility:** CIG promises none between patches. After a patch, refresh the schema
+  (`tools/update_telemetry_proto.py <unpacked SDK>`, see `app/sctelemetry/README.md`) and run `tests/test_telemetry.py`.
+
+## What SC DataLink does with it
+| Use | Where |
+|---|---|
+| The **Live from the game** card on Overview: ship (hull, shields, master mode), quantum travel (state, destination, ETA), fuel and speed, warning lights, your health, oxygen, location, jurisdiction, CrimeStat, tracked contract, balance, FPS / ping / server FPS / shard name | `TelemetryClient.info()` -> snapshot `telemetry`, and the small `tm` SSE message (at most twice a second) |
+| **Exact balance** for the Economy tab, recorded once it has held for 3 s (so the purchase's log line is already in). While it's live, the mobiGlas isn't read for the balance | `Companion._telemetry_balance` -> `WalletLedger.add_balance`; `WalletReader` paused by `balance_live()` |
+| **Death clips at the moment you die**, on foot too (the log only writes an on-foot death at respawn). The log's later on-foot death line then adds no clip | `Companion._telemetry_event` -> `Clips.telemetry_death` |
+
+Everything else (kills, deaths in the stats, server history, the group) still comes from `Game.log`, so the app works
+the same without telemetry.
+
+## CIG's terms (the Star Citizen Developer Terms and Licence, `app/sctelemetry/LICENSE`)
+These are binding for any tool that connects to the game. What they mean here:
+- **Telemetry stays on the player's PC.** "Keep telemetry on the player's device… Do not… pool telemetry across
+  players." **Nothing from the telemetry may reach the group**: not into AppState's outbox, intel, mining records,
+  server names or the location / ship that group records carry. That's why the shard name is only shown, not saved as
+  the server's name, and why "flying now" still comes from the log. `tests/test_tos_compliance.py` checks that the
+  group code never touches it.
+- **No automated game actions.** "A display may update automatically in response to telemetry. That update must never
+  trigger a gameplay action." Actions may only be sent when the player deliberately presses something. SC DataLink
+  sends none (the test suite fails if `TriggerGameAction` appears in app code). Saving an OBS clip isn't a game action.
+- **Only documented data and purposes,** "for hardware integration and for companion applications and devices", never
+  "to automate gameplay, to gain an unfair advantage".
+- **Secrets:** the passphrase is stored only in `settings.json` on the PC, never sent to the dashboard (it gets
+  `telemetry_passphrase_set` instead, see `Settings.public()`), the group, logs or anywhere else.
+- **Free, no ads; say we're independent;** keep the SDK licence with the schema (`app/sctelemetry/`); explain what the
+  tool does and how it uses data before install (README "Your data"), with a support and privacy contact (GitHub issues).

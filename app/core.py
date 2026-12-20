@@ -33,6 +33,7 @@ from .mining import MiningData, MiningLedger, MiningReader, clean_record
 from .usercfg import UserCfg
 from .clips import Clips, Hotkey, find_obs_installs, launch_obs, list_videos, parse_hotkey, video_path
 from .servers import LOG_SCOPES, ServerHistory
+from .telemetry import DEFAULT_PORT as TELEMETRY_PORT, TelemetryClient
 from .server import Broadcaster, DashboardServer, static_fingerprint
 from .session_store import SessionStore
 from .state import AppState
@@ -104,9 +105,16 @@ class Companion:
                                       self.state.server_name_read)
         self.state.namer = self.namer
         self.wallet_ledger = WalletLedger(self.root / "wallet.json")
-        self.wallet = WalletReader(self.stop_event, lambda: bool(self.settings.get("wallet_ocr")),
+        # Star Citizen's own telemetry (5.0+, telemetry.py). Local only: it feeds the dashboard, the wallet ledger
+        # and clips, never anything the group gets (CIG's terms: telemetry stays on the player's PC).
+        self.telemetry = TelemetryClient(self.stop_event, self._telemetry_config, on_view=self._telemetry_view,
+                                         on_event=self._telemetry_event, on_balance=self._telemetry_balance)
+        # While the telemetry gives the balance, the mobiGlas isn't read for it.
+        self.wallet = WalletReader(self.stop_event,
+                                   lambda: bool(self.settings.get("wallet_ocr")) and not self.telemetry.balance_live(),
                                    self.wallet_ledger, self._mark_dirty)
         self.state.wallet = self.wallet
+        self.state.telemetry_info = self.telemetry.info
         self.mining_data = MiningData(self.root / "mining_data.json")
         self.mining_ledger = MiningLedger(self.root / "mining.json")
         self.mining = MiningReader(self.stop_event, lambda: bool(self.settings.get("mining_ocr")), self.mining_data,
@@ -170,6 +178,7 @@ class Companion:
         self.screen.start()
         self.namer.start()
         self.wallet.start()
+        self.telemetry.start()
         self.mining.start()
         self.clips.start()
         self._sync_hotkey()
@@ -192,6 +201,7 @@ class Companion:
         if self.stop_event.is_set():
             return
         self.stop_event.set()
+        self.telemetry.close()
         self.fps.stop()  # PresentMon is also in a kill-on-close job object, this is the polite path
         if self.settings.get("rtss_close_on_exit"):
             # Never while the game runs (closing RTSS under Star Citizen crashed / froze it - see RtssManager.stop).
@@ -261,6 +271,30 @@ class Companion:
             if backups:
                 threading.Thread(target=self.servers.scan_backups, name="BackupScan", daemon=True,
                                  args=(backups, self.stop_event, self._mark_dirty)).start()
+
+    # -------------------------------------------------------------- game telemetry (telemetry.py, local only)
+    def _telemetry_config(self) -> tuple:
+        try:
+            port = int(self.settings.get("telemetry_port") or TELEMETRY_PORT)
+        except (TypeError, ValueError):
+            port = TELEMETRY_PORT
+        return (bool(self.settings.get("telemetry_on")), str(self.settings.get("telemetry_passphrase") or ""), port)
+
+    def _telemetry_view(self):
+        """New telemetry to show: a small "tm" message (up to twice a second while flying), not a full snapshot."""
+        if self.broadcaster.count:
+            self.broadcaster.send("tm", self.telemetry.info())
+
+    def _telemetry_event(self, kind: str):
+        """A game event from the telemetry. Your death arrives here when it happens; the log only writes an on-foot
+        death when you respawn, so this is what lets the clip hold the fight (Clips.telemetry_death)."""
+        if kind == "actor_dead":
+            self.clips.telemetry_death()
+
+    def _telemetry_balance(self, value: int):
+        """The exact balance from the game (replaces reading the mobiGlas). Local: the wallet ledger only."""
+        if self.wallet_ledger.add_balance(value):
+            self._mark_dirty()
 
     def _mark_dirty(self):
         self.state.dirty = True
@@ -713,6 +747,19 @@ class Companion:
                 changes.pop("obs_path")
         if "clip_quality" in changes and changes["clip_quality"] not in ("Stream", "Small", "HQ", "Lossless"):
             changes.pop("clip_quality")
+        if "telemetry_passphrase" in changes:
+            # The game's rule: up to 128 printable ASCII characters, no space at either end.
+            pp = str(changes["telemetry_passphrase"] or "").strip()
+            if len(pp) > 128 or any(not 32 <= ord(c) < 127 for c in pp):
+                return {"ok": False, "error": "passphrase: copy it from the game (up to 128 letters, digits and symbols)"}
+            changes["telemetry_passphrase"] = pp
+        if "telemetry_port" in changes:
+            try:
+                changes["telemetry_port"] = max(1024, min(65535, int(changes["telemetry_port"])))
+            except (TypeError, ValueError):
+                changes.pop("telemetry_port")
+        if "telemetry_on" in changes:
+            changes["telemetry_on"] = bool(changes["telemetry_on"])
         for k, lo, hi in (("clip_seconds", 10, 600), ("clip_delay", 5, 30)):
             if k in changes:
                 try:
@@ -739,7 +786,10 @@ class Companion:
         if "fps_overlay" in changes:
             # The control window owns the overlay (Tk thread): it picks this up on its next refresh (~1 s).
             self.overlay_request = bool(changes.pop("fps_overlay"))
-        vals = self.settings.update(changes)
+        self.settings.update(changes)
+        vals = self.settings.public()   # never the passphrase back to the page
+        if any(k in changes for k in ("telemetry_on", "telemetry_passphrase", "telemetry_port")):
+            self.telemetry.reconfigure()
         if "clips_on" in changes or "clip_hotkey" in changes:
             self._sync_hotkey()
         if changes.get("clips_on") or changes.get("obs_autostart"):
