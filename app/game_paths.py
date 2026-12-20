@@ -32,7 +32,8 @@ def _build_info(version_dir: Path) -> dict:
 def _install_entry(version: str, vdir: Path) -> dict:
     log = vdir / "Game.log"
     exists = log.exists()
-    backups = vdir / "LogBackups"
+    # The game writes "logbackups" (lower case) on current installs. Windows doesn't care, but Linux / Wine does.
+    backups = next((b for b in (vdir / "LogBackups", vdir / "logbackups") if b.is_dir()), vdir / "LogBackups")
     return {
         "version": version,
         "path": str(vdir),

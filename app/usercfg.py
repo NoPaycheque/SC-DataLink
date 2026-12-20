@@ -93,7 +93,8 @@ CVARS: list[dict] = [
     {"cat": "Image and effects", "name": "r_DepthOfField", "label": "Depth of field", "kind": "bool", "src": 2,
      "help": "Blurs what's out of focus (menus, cinematics)."},
     {"cat": "Image and effects", "name": "r_Sharpening", "label": "Sharpening", "kind": "range", "min": 0, "max": 1,
-     "step": 0.05, "unit": "", "src": 2, "help": "Image sharpening after upscaling. 0 = off."},
+     "step": 0.05, "unit": "", "src": 2, "help": "Image sharpening after upscaling. 0 = off. Star Citizen 5.0 took Sharpening out of its graphics "
+             "menu, so the game may ignore this now (the card says so after a launch)."},
     {"cat": "Image and effects", "name": "r_FilmGrain", "label": "Film grain", "kind": "bool", "src": 2,
      "help": "A grain effect over the picture."},
     {"cat": "Image and effects", "name": "r_vignetteBlur", "label": "Vignette blur", "kind": "bool", "src": 2,

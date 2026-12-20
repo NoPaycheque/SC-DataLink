@@ -4,6 +4,22 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.19.12] - 2026-12-20
+### Changed
+- **Checked against Star Citizen 5.0.** 5.0 went LIVE on 18 December. A real 5.0 session (from the PTU) was replayed through SC DataLink, and everything it reads still works: kills, your deaths, ship losses, shops and kiosks, server joins and errors, party, friends, jurisdiction, armistice and contract notifications, quantum arrivals, and the PC advisor's performance summaries. The 5.0 changes to the login line and the main-menu disconnect were already handled in 0.16.0. A few lines didn't come up in that session, so they're still unchecked on 5.0: leaving the pilot seat, choosing a quantum destination, retrieving a ship, med bed heals and failed contracts. If one of those stops showing, that's why.
+- **The PC advisor no longer names your upscaler on 5.0.** 5.0 stopped writing which upscaler it uses (the "FSR initialized" line) to Game.log. The advice still works, but says "upscaling at 67%" instead of "FSR at 67%".
+- **Sharpening in the USER.cfg editor** now notes that 5.0 took Sharpening out of the game's graphics menu, so the game may ignore that setting now. The card already says so after a launch if it does.
+
+### Fixed
+- **Linux: the history from older logs could be missing.** The game names its old-log folder `logbackups` (lower case). Windows doesn't care about case, but Linux does, and SC DataLink only looked for `LogBackups`. It now finds either.
+- **Fixes from a full code review** (not released before):
+  - an update could download twice, or start while Star Citizen was still running if Windows briefly failed to list processes;
+  - one bad batch of log lines could stop the app following Game.log for the rest of the session;
+  - two genuine purchases in the same second were merged into one, so spending was undercounted;
+  - the PC advisor's CPU FPS was a copy of the overall FPS;
+  - opening folders didn't work on Linux;
+  - smaller crash guards for deleted clips, hand-edited settings and malformed group messages.
+
 ## [0.19.11] - 2026-12-14
 ### Fixed
 - **Clips of on-foot deaths showed the death screen and respawn instead of the fight.** The game doesn't log an on-foot death when it happens. The only line it writes comes about 2 s before you respawn, which can be a minute later. SC DataLink then waited another 12 s, so the clip held the time after your death. On-foot death clips are now saved as soon as that line appears. If you stay on the death screen longer than your clip length, the death is still too far back: use a longer clip (90-120 s). Deaths in ships, ship kills and downs keep the 12 s delay, because the game logs those when they happen.

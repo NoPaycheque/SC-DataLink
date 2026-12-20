@@ -2,6 +2,15 @@
 
 Everything here was checked against real Star Citizen 4.x LIVE logs from May to Dec 2026 (build 4.10). CIG changes log lines between patches, so **when something stops working after a patch, check here first, then grep a fresh `Game.log`.**
 
+**Star Citizen 5.0** (LIVE 2026-12-18): every rule below was re-checked by replaying a real 5.0 PTU session
+(build 13416434, 2026-12-12) through the parser and state. Kills, your death, corpse lines, shops, kiosks, joins,
+shards, disconnects, notifications (party, friends, jurisdiction, armistice, contracts), QT arrival and the level
+summaries all still match. What changed: the login line (see Session), `DisconnectLight` (see Session), and the
+upscaler line, which 5.0 no longer writes (see the PC advisor below). Not seen in that session, so **still unchecked
+on 5.0**: leaving the pilot seat (`<Vehicle Control Flow>`), `<Player Selected Quantum Target - Local>` (the session
+was spent crewing someone else's ship), `SetVehicleSpawningInformations`, `<EndMission>`, `<MED BED HEAL>` and
+`<FatalCollision>`. Check those first on a LIVE 5.0 log.
+
 - **Locations:**
   - live log: `<install>\StarCitizen\LIVE\Game.log`
   - older sessions: `<install>\StarCitizen\LIVE\LogBackups\*.log`
@@ -33,6 +42,7 @@ Don't build features that assume these exist; we have looked:
 | `Exception EXCEPTION_xxx(` | Game crash | `crash` |
 | `CPU (WholeFrame) : 64.6 FPS` and the `=== Level Profile Statistics ===` block | Per-level FPS summary, written when a level unloads | parsers/__init__.py |
 | Header lines (CPU, GPU, RAM, Performance Index...) | System info | `SYSINFO_RES` |
+| `Reallocating render resources with scale factor 0.67 (2560x1440)` and (**4.x only**) `FSR initialized successfully` | Render scale and upscaler for the PC advisor (gameperf.py). **5.0 no longer writes the upscaler line**, so the advisor says "upscaling at 67%" without naming FSR / DLSS | gameperf.py |
 
 ## Ship destruction (kills)
 ```
@@ -89,7 +99,7 @@ RSI handles have no spaces, so a "name" with whitespace is a ship or object (e.g
 | `<EquipItem> ... Class[..] ... Port[..]`, `<StoreItem> ... Class[..]` | loadout changes |
 | Shop terminals: `<CEntityComponentShopUIProvider::SendShopBuyRequest> ... shopId[S] ... client_price[P] ... itemName[<class>] quantity[Q]`, confirmed by `<...ShopUIProvider::RmShopFlowResponse> Response - shopId[S] ... result[Success] type[Buying]` | purchases (and sales: `Sell`). `client_price` is the **total**, so `P / Q` is the unit price (`PriceBook`) |
 | Kiosks and dealerships (cargo offices, ship dealers): `<CEntityComponentShoppingProvider::SendStandardItemBuyRequest> ...` (same fields), confirmed by `<...ShoppingProvider::RmShopFlowResponse> Shop Flow Response - playerId[..] result[Success]`, **with no shop id**. The confirmation answers the request just before it (`common.take_shop_request`). Before 0.15.1 these were missed, including every ship purchase | purchases |
-| `<OnRequestFetchVehicles> Fetching player vehicle list [Team_GameServices][ASOP]...` | a Fleet Manager (ASOP) terminal loaded your ship list: once per terminal open (and on refresh). Seen in logs since July 2026 (52 of 121 then). Only tells `WalletReader` (wallet.py) to read the terminal's screen for 2 minutes; the other `OnRequestFetchVehicles` lines (`Querying ...`) are ignored |
+| `<OnRequestFetchVehicles> Fetching player vehicle list [Team_GameServices][ASOP]...` | a Fleet Manager (ASOP) terminal loaded your ship list: once per terminal open (and on refresh). Seen in logs since July 2026 (52 of 121 then), unchanged in 5.0. Only tells `WalletReader` (wallet.py) to read the terminal's screen for 2 minutes; the other `OnRequestFetchVehicles` lines (`Querying ...`) are ignored, as are the lines 5.0 adds after it (`<Vehicle info request sent>`, `<VehicleListQuery Future Resolved>`, `<CInsuranceComponent::ResolveInsurancePromise>`: the list loading, not a claim) |
 | **Not logged:** ship claim / insurance / expedite fees, fines, repair / restock / refuel costs, mission payouts, wallet balance. A successful claim leaves **no** line (checked on a real claim on 2026-12-12: only the terminal-open line above, then `SetVehicleSpawningInformations` when the ship is retrieved). The only claim line seen is `<Claim Failed>` (ASOP errors). These now come from the screen instead: see "Read off the screen" below | |
 | Notifications `Contract Accepted:`, `Contract Complete: <name> <EM4>[100 Rep] [BP]*</EM4>`, `New Objective:`, `Objective Complete:` | contracts and reputation. The payout isn't logged; the user can type it in |
 | `<EndMission> ... CompletionType[Fail]` | failed contract |

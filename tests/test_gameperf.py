@@ -57,6 +57,19 @@ class GamePerfTests(unittest.TestCase):
         self.assertIsNone(b.get("gpu_ms"))                    # no GPU row (the game's overlay was off): still kept
         self.assertEqual(len(a["whole_buckets"]), 9)
 
+    def test_5_0_log_without_the_upscaler_line(self):
+        # Star Citizen 5.0 (PTU 2026-12-12) no longer writes "FSR initialized successfully"; the render scale line
+        # is still there. The advice must still work, with the upscaler unnamed.
+        p = Path(self.tmp.name) / "Game.log"
+        head = "".join(l + "\n" for l in HEAD.format(scale=0.67).splitlines() if "initialized successfully" not in l)
+        p.write_text(head + level(45, gpu_fps=82) + level(90), encoding="utf-8")
+        lg = gameperf.parse_log(p)
+        a = lg["levels"][0]
+        self.assertEqual((a["scale"], a["upscaler"]), (0.67, None))
+        r = gameperf.analyze([lg])
+        self.assertTrue(r["items"])
+        self.assertIn("upscaling at", str(r))
+
     def test_cpu_limited_with_gpu_headroom_suggests_less_upscaling(self):
         r = gameperf.analyze(self.logs(level(45, gpu_fps=150), level(60, gpu_fps=160), scale=0.5), {})
         items = self.ids(r)

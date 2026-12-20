@@ -6,7 +6,7 @@ Reads the player's recent Game.log files (the current one and the newest LogBack
 - the level summary each time a level unloads ("=== Level Profile Statistics==="): frames, memory, and how fast the
   CPU main thread, the whole frame and the GPU were, with frame-time buckets;
 - the display mode ("Change resolution: 3840x2160 (Borderless at 240.000Hz)"), the upscaler ("FSR initialized
-  successfully") and its render scale ("Reallocating render resources with scale factor 0.67 (2560x1440)");
+  successfully" - 4.x only, 5.0 no longer names it) and its render scale ("Reallocating render resources with scale factor 0.67 (2560x1440)");
 - the memory free when the game started ("31831MB physical memory installed, 18974MB available").
 
 analyze() works out what limits the game (CPU, GPU, memory, an FPS cap) in its slow and fast parts and suggests

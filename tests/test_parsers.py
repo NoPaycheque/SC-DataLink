@@ -1423,6 +1423,15 @@ class LinuxPathTests(unittest.TestCase):
                 self.assertEqual(len(found), 1, given)
                 self.assertTrue(found[0]["version"] in ("LIVE", "LIVE-CUSTOM1"), found[0]["version"])
 
+    def test_lower_case_logbackups_folder(self):
+        # The game writes "logbackups" (lower case, seen on 4.10 and 5.0 installs). Wine keeps that case, and Linux
+        # file names are case-sensitive, so both spellings must be found.
+        from app.game_paths import _install_entry
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "logbackups").mkdir()
+            self.assertEqual(os.path.normcase(_install_entry("LIVE", Path(d))["backups"] or ""),
+                             os.path.normcase(str(Path(d) / "logbackups")))
+
     def test_data_folder_per_os(self):
         from app import osinfo
         if osinfo.IS_WINDOWS:
