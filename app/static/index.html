@@ -30,6 +30,7 @@
 
 <nav class="tabs" id="tabs">
   <button data-tab="overview" class="active">Overview</button>
+  <button data-tab="ship">Ship</button>
   <button data-tab="combat">Combat</button>
   <button data-tab="mining">Mining</button>
   <button data-tab="blueprints">Blueprints</button>
@@ -69,6 +70,27 @@
         </div>
       </div>
       <ul class="feed" id="feed"></ul>
+    </div>
+  </section>
+
+  <!-- SHIP: hull and shields from the game's telemetry (5.0+), made to be glanced at on a second monitor -->
+  <section id="tab-ship" class="tab">
+    <div class="ship-head">
+      <div><div id="sh-name" class="ship-name">Ship</div><div id="sh-sub" class="muted small"></div></div>
+      <div class="ship-head-r"><span class="pill" id="sh-pill">telemetry</span>
+        <button id="sh-full" class="ghost small-btn" title="Show only this panel, full screen (Esc to leave)">&#x26F6; Full screen</button></div>
+    </div>
+    <div id="sh-empty" class="card muted"></div>
+    <div id="sh-live">
+      <div id="sh-alerts" class="ship-alerts"></div>
+      <div class="ship-main">
+        <div class="ship-gauge" id="sh-hull-g"><div class="label">HULL</div><div class="big" id="sh-hull">-</div>
+          <div class="bar"><i id="sh-hull-bar"></i></div><div class="delta muted" id="sh-hull-d"></div></div>
+        <div class="ship-gauge" id="sh-shld-g"><div class="label">SHIELDS</div><div class="big" id="sh-shld">-</div>
+          <div class="bar"><i id="sh-shld-bar"></i></div><div class="delta muted" id="sh-shld-d"></div></div>
+        <div class="ship-faces" id="sh-faces"></div>
+      </div>
+      <div class="tiles ship-tiles" id="sh-tiles"></div>
     </div>
   </section>
 

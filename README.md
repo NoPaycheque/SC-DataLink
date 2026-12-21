@@ -40,6 +40,7 @@ reports from Linux players are very welcome.
 | Tab | What it shows |
 |---|---|
 | Overview | Headline numbers, the live feed, and **Live from the game** (Star Citizen 5.0+ telemetry, when you turn it on: your ship's hull, shields, quantum travel and fuel, your health, location, CrimeStat, tracked contract and balance) |
+| Ship | **Your ship's hull and shields, live and big** (Star Citizen 5.0+ telemetry), to keep on a second monitor during a fight: shields per side, missile and hit warnings, how much you lost in the last 10 seconds, countermeasures, guns ready, boost, fuel and server FPS. Full-screen button; open `http://127.0.0.1:3970/#ship` to go straight to it |
 | Combat | Your deaths and downs, and the fights you were in: your ships destroyed and ships you destroyed (other people's fights aren't shown) |
 | Servers | The server you're on and whether you've **already been there this session**, plus this session's servers |
 | Economy | Where your money goes: purchases, your balance (read off the mobiGlas), claims, repairs and refuels, other income, what each of your ships has cost you in losses and claims, contracts |

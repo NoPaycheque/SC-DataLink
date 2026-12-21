@@ -29,6 +29,7 @@ DEFAULT_PORT = 2942
 METHOD = "/sc.game.telemetry.v1.GameTelemetryService/TelemetryStream"
 RETRY_S = (2.0, 3.0, 5.0, 10.0)   # waits between connection attempts while the game isn't serving
 PUSH_EVERY = 0.5                   # s - at most this often to the dashboard (the stream runs at ~20 Hz)
+PUSH_EVERY_SHIP = 0.25             # s - in a ship: hull / shields on the Ship tab, glanced at mid-fight
 STALE_S = 5.0                      # s without a frame while connected: the stream is frozen (game loading / paused)
 BALANCE_STABLE_S = 3.0             # s a new balance must hold before it's recorded (see TelemetryClient._balance)
 _SEAT_ID = re.compile(r"_\d{6,}$")
@@ -151,6 +152,10 @@ def frame_view(f, types, contract: dict) -> dict:
             ship["fuel_h"] = _r(100 * ins.hydrogen_fuel)
             if ins.HasField("quantum_fuel"):
                 ship["fuel_q"] = _r(100 * ins.quantum_fuel)
+            ship["boost"] = _r(100 * ins.boost.reserves)
+            ship["boost_low"] = ins.boost.critical
+            if ins.HasField("g_meter"):
+                ship["g"] = _r(ins.g_meter.current, 1)
             ship["landed"] = fl.state.is_landed
             if fl.state.HasField("gear"):
                 ship["gear"] = _enum(types.VehicleComponentDeploymentState, fl.state.gear,
@@ -163,6 +168,18 @@ def frame_view(f, types, contract: dict) -> dict:
                 if state and state not in ("nominal", "off"):
                     warn[fld.name] = state
             ship["warn"] = warn
+        if s.HasField("power"):   # the system groups switched off (shields off in a fight is worth a glance)
+            ship["power_off"] = [fld.name for fld in s.power.DESCRIPTOR.fields if not getattr(s.power, fld.name)]
+        if f.HasField("weapons"):
+            w = f.weapons
+            ship["guns"] = [sum(x.ready_to_fire for x in w.weapons), len(w.weapons)]
+            ship["preset"] = w.preset_name or None
+            cm: dict = {}
+            for pod in w.countermeasures:
+                kind = _enum(types.Countermeasures.CountermeasureType, pod.type, "COUNTERMEASURE_TYPE_")
+                if kind:
+                    cm[kind] = cm.get(kind, 0) + pod.amount
+            ship["cm"] = cm
         v["ship"] = ship
     v["events"] = [e for e in (_enum(types.GameEvent.GameEventType, ev.type, "GAME_EVENT_TYPE_")
                                for ev in f.events.events) if e]
@@ -330,7 +347,8 @@ class TelemetryClient(threading.Thread):
                 log.exception("telemetry event handler")
         self._balance((v.get("me") or {}).get("balance"), now)
         self.view = v
-        if v != self._pushed_view and now - self._pushed >= PUSH_EVERY:
+        every = PUSH_EVERY_SHIP if "ship" in v else PUSH_EVERY
+        if v != self._pushed_view and now - self._pushed >= every:
             self._pushed, self._pushed_view = now, v
             self.on_view()
 

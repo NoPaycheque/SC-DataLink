@@ -4,6 +4,18 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.21.0] - 2026-12-20
+### Added
+- **The Ship tab is back, this time with live hull and shields.** It was removed in 0.17.0 because the game log never had them. Star Citizen 5.0's game telemetry does, so the tab now shows what you'd want to glance at on a second monitor in a busy fight:
+  - **hull and shields** in big numbers and colour-coded bars that flash when they drop, plus how much you lost in the last 10 seconds;
+  - **shields per side** (front, back, left, right, or front/back or a bubble, depending on the ship);
+  - **the cockpit's warning lights as big banners**, missile and "taking hits" first, blinking when they blink in the cockpit, and a banner when the shields are powered off;
+  - countermeasures left (decoys / noise), guns ready, boost reserve, fuel, speed and G, systems switched off, and server FPS (so you can tell lag from your PC);
+  - a **Full screen** button, and `http://127.0.0.1:3970/#ship` opens straight to it.
+  - It needs Game Telemetry on in the game (see 0.20.0). **New and not yet tested with the live game.**
+### Changed
+- In a ship, the telemetry reaches the dashboard 4 times a second instead of twice, so hull and shields keep up with a fight. Out of a ship it stays at twice a second.
+
 ## [0.20.0] - 2026-12-20
 ### Added
 - **Live from the game: Star Citizen 5.0's official telemetry.** Star Citizen 5.0 can send your ship and character to companion apps while you play, and SC DataLink can now use it. Turn on **Game Telemetry** in the game (Options > Comms, FOIP, VR & Head Tracking, at the end of the list), copy its passphrase, and paste it under Settings > General > Game telemetry. Then:

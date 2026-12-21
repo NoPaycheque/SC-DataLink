@@ -89,11 +89,13 @@ function connect() {
     else if (it.sev === "bad" || it.sev === "good") toast(it.title, it.sev);
     if (activeTab === "overview" && visible()) renderFeed(true);
   });
-  es.addEventListener("tm", (e) => {     // game telemetry, up to twice a second while it changes
+  es.addEventListener("tm", (e) => {     // game telemetry, up to 4 times a second (in a ship) while it changes
     if (!S) return;
     S.telemetry = JSON.parse(e.data);
+    shipTrack();
     if (!visible()) return;
     if (activeTab === "overview") renderTelemetry();
+    else if (activeTab === "ship") renderShip();
     else if (view() === "general") renderTmSettings();
   });
   es.addEventListener("raw", (e) => {
@@ -154,7 +156,7 @@ function render() {
   if (!S) return;
   renderGroupBadge();
   renderHistory();
-  ({ group: renderGroup, overview: renderOverview, combat: renderCombat, servers: renderServers, economy: renderEconomy, blueprints: renderBlueprints,
+  ({ group: renderGroup, overview: renderOverview, ship: renderShip, combat: renderCombat, servers: renderServers, economy: renderEconomy, blueprints: renderBlueprints,
      perf: renderPerf, mining: renderMining, raw: renderRaw, general: renderSettings, history: renderSettings,
      gamecfg: () => { if (ucfg === null) loadUcfg(); },
      advisor: () => { if (adv === undefined) loadAdvisor(); },
@@ -252,6 +254,96 @@ function renderTmSettings() {
   $("#set-tm-pass").placeholder = st.telemetry_passphrase_set ? "saved - paste a new one to change it" : "paste from the game";
   $("#tm-set-status").textContent = T ? T.status : "";
 }
+
+// ----------------------------------------------------------------- Ship tab (telemetry): hull and shields at a glance
+const lv = (v) => (v == null ? "" : v >= 60 ? "lv-good" : v >= 30 ? "lv-warn" : "lv-bad");
+const WARN_NAME = { misl: "MISSILE", hit: "TAKING HITS", shld: "SHIELDS", pwr: "POWER", thr: "THRUSTERS", wpn: "WEAPONS",
+  cool: "COOLING", qdrv: "QUANTUM DRIVE", radr: "RADAR", prox: "PROXIMITY" };
+const WARN_ORDER = Object.keys(WARN_NAME);
+const POWER_NAME = { powerplants: "power plant", engines: "engines", weapons: "weapons", coolers: "coolers", life_support: "life support",
+  gravity_generators: "gravity", sensors: "radar", shield_generators: "shield generators", shield_emitters: "shield emitters" };
+const SH_WINDOW = 10000;   // ms: "-12% in 10 s"
+const shHist = { ship: null, hull: [], shld: [] };
+// Called on every telemetry message, whatever tab is open, so the Ship tab's "lost in 10 s" is right when it's opened.
+function shipTrack() {
+  const sh = S.telemetry && S.telemetry.live && S.telemetry.view && S.telemetry.view.ship, now = Date.now();
+  if (!sh || sh.name !== shHist.ship) { shHist.hull = []; shHist.shld = []; shHist.ship = sh ? sh.name : null; }
+  if (!sh) return;
+  for (const [k, v] of [["hull", sh.health], ["shld", sh.shields]]) {
+    const h = shHist[k];
+    if (v == null) { h.length = 0; continue; }
+    const last = h.length ? h[h.length - 1][1] : null;
+    if (last !== v) h.push([now, v]);
+    if (last != null && v < last) shHist[k + "Hit"] = true;      // flash the gauge on the next draw
+  }
+}
+function shDelta(k, now) {
+  const h = shHist[k];
+  while (h.length > 1 && now - h[1][0] > SH_WINDOW) h.shift();   // h[0] = the value 10 s ago (or the first seen)
+  return h.length > 1 ? h[h.length - 1][1] - h[0][1] : 0;
+}
+function shGauge(k, v, gaugeId) {
+  const g = $(gaugeId), big = $(`#sh-${k}`), bar = $(`#sh-${k}-bar`);
+  html(big, v == null ? "-" : `${v}%`);
+  const cls = lv(v), w = `${v ?? 0}%`;
+  if (big.className !== "big " + cls) big.className = "big " + cls;
+  if (bar.className !== cls) bar.className = cls;
+  if (bar.style.width !== w) bar.style.width = w;
+  const d = shDelta(k, Date.now());
+  html(`#sh-${k}-d`, d < 0 ? `<span class="lv-bad">${d}% in the last 10 s</span>` : d > 0 ? `+${d}% in the last 10 s` : "");
+  if (shHist[k + "Hit"]) { shHist[k + "Hit"] = false; g.classList.remove("hit"); void g.offsetWidth; g.classList.add("hit"); }
+}
+function renderShip() {
+  const T = S.telemetry, st = S.settings || {}, v = T && T.live && T.view, sh = v && v.ship;
+  const pill = $("#sh-pill");
+  pill.textContent = v ? "live" : "telemetry off"; pill.className = "pill " + (v ? "good" : "");
+  $("#sh-live").hidden = !sh; $("#sh-empty").hidden = !!sh;
+  if (!sh) {
+    $("#sh-name").textContent = "Ship"; html("#sh-sub", "");
+    html("#sh-empty", !v
+      ? (!st.telemetry_on ? "Game telemetry is turned off in Settings > General."
+        : !st.telemetry_passphrase_set ? "This tab shows your ship's hull and shields live, from Star Citizen 5.0's game telemetry. Turn on Game Telemetry in the game's options (Comms, FOIP, VR &amp; Head Tracking) and paste its passphrase into Settings > General."
+        : `Waiting for the game's telemetry (${esc(T ? T.status : "starting")}).`)
+      : "Not flying right now. Hull, shields and warnings show up here as soon as you take the controls of a ship.");
+    return;
+  }
+  $("#sh-name").textContent = sh.name || "Ship";
+  const me = v.me || {};
+  html("#sh-sub", esc([sh.maker, sh.mode ? tmWord(sh.mode) + (sh.spooled === false ? " (spooling)" : "") : "",
+    me.health != null ? `you ${me.health}% health` : "", me.armistice ? "armistice" : ""].filter(Boolean).join(" · ")));
+  // warnings: missile and hits first, big; flashing ones blink like they do in the cockpit
+  const warn = sh.warn || {};
+  const alerts = WARN_ORDER.filter((k) => warn[k]).map((k) => {
+    const s = warn[k], bad = k === "misl" || k === "hit" || s.startsWith("major");
+    return `<div class="ship-alert ${bad ? "bad" : ""} ${s.endsWith("flashing") ? "blink" : ""}">${esc(WARN_NAME[k])}</div>`;
+  });
+  const off = (sh.power_off || []).filter((p) => p.startsWith("shield"));
+  if (off.length && !warn.shld) alerts.push(`<div class="ship-alert">SHIELDS POWERED OFF</div>`);
+  html("#sh-alerts", alerts.join(""));
+  shGauge("hull", sh.health, "#sh-hull-g");
+  shGauge("shld", sh.shields, "#sh-shld-g");
+  // shield faces in the game's order: front, back, left, right (1 = bubble, 2 = front/back, 4 = quadrants)
+  const F = sh.faces || [], face = (cls, name, x) => `<div class="face ${cls} ${lv(x)}">${x == null ? "-" : x + "%"}<small>${name}</small></div>`;
+  html("#sh-faces", `<div class="lab">SHIELD FACES</div>` + (sh.shields == null ? `<div class="bubble muted face">no shields</div>`
+    : F.length <= 1 ? face("bubble", "bubble", F.length ? F[0] : sh.shields)
+    : face("f", "FRONT", F[0]) + face("b", "BACK", F[1]) + (F.length >= 4 ? face("l", "LEFT", F[2]) + face("r", "RIGHT", F[3]) : "")
+      + `<div class="ico">&#9650;</div>`));
+  const tiles = [];
+  if (sh.cm) tiles.push(tile("Countermeasures", `${fmtN(sh.cm.decoy ?? 0)} / ${fmtN(sh.cm.noise ?? 0)}`, "decoys / noise"));
+  if (sh.guns && sh.guns[1]) tiles.push(tile("Guns ready", `<span class="${sh.guns[0] < sh.guns[1] ? "lv-warn" : ""}">${sh.guns[0]}/${sh.guns[1]}</span>`, sh.preset || ""));
+  if (sh.boost != null) tiles.push(tile("Boost", `<span class="${sh.boost_low ? "lv-bad" : lv(sh.boost)}">${sh.boost}%</span>`, sh.boost_low ? "too low to boost" : "afterburner reserve"));
+  if (sh.speed != null) tiles.push(tile("Speed", `${fmtN(sh.speed)}`, `m/s${sh.g != null ? ` · ${sh.g} G` : ""}`));
+  tiles.push(tile("Fuel", `<span class="${lv(sh.fuel_h)}">${pct(sh.fuel_h)}</span>`, `hydrogen${sh.fuel_q != null ? ` · quantum ${sh.fuel_q}%` : ""}`));
+  if (sh.qt && sh.qt.state && !["off", "idle"].includes(sh.qt.state))
+    tiles.push(tile("Quantum", esc(tmWord(sh.qt.state)), [sh.qt.dest, sh.qt.eta != null ? `ETA ${fmtEta(sh.qt.eta)}` : ""].filter(Boolean).join(" · ")));
+  if ((sh.power_off || []).length) tiles.push(tile("Switched off", `<span class="lv-warn">${sh.power_off.length}</span>`, sh.power_off.map((p) => POWER_NAME[p] || p).join(", ")));
+  if (v.perf && v.perf.server_fps != null) tiles.push(tile("Server FPS", `<span class="${v.perf.server_fps < 10 ? "lv-bad" : v.perf.server_fps < 20 ? "lv-warn" : ""}">${v.perf.server_fps}</span>`,
+    [v.perf.fps != null ? `you ${v.perf.fps} fps` : "", v.perf.ping != null ? `ping ${v.perf.ping} ms` : ""].filter(Boolean).join(" · ")));
+  html("#sh-tiles", tiles.join(""));
+}
+// The "lost in the last 10 s" line runs down even when no new telemetry arrives (nothing changed in the game).
+setInterval(() => { if (S && activeTab === "ship" && visible()) renderShip(); }, 1000);
+$("#sh-full").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : $("#tab-ship").requestFullscreen());
 
 function renderFeed(fresh = false) {
   const list = feed.filter((f) => feedCat === "all" || f.cat === feedCat).slice(-300).reverse();

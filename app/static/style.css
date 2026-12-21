@@ -295,3 +295,41 @@ a.small-btn:hover { border-color: var(--accent); }
 details > summary { cursor: pointer; padding: 2px 0; }
 .adv-good { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 6px; }
 .adv-good > summary { color: var(--text-2); font-size: 13px; }
+
+/* ---- Ship tab (telemetry, 5.0+): big and plain, to be read at a glance from a second monitor */
+.ship-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+.ship-head-r { display: flex; gap: 8px; align-items: center; }
+.ship-name { font-size: clamp(18px, 2.2vw, 28px); font-weight: 700; }
+.ship-alerts { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; min-height: 0; }
+.ship-alert { flex: 1 1 200px; text-align: center; font-weight: 800; letter-spacing: 2px; border-radius: 10px;
+  padding: clamp(8px, 1.4vw, 18px); font-size: clamp(18px, 2.6vw, 36px); border: 2px solid var(--warn); color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 12%, var(--surface)); }
+.ship-alert.bad { border-color: var(--bad); color: var(--bad); background: color-mix(in srgb, var(--bad) 16%, var(--surface)); }
+.ship-alert.blink { animation: shipblink 0.8s steps(2, jump-none) infinite; }
+@keyframes shipblink { 50% { background: var(--surface); } }
+.ship-main { display: grid; grid-template-columns: 1fr 1fr minmax(220px, 0.9fr); gap: 14px; margin-bottom: 14px; }
+@media (max-width: 900px) { .ship-main { grid-template-columns: 1fr 1fr; } .ship-faces { grid-column: 1 / -1; } }
+.ship-gauge { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; }
+.ship-gauge .label { color: var(--text-2); font-weight: 700; letter-spacing: 3px; font-size: 13px; }
+.ship-gauge .big { font-size: clamp(48px, 8vw, 120px); font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.ship-gauge .bar { height: 14px; border-radius: 7px; background: var(--surface-2); overflow: hidden; margin: 6px 0 4px; }
+.ship-gauge .bar i { display: block; height: 100%; width: 0; background: var(--good); transition: width 0.25s linear; }
+.ship-gauge .delta { font-size: 13px; min-height: 18px; }
+.ship-gauge.hit { animation: shiphit 0.9s ease-out; }
+@keyframes shiphit { from { background: color-mix(in srgb, var(--bad) 35%, var(--surface)); border-color: var(--bad); } }
+.lv-good { color: var(--good); } .lv-warn { color: var(--warn); } .lv-bad { color: var(--bad); }
+.ship-gauge .bar i.lv-good { background: var(--good); } .ship-gauge .bar i.lv-warn { background: var(--warn); }
+.ship-gauge .bar i.lv-bad { background: var(--bad); }
+.ship-faces { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px;
+  display: grid; grid-template: "lab lab lab" auto ". f ." 1fr "l c r" 1fr ". b ." 1fr / 1fr 1fr 1fr; gap: 6px; text-align: center;
+  min-height: 210px; }
+.ship-faces .lab { grid-area: lab; color: var(--text-2); font-weight: 700; letter-spacing: 3px; font-size: 13px; text-align: left; }
+.ship-faces .face { border: 2px solid currentColor; border-radius: 8px; display: flex; flex-direction: column; justify-content: center;
+  font-size: clamp(16px, 1.8vw, 26px); font-weight: 700; font-variant-numeric: tabular-nums; padding: 4px; }
+.ship-faces .face small { font-size: 11px; font-weight: 500; color: var(--text-2); letter-spacing: 1px; }
+.ship-faces .ico { grid-area: c; display: flex; align-items: center; justify-content: center; color: var(--text-2); font-size: 28px; }
+.ship-faces .f { grid-area: f; } .ship-faces .b { grid-area: b; } .ship-faces .l { grid-area: l; } .ship-faces .r { grid-area: r; }
+.ship-faces .bubble { grid-area: f / l / b / r; }
+.ship-tiles .tile .value { font-size: clamp(20px, 2.2vw, 30px); }
+#tab-ship:fullscreen { background: var(--page); padding: 20px 24px; overflow: auto; }
+@media (prefers-reduced-motion: reduce) { .ship-alert.blink, .ship-gauge.hit { animation: none; } }

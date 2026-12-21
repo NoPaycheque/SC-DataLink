@@ -75,6 +75,18 @@ def make_frame(seq=1, balance=12345, player="Test_Pilot", events=(), contract_re
         s.flight.state.gear = T.VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED
         s.annunciators.pwr = T.VehicleAnnunciator.ANNUNCIATOR_STATE_NOMINAL
         s.annunciators.misl = T.VehicleAnnunciator.ANNUNCIATOR_STATE_MAJOR_FLASHING
+        s.flight.instruments.boost.reserves = 0.354
+        s.flight.instruments.g_meter.current, s.flight.instruments.g_meter.max = 3.14, 9
+        p = s.power
+        p.powerplants = p.engines = p.weapons = p.coolers = p.life_support = p.gravity_generators = p.sensors = True
+        p.shield_emitters = True                        # shield_generators left off
+        w = f.weapons
+        w.preset_name = "All Weapons"
+        for ready in (True, True, False):
+            w.weapons.add(name="Laser Repeater", is_powered=True, ready_to_fire=ready)
+        w.countermeasures.add(type=T.Countermeasures.COUNTERMEASURE_TYPE_DECOY, amount=12)
+        w.countermeasures.add(type=T.Countermeasures.COUNTERMEASURE_TYPE_DECOY, amount=8)
+        w.countermeasures.add(type=T.Countermeasures.COUNTERMEASURE_TYPE_NOISE, amount=6)
     for e in events:
         f.events.events.add().type = e
     return f
@@ -98,6 +110,11 @@ class FrameViewTests(unittest.TestCase):
         self.assertEqual(ship["qt"], {"state": "traveling", "spool": 100, "cal": 100, "dest": "Hurston", "eta": 42, "km": 1500})
         self.assertEqual((ship["speed"], ship["fuel_h"], ship["fuel_q"], ship["gear"]), (212, 80, 61, "retracted"))
         self.assertEqual(ship["warn"], {"misl": "major_flashing"})       # nominal / off aren't warnings
+        # for the Ship tab
+        self.assertEqual((ship["boost"], ship["boost_low"], ship["g"]), (35, False, 3.1))
+        self.assertEqual(ship["power_off"], ["shield_generators"])
+        self.assertEqual((ship["guns"], ship["preset"]), ([2, 3], "All Weapons"))
+        self.assertEqual(ship["cm"], {"decoy": 20, "noise": 6})            # pods of one kind add up
         self.assertEqual(v["contract"]["objective"], "Deliver 3/5 boxes to Area18")
         self.assertEqual(v["events"], [])
 
