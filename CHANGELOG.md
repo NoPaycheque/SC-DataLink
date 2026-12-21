@@ -4,6 +4,19 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.22.0] - 2026-12-21
+### Added
+- **Ship controls** on the Ship tab: big buttons for your ship's switches, for a second monitor or a touch screen.
+  - Shield, weapon and thruster power, lights, gimbal lock, staggered fire, decoupled, G-safety, speed limiter, landing gear, VTOL, doors, and **any other action the game offers** (the game decides the list, depending on your seat; MFD screens too if the game offers them).
+  - **A set of buttons for each mode:** Always, SCM, NAV, landing, quantum, mining, salvage and scanning. The right set comes up by itself when your mode changes, or pick one. "Edit buttons" lists everything your game offers.
+  - Buttons light up when the game says that thing is on (lights, power, gimbal lock, gear).
+  - **Each click sends exactly one action. Nothing is ever sent on its own,** and there are no multi-action presets. CIG's terms for the game's telemetry allow commands "that the player deliberately initiates" and forbid automation and prohibited macros.
+  - **Off by default.** It needs *Game Telemetry Actions* = Yes in the game's options (Comms, FOIP, VR & Head Tracking) and "Turn on Ship controls" on the Ship tab. **New and not yet tested with the live game.**
+### Security
+- **Only the dashboard can use SC DataLink's local API now.** Any website open in your browser could send requests to `127.0.0.1:3970` and, for example, change settings or start an update. With game actions behind the API, that had to stop: requests must now come from the dashboard itself (requests from other sites, and from site names that point at your PC, get refused).
+### Changed
+- The project's rule on game actions went from "never" to "only one per click", and the ToS tests check that.
+
 ## [0.21.0] - 2026-12-20
 ### Added
 - **The Ship tab is back, this time with live hull and shields.** It was removed in 0.17.0 because the game log never had them. Star Citizen 5.0's game telemetry does, so the tab now shows what you'd want to glance at on a second monitor in a busy fight:

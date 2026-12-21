@@ -17,7 +17,7 @@ These docs are for whoever works on the code next, a person or an LLM. They expl
 | [mining.md](mining.md) | the Mining tab: signature decoding, spawn data per location (and updating it each patch), reading the mining HUD |
 | [usercfg.md](usercfg.md) | the game's USER.cfg settings on Settings → Performance: what the game accepts, how "applied / ignored" is read from Game.log |
 | [pc-advisor.md](pc-advisor.md) | Settings → PC advisor: the on-request PC scan, every check and why it matters |
-| [telemetry.md](telemetry.md) | Star Citizen 5.0's official game telemetry: the protocol, what the app uses it for, and CIG's terms for it (local only, no game actions) |
+| [telemetry.md](telemetry.md) | Star Citizen 5.0's official game telemetry: the protocol, what the app uses it for, and CIG's terms for it (local only; game actions only one per click) |
 | [clips.md](clips.md) | game clips through OBS's replay buffer: setup, automatic clips, the OBS WebSocket protocol |
 | [linux.md](linux.md) | running on Linux: the AppImage, running from source, what's Windows-only, the Linux CI |
 | [releasing.md](releasing.md) | building, signing and publishing a release, and the antivirus-safe build |

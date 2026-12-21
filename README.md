@@ -40,7 +40,7 @@ reports from Linux players are very welcome.
 | Tab | What it shows |
 |---|---|
 | Overview | Headline numbers, the live feed, and **Live from the game** (Star Citizen 5.0+ telemetry, when you turn it on: your ship's hull, shields, quantum travel and fuel, your health, location, CrimeStat, tracked contract and balance) |
-| Ship | **Your ship's hull and shields, live and big** (Star Citizen 5.0+ telemetry), to keep on a second monitor during a fight: shields per side, missile and hit warnings, how much you lost in the last 10 seconds, countermeasures, guns ready, boost, fuel and server FPS. Full-screen button; open `http://127.0.0.1:3970/#ship` to go straight to it |
+| Ship | **Your ship's hull and shields, live and big** (Star Citizen 5.0+ telemetry), to keep on a second monitor during a fight: shields per side, missile and hit warnings, how much you lost in the last 10 seconds, countermeasures, guns ready, boost, fuel and server FPS. Full-screen button; open `http://127.0.0.1:3970/#ship` to go straight to it. **Controls** (off by default): big buttons for your ship's switches (shield and weapon power, lights, gimbal lock, gear, doors, flight assists, and anything else the game offers), with a set for each mode (SCM, NAV, landing, quantum, mining, salvage, scanning) that comes up by itself. **One click = one action**, never anything on its own |
 | Combat | Your deaths and downs, and the fights you were in: your ships destroyed and ships you destroyed (other people's fights aren't shown) |
 | Servers | The server you're on and whether you've **already been there this session**, plus this session's servers |
 | Economy | Where your money goes: purchases, your balance (read off the mobiGlas), claims, repairs and refuels, other income, what each of your ships has cost you in losses and claims, contracts |
@@ -79,7 +79,7 @@ Turn it on in the control window or on the Performance tab.
 ## Your data
 Everything stays on your PC, in `%LOCALAPPDATA%\SCDataLink\`. That's your settings, contacts, server names, blueprint log, and a log folder for each run, of which the newest 10 are kept.
 
-**Game telemetry (Star Citizen 5.0+):** if you turn on *Game Telemetry* in the game and paste its passphrase into SC DataLink, the app reads the game's official local telemetry service (on your own PC, `127.0.0.1`). It uses it for the "Live from the game" card, your exact balance on the Economy tab, and death clips. **None of it is shared with your group or sent anywhere,** the passphrase stays in your settings file, and SC DataLink never sends commands to the game. Turn it off any time in Settings, or in the game.
+**Game telemetry (Star Citizen 5.0+):** if you turn on *Game Telemetry* in the game and paste its passphrase into SC DataLink, the app reads the game's official local telemetry service (on your own PC, `127.0.0.1`). It uses it for the "Live from the game" card, your exact balance on the Economy tab, and death clips. **None of it is shared with your group or sent anywhere,** the passphrase stays in your settings file, and SC DataLink never sends commands to the game on its own. The only exception is the Ship tab's **Controls**, if you turn them on (off by default, and the game needs *Game Telemetry Actions* on too): each button you click sends that one action to the game, nothing more. Turn it off any time in Settings, or in the game.
 
 Questions about support or privacy: open an issue at https://github.com/NoPaycheque/SC-DataLink/issues.
 

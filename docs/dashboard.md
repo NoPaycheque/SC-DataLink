@@ -7,11 +7,14 @@ The dashboard is served by `app/server.py` on `http://127.0.0.1:3970/`. If that 
 |---|---|
 | `GET /` | `index.html` |
 | `GET /static/<file>` | JS and CSS |
+| (all) | `server.request_allowed`: Host must be 127.0.0.1 / localhost; a POST must be JSON and not from another site. Otherwise 403 |
 | `GET /events` | SSE stream (below) |
 | `GET /captures/<name>.png` | Screenshots from this session (death and injury captures) |
 | `GET /api/health` | `Companion.health()`. The control window polls this every 3 s |
 | `GET /api/bootstrap` | Same as the SSE bootstrap. `/?static` renders once from it (for screenshots) |
 | `GET /api/installs` | Star Citizen installs found |
+| `POST /api/game_actions` | `Companion.game_actions()`: the actions the game offers (asking sends none) |
+| `POST /api/game_action` | `Companion.game_action(action)`: **one** game action, from a click on the Ship tab's Controls only |
 | `POST /api/settings` | `Companion.update_settings(body)`. `fps_overlay` is handed to the control window instead (see below) |
 | `POST /api/contact` | Mark a player friendly, hostile or reset |
 | `POST /api/payout` | Type in a contract payout |

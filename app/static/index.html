@@ -77,7 +77,9 @@
   <section id="tab-ship" class="tab">
     <div class="ship-head">
       <div><div id="sh-name" class="ship-name">Ship</div><div id="sh-sub" class="muted small"></div></div>
-      <div class="ship-head-r"><span class="pill" id="sh-pill">telemetry</span>
+      <div class="ship-head-r">
+        <div class="chips" id="sh-view"><button class="chip on" data-v="status">Status</button><button class="chip" data-v="controls">Controls</button></div>
+        <span class="pill" id="sh-pill">telemetry</span>
         <button id="sh-full" class="ghost small-btn" title="Show only this panel, full screen (Esc to leave)">&#x26F6; Full screen</button></div>
     </div>
     <div id="sh-empty" class="card muted"></div>
@@ -91,6 +93,19 @@
         <div class="ship-faces" id="sh-faces"></div>
       </div>
       <div class="tiles ship-tiles" id="sh-tiles"></div>
+    </div>
+    <!-- Controls: buttons that each send ONE game action when clicked (game_actions.py, CIG's terms) -->
+    <div id="sh-ctl" hidden>
+      <div id="sh-ctl-off" class="card"></div>
+      <div id="sh-ctl-on">
+        <div class="ship-ctl-bar">
+          <div class="chips" id="sh-layouts"></div>
+          <button id="sh-ctl-edit" class="ghost small-btn">Edit buttons</button>
+        </div>
+        <div id="sh-ctl-msg" class="small muted"></div>
+        <div id="sh-btns" class="ship-btns"></div>
+        <div id="sh-ctl-editor" class="card" hidden></div>
+      </div>
     </div>
   </section>
 

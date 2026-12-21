@@ -11,8 +11,9 @@ death. The schema is CIG's (app/sctelemetry, under the Star Citizen Developer Te
 CIG's terms decide what this module may do:
 - **Telemetry stays on this PC.** Nothing from it goes to the group (party.py / Nostr): no frame, value or event.
   It only feeds the local dashboard, the local wallet ledger and local OBS clips. AppState's outbox never sees it.
-- **No game actions.** The service's action calls aren't used: a display update must never trigger a gameplay
-  action, and actions need a deliberate press by the player (tests/test_tos_compliance.py checks this).
+- **No game actions from here.** A display update must never trigger a gameplay action. The Ship tab's buttons
+  (game_actions.py) send one action per click of the player, and nothing in this module ever sends one
+  (tests/test_tos_compliance.py checks this).
 - **Wrong passphrase: stop.** A retry with the old passphrase fails again (and a burst of them locks the service
   for a second), so after UNAUTHENTICATED nothing is tried until the player enters another passphrase.
 """
@@ -174,6 +175,7 @@ def frame_view(f, types, contract: dict) -> dict:
             w = f.weapons
             ship["guns"] = [sum(x.ready_to_fire for x in w.weapons), len(w.weapons)]
             ship["preset"] = w.preset_name or None
+            ship["gimbals_locked"] = w.settings.gimbals_locked
             cm: dict = {}
             for pod in w.countermeasures:
                 kind = _enum(types.Countermeasures.CountermeasureType, pod.type, "COUNTERMEASURE_TYPE_")

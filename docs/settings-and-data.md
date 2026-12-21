@@ -48,6 +48,8 @@
 | `telemetry_on` | true | Follow the game's telemetry (5.0+) when it's on in the game ([telemetry.md](telemetry.md)) |
 | `telemetry_passphrase` | "" | The passphrase from the game's options. **A secret:** `Settings.public()` sends the dashboard `telemetry_passphrase_set` instead |
 | `telemetry_port` | 2942 | The game's local services port |
+| `ship_controls` | false | The Ship tab's Controls: buttons send game actions, one per click (game_actions.py). The game's *Game Telemetry Actions* must be on too |
+| `ship_layouts` | {} | `{layout: [action names]}` for the Controls (layouts: always, scm, nav, landing, quantum, mining, salvage, scanning). Missing layouts use the built-in buttons |
 | `wallet_ocr` | true | Read the balance off the mobiGlas, and claim fees and landing prices off the screen (`WalletReader`) |
 | `window_pos` | null | Control window `[x, y]`, saved on close |
 | `rtss_close_on_exit`, `rtss_prompted` | true, false | RivaTuner |

@@ -16,6 +16,32 @@ if TYPE_CHECKING:
     from .core import Companion
 
 STATIC_DIR = resource_path("app", "static")
+LOCAL_HOSTS = {"127.0.0.1", "localhost"}
+
+
+def _hostname(netloc: str) -> str:
+    """ "127.0.0.1:3970" -> "127.0.0.1" (lower case; "" for anything odd)."""
+    netloc = (netloc or "").strip().lower()
+    return netloc.rsplit(":", 1)[0] if netloc.count(":") == 1 else netloc
+
+
+def request_allowed(method: str, headers) -> bool:
+    """Only the dashboard itself may use the API. Any web page open in the browser can send requests to
+    127.0.0.1, so:
+    * Host must be 127.0.0.1 / localhost: a page on some site whose name resolves to 127.0.0.1 ("DNS rebinding")
+      sends its own name and could otherwise read the API as if it were the dashboard;
+    * a POST must be JSON and, when the browser says where it comes from (Origin), come from the dashboard. A JSON
+      POST from another site needs the browser to ask first (CORS preflight), which this server never allows.
+    The POSTs change settings, install updates and send game actions (telemetry), so this matters."""
+    if _hostname(headers.get("Host", "")) not in LOCAL_HOSTS:
+        return False
+    if method == "POST":
+        if not (headers.get("Content-Type") or "").lower().startswith("application/json"):
+            return False
+        origin = headers.get("Origin")
+        if origin is not None and _hostname(urlparse(origin).netloc) not in LOCAL_HOSTS:
+            return False
+    return True
 
 
 def static_fingerprint() -> str:
@@ -184,6 +210,8 @@ def make_handler(app: "Companion"):
 
         # ------------------------------------------------------------ routes
         def do_GET(self):
+            if not request_allowed("GET", self.headers):
+                return self.send_error(403)
             path = urlparse(self.path).path
             if path == "/favicon.ico":                      # browsers ask here on their own
                 return self._static("favicon.ico")
@@ -234,8 +262,14 @@ def make_handler(app: "Companion"):
             self.send_error(404)
 
         def do_POST(self):
+            if not request_allowed("POST", self.headers):
+                return self.send_error(403)
             path = urlparse(self.path).path
             body = self._body()
+            if path == "/api/game_action":                 # one click on the Ship tab's controls = one action
+                return self._json(app.game_action(str(body.get("action", ""))))
+            if path == "/api/game_actions":                # which actions the game accepts (sends none)
+                return self._json(app.game_actions())
             if path == "/api/contact":
                 app.state.set_contact(str(body.get("name", "")), body.get("status"))
                 return self._json({"ok": True})

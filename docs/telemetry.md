@@ -24,7 +24,11 @@ in the game.
   - `RESOURCE_EXHAUSTED`: a burst of wrong passphrases; every call fails for up to a second.
   - `UNAVAILABLE`: the game isn't running / serving, or has no passphrase yet.
 - **RPCs:** `TelemetryStream` (server streaming, ~20 frames a second), `ListTriggerableActions` and `TriggerGameAction`.
-  **SC DataLink only uses `TelemetryStream`.**
+  SC DataLink streams with `TelemetryStream`. The Ship tab's **Controls** (off by default) use
+  `ListTriggerableActions` and `TriggerGameAction`, one action per click (see below).
+- **Actions** need the game's switch **Game Telemetry Actions** (`server.game.telemetry.trigger.actions.enabled`, off
+  by default). The game accepts only the actions `ListTriggerableActions` returns (they depend on the seat), refuses
+  the same action again within 200 ms (`RATE_LIMITED`), and blocks actions in menus and cutscenes (`FILTERED`).
 - **A frame** (`TelemetryStreamResponse`): `header` (sequence, game time), `game` (state, menu, mode, optional `debug`),
   and, while they apply, `actor` (vitals, locomotion, seat, crew role, operator mode, balance, location hierarchy,
   jurisdiction, armistice, CrimeStat, tracked contract, handle), `vehicle` (name, class, health, shields, master mode,
@@ -40,6 +44,7 @@ in the game.
 | The **Live from the game** card on Overview: ship (hull, shields, master mode), quantum travel (state, destination, ETA), fuel and speed, warning lights, your health, oxygen, location, jurisdiction, CrimeStat, tracked contract, balance, FPS / ping / server FPS / shard name | `TelemetryClient.info()` -> snapshot `telemetry`, and the small `tm` SSE message (at most twice a second) |
 | **Exact balance** for the Economy tab, recorded once it has held for 3 s (so the purchase's log line is already in). While it's live, the mobiGlas isn't read for the balance | `Companion._telemetry_balance` -> `WalletLedger.add_balance`; `WalletReader` paused by `balance_live()` |
 | The **Ship** tab, for a second monitor: hull and shields in big numbers and bars, shields per face (front / back / left / right, as the ship has them), the warning lights as big banners (missile and hits first, blinking when they blink in the cockpit), how much hull and shields you lost in the last 10 s, countermeasures, guns ready, boost, fuel, systems switched off, server FPS. Sent 4 times a second while you're in a ship | `frame_view()` `ship` (incl. `boost`, `g`, `power_off`, `guns`, `preset`, `cm` from the weapons frame) -> `renderShip()` |
+| The Ship tab's **Controls** (off by default): buttons for the actions the game offers, a layout per mode (always, SCM, NAV, landing, quantum, mining, salvage, scanning; the page switches by itself), lit when the telemetry knows the state (lights, shield / weapon / thruster power, gimbal lock, gear). Editable from the game's own list; saved in `ship_layouts` | `renderShipControls()` -> `POST /api/game_action` -> `GameActions.press` (one `TriggerGameAction` tap) |
 | **Death clips at the moment you die**, on foot too (the log only writes an on-foot death at respawn). The log's later on-foot death line then adds no clip | `Companion._telemetry_event` -> `Clips.telemetry_death` |
 
 Everything else (kills, deaths in the stats, server history, the group) still comes from `Game.log`, so the app works
@@ -52,9 +57,19 @@ These are binding for any tool that connects to the game. What they mean here:
   server names or the location / ship that group records carry. That's why the shard name is only shown, not saved as
   the server's name, and why "flying now" still comes from the log. `tests/test_tos_compliance.py` checks that the
   group code never touches it.
-- **No automated game actions.** "A display may update automatically in response to telemetry. That update must never
-  trigger a gameplay action." Actions may only be sent when the player deliberately presses something. SC DataLink
-  sends none (the test suite fails if `TriggerGameAction` appears in app code). Saving an OBS clip isn't a game action.
+- **No automated game actions.** "Send only documented commands that the player deliberately initiates, including
+  through a physical button... A display may update automatically in response to telemetry. That update must never
+  trigger a gameplay action." and "Do not automate gameplay, use bots or prohibited macros". So the Ship tab's
+  Controls (`app/game_actions.py`):
+  - send **one action per click**: no presets that fire several actions, no holding, no repeating, no timers;
+  - are reached only from the dashboard's click (`POST /api/game_action` -> `Companion.game_action` ->
+    `GameActions.press`); the telemetry only picks which buttons are on screen and which are lit;
+  - send only what the game lists, and are off until the player turns them on in the game **and** in SC DataLink;
+  - drop clicks closer than 0.15 s.
+  `tests/test_tos_compliance.py` checks all of this. Saving an OBS clip isn't a game action.
+- **Only the dashboard may use the API.** Any web page in the browser can send requests to `127.0.0.1`, so the server
+  refuses requests whose Host isn't 127.0.0.1 / localhost (DNS rebinding) and POSTs that aren't JSON or come from
+  another site (`server.request_allowed`).
 - **Only documented data and purposes,** "for hardware integration and for companion applications and devices", never
   "to automate gameplay, to gain an unfair advantage".
 - **Secrets:** the passphrase is stored only in `settings.json` on the PC, never sent to the dashboard (it gets

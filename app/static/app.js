@@ -297,6 +297,13 @@ function renderShip() {
   const T = S.telemetry, st = S.settings || {}, v = T && T.live && T.view, sh = v && v.ship;
   const pill = $("#sh-pill");
   pill.textContent = v ? "live" : "telemetry off"; pill.className = "pill " + (v ? "good" : "");
+  if (shipView === "controls") {
+    $("#sh-live").hidden = true; $("#sh-empty").hidden = true; $("#sh-ctl").hidden = false;
+    if (sh) $("#sh-name").textContent = sh.name || "Ship";
+    renderShipControls(v, sh);
+    return;
+  }
+  $("#sh-ctl").hidden = true;
   $("#sh-live").hidden = !sh; $("#sh-empty").hidden = !!sh;
   if (!sh) {
     $("#sh-name").textContent = "Ship"; html("#sh-sub", "");
@@ -344,6 +351,151 @@ function renderShip() {
 // The "lost in the last 10 s" line runs down even when no new telemetry arrives (nothing changed in the game).
 setInterval(() => { if (S && activeTab === "ship" && visible()) renderShip(); }, 1000);
 $("#sh-full").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : $("#tab-ship").requestFullscreen());
+
+// --- Ship controls: each button sends ONE game action when clicked (game_actions.py). CIG's terms: actions only on
+// the player's deliberate press, never from a display update. So nothing here sends an action except the click
+// handler below, one action per click; the telemetry only decides which buttons are on screen and which are lit.
+let shipView = localStorage.getItem("scc-shipview") || "status";
+let shipLayoutPick = "auto";          // "auto" = follow what the ship is doing
+let shipEditing = false;
+let gameActions = null;               // the game's list (POST /api/game_actions), for the editor and labels
+const SHIP_LAYOUT_NAME = { always: "Always", scm: "SCM / combat", nav: "NAV", landing: "Landing", quantum: "Quantum",
+  mining: "Mining", salvage: "Salvage", scanning: "Scanning" };
+// Built-in layouts, from the actions CIG's SDK shows. Only buttons the game lists are offered once the list is known.
+const SHIP_LAYOUT_DEFAULT = {
+  always: ["v_power_toggle_shields", "v_power_toggle_weapons", "v_power_toggle_thrusters", "v_lights"],
+  scm: ["v_weapon_gimbals_state_toggle", "v_weapon_staggered_fire_toggle", "v_ifcs_vector_decoupling_toggle", "v_ifcs_toggle_gforce_safety"],
+  nav: ["v_ifcs_speed_limiter_toggle", "v_ifcs_proximity_assist_toggle", "v_ifcs_vector_decoupling_toggle"],
+  landing: ["v_toggle_landing_system", "v_vtol_toggle", "v_toggle_all_doors", "v_toggle_all_doorlocks"],
+  quantum: [], mining: [], salvage: [], scanning: [] };
+const ACTION_LABEL = { v_power_toggle_shields: "Shields power", v_power_toggle_weapons: "Weapons power",
+  v_power_toggle_thrusters: "Thrusters power", v_lights: "Lights", v_weapon_gimbals_state_toggle: "Gimbal lock",
+  v_weapon_staggered_fire_toggle: "Staggered fire", v_ifcs_vector_decoupling_toggle: "Decoupled",
+  v_ifcs_toggle_gforce_safety: "G-safety", v_ifcs_speed_limiter_toggle: "Speed limiter",
+  v_ifcs_proximity_assist_toggle: "Proximity assist", v_toggle_landing_system: "Landing gear", v_vtol_toggle: "VTOL",
+  v_toggle_all_doors: "All doors", v_toggle_all_doorlocks: "Door locks", v_power_toggle: "Ship power" };
+const actionLabel = (a) => ACTION_LABEL[a] || a.replace(/^v_/, "").replace(/_toggle$|^toggle_/g, "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+// Which buttons the telemetry can show as on / off (lit).
+function actionLit(a, sh) {
+  const off = sh.power_off || [];
+  if (a === "v_lights") return sh.lights;
+  if (a === "v_power_toggle_shields") return !off.includes("shield_generators");
+  if (a === "v_power_toggle_weapons") return !off.includes("weapons");
+  if (a === "v_power_toggle_thrusters") return !off.includes("engines");
+  if (a === "v_weapon_gimbals_state_toggle") return sh.gimbals_locked;
+  if (a === "v_toggle_landing_system") return sh.gear != null ? sh.gear !== "retracted" : undefined;
+  return undefined;
+}
+function shipLayouts() { const own = (S.settings && S.settings.ship_layouts) || {}; return { ...SHIP_LAYOUT_DEFAULT, ...own }; }
+function shipAutoLayout(v) {
+  const sh = v && v.ship, me = (v && v.me) || {};
+  if (!sh) return "always";
+  if (sh.landed || (sh.gear && sh.gear !== "retracted")) return "landing";
+  if (me.mode === "quantum_navigation" || (sh.qt && ["spooling", "aligning", "traveling"].includes(sh.qt.state))) return "quantum";
+  if (["mining", "salvage", "scanning"].includes(me.mode)) return me.mode;
+  return sh.mode === "navigation" ? "nav" : "scm";
+}
+function renderShipControls(v, sh) {
+  const st = S.settings || {};
+  $("#sh-ctl-off").hidden = !!st.ship_controls; $("#sh-ctl-on").hidden = !st.ship_controls;
+  if (!st.ship_controls) {
+    html("#sh-ctl-off", `<h2>Ship controls</h2>
+      <p>Buttons for your ship's switches (shield and weapon power, lights, gimbal lock, landing gear, doors, flight assists, and any other
+      action the game offers), with a set of buttons for each mode: SCM, NAV, landing, quantum, mining, salvage, scanning. The right set
+      shows up by itself when your mode changes.</p>
+      <p><b>Each click sends exactly one action to the game. Nothing is ever sent on its own.</b> That's what CIG's terms for the game's
+      telemetry allow (no macros, no automation).</p>
+      <p>It needs two switches: <b>Game Telemetry Actions</b> = Yes in the game (Options &gt; Comms, FOIP, VR &amp; Head Tracking), and this one.
+      Keep the game's <b>Local Services Access</b> on <b>Local Only</b>.</p>
+      <label><input type="checkbox" id="sh-ctl-enable"> Turn on Ship controls</label>`);
+    return;
+  }
+  const L = shipLayouts(), auto = shipAutoLayout(v), cur = shipLayoutPick === "auto" ? auto : shipLayoutPick;
+  html("#sh-layouts", [`<button class="chip ${shipLayoutPick === "auto" ? "on" : ""}" data-l="auto">Auto: ${esc(SHIP_LAYOUT_NAME[auto])}</button>`]
+    .concat(Object.keys(SHIP_LAYOUT_NAME).filter((k) => k !== "always").map((k) =>
+      `<button class="chip ${shipLayoutPick === k ? "on" : ""}" data-l="${k}">${esc(SHIP_LAYOUT_NAME[k])}</button>`)).join(""));
+  const listed = gameActions && gameActions.ok ? new Set(gameActions.actions.map((a) => a.name)) : null;
+  const btn = (a) => {
+    const lit = sh ? actionLit(a, sh) : undefined, missing = listed && !listed.has(a);
+    return `<button class="ship-btn ${lit === true ? "lit" : lit === false ? "unlit" : ""} ${missing ? "missing" : ""}" data-a="${esc(a)}"
+      title="${esc(a)}${missing ? " - the game doesn't offer this right now" : ""}">${esc(actionLabel(a))}${lit === undefined ? "" : `<small>${lit ? "ON" : "OFF"}</small>`}</button>`;
+  };
+  const group = (k) => (L[k] || []).length ? `<div class="ship-btn-group"><div class="lab">${esc(SHIP_LAYOUT_NAME[k])}</div><div class="ship-btn-row">${L[k].map(btn).join("")}</div></div>` : "";
+  html("#sh-btns", group("always") + (cur !== "always" ? group(cur) : "")
+    || `<div class="muted">No buttons in this layout yet. Click <b>Edit buttons</b> to add some.</div>`);
+  if (!sh && !$("#sh-ctl-msg")._busy) html("#sh-ctl-msg", v ? "Not flying: buttons work once you're in a seat that has them." : "Waiting for the game's telemetry.");
+}
+async function shipLoadActions() {
+  gameActions = await post("/api/game_actions", {});
+  return gameActions;
+}
+function renderShipEditor() {
+  const ed = $("#sh-ctl-editor");
+  ed.hidden = !shipEditing;
+  if (!shipEditing) return;
+  const L = shipLayouts(), k = shipLayoutPick === "auto" ? shipAutoLayout(S.telemetry && S.telemetry.view) : shipLayoutPick;
+  const edit = [k, "always"];
+  if (!gameActions) { html(ed, `<div class="muted">Asking the game which actions it offers...</div>`); return; }
+  if (!gameActions.ok) { html(ed, `<div class="muted">Couldn't get the list: ${esc(gameActions.error)}.</div><button id="sh-ed-retry" class="small-btn">Try again</button>`); return; }
+  const cats = {};
+  for (const a of gameActions.actions) (cats[a.category || "other"] = cats[a.category || "other"] || []).push(a.name);
+  html(ed, `<div class="card-head"><h2>Buttons for "${esc(SHIP_LAYOUT_NAME[k])}" and "Always"</h2><button id="sh-ed-done" class="primary small-btn">Done</button></div>
+    <p class="small muted">Tick what you want. These are all the actions your game offers right now (it depends on the seat and ship).
+    Pick another layout above to edit that one. "Reset" goes back to the built-in buttons.</p>
+    <table class="tbl"><thead><tr><th>Action</th><th>${esc(SHIP_LAYOUT_NAME[k])}</th><th>Always</th></tr></thead><tbody>
+    ${Object.entries(cats).map(([c, names]) => `<tr><td colspan="3" class="muted small"><b>${esc(c)}</b></td></tr>` + names.map((n) =>
+      `<tr><td>${esc(actionLabel(n))} <span class="muted small">${esc(n)}</span></td>${edit.map((lk) =>
+        `<td><input type="checkbox" data-lk="${lk}" data-an="${esc(n)}" ${(L[lk] || []).includes(n) ? "checked" : ""}></td>`).join("")}</tr>`).join("")).join("")}
+    </tbody></table><button id="sh-ed-reset" class="ghost small-btn">Reset "${esc(SHIP_LAYOUT_NAME[k])}" and "Always"</button>`);
+}
+async function shipSaveLayout(lk, list) {
+  const own = { ...((S.settings && S.settings.ship_layouts) || {}), [lk]: list };
+  if (list === null) delete own[lk];
+  const r = await post("/api/settings", { ship_layouts: own });
+  if (r && r.ok) S.settings = r.settings;
+}
+$$("#sh-view .chip").forEach((c) => c.classList.toggle("on", c.dataset.v === shipView));
+$("#sh-view").addEventListener("click", (e) => {
+  const b = e.target.closest(".chip"); if (!b) return;
+  shipView = b.dataset.v; localStorage.setItem("scc-shipview", shipView);
+  $$("#sh-view .chip").forEach((c) => c.classList.toggle("on", c === b));
+  renderShip();
+});
+$("#sh-ctl").addEventListener("change", async (e) => {
+  if (e.target.id === "sh-ctl-enable") {
+    const r = await post("/api/settings", { ship_controls: e.target.checked });
+    if (r && r.ok) { S.settings = r.settings; renderShip(); }
+  } else if (e.target.dataset.lk) {
+    const lk = e.target.dataset.lk, n = e.target.dataset.an, cur = shipLayouts()[lk] || [];
+    await shipSaveLayout(lk, e.target.checked ? [...cur.filter((x) => x !== n), n] : cur.filter((x) => x !== n));
+    renderShip();
+  }
+});
+$("#sh-ctl").addEventListener("click", async (e) => {
+  const lay = e.target.closest("#sh-layouts .chip");
+  if (lay) { shipLayoutPick = lay.dataset.l; renderShip(); renderShipEditor(); return; }
+  if (e.target.id === "sh-ctl-edit" || e.target.id === "sh-ed-done") {
+    shipEditing = e.target.id === "sh-ctl-edit" ? !shipEditing : false;
+    renderShipEditor();
+    if (shipEditing) { await shipLoadActions(); renderShipEditor(); renderShip(); }
+    return;
+  }
+  if (e.target.id === "sh-ed-retry") { gameActions = null; renderShipEditor(); await shipLoadActions(); renderShipEditor(); return; }
+  if (e.target.id === "sh-ed-reset") {
+    const k = shipLayoutPick === "auto" ? shipAutoLayout(S.telemetry && S.telemetry.view) : shipLayoutPick;
+    await shipSaveLayout(k, null); await shipSaveLayout("always", null);
+    renderShip(); renderShipEditor(); return;
+  }
+  // THE ONLY PLACE AN ACTION IS SENT: the player clicked this one button -> this one action.
+  const b = e.target.closest(".ship-btn"); if (!b || b.disabled) return;
+  b.disabled = true;
+  const r = await post("/api/game_action", { action: b.dataset.a });
+  b.disabled = false;
+  const msg = $("#sh-ctl-msg");
+  msg._busy = true; clearTimeout(msg._t); msg._t = setTimeout(() => { msg._busy = false; html(msg, ""); }, 4000);
+  if (r && r.ok) { html(msg, `<span class="lv-good">${esc(actionLabel(b.dataset.a))}: sent</span>`); b.classList.add("sent"); setTimeout(() => b.classList.remove("sent"), 400); }
+  else html(msg, `<span class="lv-bad">${esc(actionLabel(b.dataset.a))}: ${esc((r && r.error) || "failed")}</span>`);
+});
 
 function renderFeed(fresh = false) {
   const list = feed.filter((f) => feedCat === "all" || f.cat === feedCat).slice(-300).reverse();

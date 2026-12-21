@@ -187,18 +187,56 @@ class GameTelemetryTerms(unittest.TestCase):
             bad = [l.strip() for l in lines if "telemetry" in l and "telemetry_info" not in l]
             self.assertEqual(bad, [], name)
 
-    def test_no_game_actions(self):
+    def test_game_actions_only_from_a_click(self):
+        # "Send only documented commands that the player deliberately initiates... A display may update
+        # automatically in response to telemetry. That update must never trigger a gameplay action."
+        # 1. Only game_actions.py talks to TriggerGameAction (CIG's generated schema defines it).
         for p in self.APP.rglob("*.py"):
-            if "sctelemetry" in p.parts:
-                continue        # CIG's generated schema defines them; nothing may call them
-            src = p.read_text(encoding="utf-8")
-            for name in ("TriggerGameAction", "ListTriggerableActions"):
-                self.assertFalse(name in src, f"{p.name} uses {name}")
+            if "sctelemetry" in p.parts or p.name == "game_actions.py":
+                continue
+            self.assertFalse("TriggerGameAction" in p.read_text(encoding="utf-8"), f"{p.name} uses TriggerGameAction")
+        # 2. GameActions.press() is reached only from Companion.game_action, which only the dashboard's POST calls.
+        callers = [p.name for p in self.APP.rglob("*.py") if ".press(" in p.read_text(encoding="utf-8")]
+        self.assertEqual(callers, ["core.py"])
+        core = (self.APP / "core.py").read_text(encoding="utf-8")
+        self.assertEqual(core.count("self.actions.press("), 1)
+        self.assertEqual(core.count("def game_action(self, name: str)"), 1)
+        self.assertEqual(core.count(".game_action("), 0)                      # core never calls it itself
+        server = (self.APP / "server.py").read_text(encoding="utf-8")
+        self.assertEqual(server.count("app.game_action("), 1)
+        self.assertIn('if path == "/api/game_action":', server)
+        self.assertIn("def do_POST", server.split("app.game_action(")[0])      # inside the POST handler
+        # 3. One click = one action: no hold, no repeat, no list of actions to send.
+        ga = (self.APP / "game_actions.py").read_text(encoding="utf-8")
+        self.assertNotIn("hold_ms=", ga)
+        self.assertEqual(ga.count('self._call("TriggerGameAction"'), 1)
+        press = ga.split("def press(")[1]
+        self.assertNotRegex(press, r"(?m)^\s*(for|while)\b|\bfor \w+ in\b|Timer\(|sleep\(|Thread\(")
+        # 4. The dashboard sends an action from exactly one place: a click handler, one per click.
+        js = (self.APP / "static" / "app.js").read_text(encoding="utf-8")
+        self.assertEqual(js.count('"/api/game_action"'), 1)
+        before = js.split('"/api/game_action"')[0]
+        self.assertIn('addEventListener("click"', before[before.rfind("addEventListener("):])
+        self.assertNotIn("setInterval", js.split('"/api/game_action"')[0][-1500:])
+
+    def test_dashboard_api_refuses_other_sites(self):
+        # Any web page can send requests to 127.0.0.1; with game actions behind the API, only the dashboard may.
+        from app.server import request_allowed
+        ok = {"Host": "127.0.0.1:3970", "Content-Type": "application/json", "Origin": "http://127.0.0.1:3970"}
+        self.assertTrue(request_allowed("POST", ok))
+        self.assertTrue(request_allowed("POST", {**ok, "Host": "localhost:3970", "Origin": "http://localhost:3970"}))
+        self.assertTrue(request_allowed("GET", {"Host": "127.0.0.1:3970"}))
+        self.assertFalse(request_allowed("POST", {**ok, "Origin": "https://example.com"}))        # another site
+        self.assertFalse(request_allowed("POST", {**ok, "Content-Type": "text/plain"}))          # no-preflight trick
+        self.assertFalse(request_allowed("POST", {**ok, "Host": "rebind.example.com:3970"}))     # DNS rebinding
+        self.assertFalse(request_allowed("GET", {"Host": "rebind.example.com:3970"}))
+        self.assertFalse(request_allowed("GET", {}))
 
     def test_only_localhost(self):
-        src = (self.APP / "telemetry.py").read_text(encoding="utf-8")
-        self.assertIn('f"127.0.0.1:', src)
-        self.assertNotIn("0.0.0.0", src)
+        for name in ("telemetry.py", "game_actions.py"):
+            src = (self.APP / name).read_text(encoding="utf-8")
+            self.assertIn('f"127.0.0.1:', src)
+            self.assertNotIn("0.0.0.0", src)
 
 
 if __name__ == "__main__":

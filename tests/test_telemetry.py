@@ -151,16 +151,25 @@ class FrameViewTests(unittest.TestCase):
 class FakeGame:
     """GameTelemetryService on a free localhost port: checks "authorization: Bearer <passphrase>" like the game."""
 
-    def __init__(self, passphrase="Secret-123", frames=()):
+    def __init__(self, passphrase="Secret-123", frames=(), actions=(), actions_on=True):
         self.passphrase = passphrase
         self.frames = list(frames)
         self.calls = 0
         self.seen_auth = []
+        self.actions = list(actions)          # (name, category) the game lists
+        self.actions_on = actions_on          # the game's "Game Telemetry Actions" switch
+        self.triggered = []                   # (name, hold_ms or None) for every TriggerGameAction received
         self.server = grpc.server(futures.ThreadPoolExecutor(max_workers=4))
         handler = grpc.method_handlers_generic_handler("sc.game.telemetry.v1.GameTelemetryService", {
             "TelemetryStream": grpc.unary_stream_rpc_method_handler(
                 self._stream, request_deserializer=api_pb2.TelemetryStreamRequest.FromString,
-                response_serializer=api_pb2.TelemetryStreamResponse.SerializeToString)})
+                response_serializer=api_pb2.TelemetryStreamResponse.SerializeToString),
+            "ListTriggerableActions": grpc.unary_unary_rpc_method_handler(
+                self._list, request_deserializer=api_pb2.ListTriggerableActionsRequest.FromString,
+                response_serializer=api_pb2.ListTriggerableActionsResponse.SerializeToString),
+            "TriggerGameAction": grpc.unary_unary_rpc_method_handler(
+                self._trigger, request_deserializer=api_pb2.TriggerGameActionRequest.FromString,
+                response_serializer=api_pb2.TriggerGameActionResponse.SerializeToString)})
         self.server.add_generic_rpc_handlers((handler,))
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
@@ -179,6 +188,26 @@ class FakeGame:
             time.sleep(0.05)
         while context.is_active():          # the game keeps the stream open
             time.sleep(0.05)
+
+    def _auth(self, context):
+        if dict(context.invocation_metadata()).get("authorization") != f"Bearer {self.passphrase}":
+            context.abort(grpc.StatusCode.UNAUTHENTICATED, "wrong passphrase")
+
+    def _list(self, request, context):
+        self._auth(context)
+        r = api_pb2.ListTriggerableActionsResponse()
+        for name, cat in self.actions:
+            r.actions.add(action_name=name, category=cat)
+        return r
+
+    def _trigger(self, request, context):
+        self._auth(context)
+        if not self.actions_on:
+            context.abort(grpc.StatusCode.PERMISSION_DENIED, "trigger actions are disabled")
+        self.triggered.append((request.action_name, request.hold_ms if request.HasField("hold_ms") else None))
+        ok = request.action_name in {n for n, _ in self.actions}
+        return api_pb2.TriggerGameActionResponse(
+            status=api_pb2.TRIGGER_GAME_ACTION_STATUS_OK if ok else api_pb2.TRIGGER_GAME_ACTION_STATUS_UNKNOWN_ACTION)
 
     def stop(self):
         self.server.stop(0)
@@ -291,6 +320,71 @@ class ClipTests(unittest.TestCase):
             due = c._auto["due"]
             c.auto("foot_death", "Died on foot")                         # the log's line at respawn
             self.assertEqual((c._auto["reasons"], c._auto["due"]), (["Died"], due))
+
+
+class GameActionTests(unittest.TestCase):
+    """Ship tab buttons (game_actions.py): one click = one action, only what the game lists, only when turned on."""
+    ACTS = [("v_lights", "lights"), ("v_power_toggle_shields", "power")]
+
+    def setUp(self):
+        from app import game_actions
+        self.mod = game_actions
+        self.game = FakeGame(passphrase="Secret-123", actions=self.ACTS)
+        self.enabled = True
+        self.ga = game_actions.GameActions(lambda: (self.enabled, "Secret-123", self.game.port))
+
+    def tearDown(self):
+        self.game.stop()
+
+    def test_listing_sends_no_action(self):
+        r = self.ga.list()
+        self.assertTrue(r["ok"])
+        self.assertEqual([a["name"] for a in r["actions"]], ["v_lights", "v_power_toggle_shields"])
+        self.assertEqual(self.game.triggered, [])
+
+    def test_one_press_is_one_tap(self):
+        self.assertEqual(self.ga.press("v_lights"), {"ok": True})
+        self.assertEqual(self.game.triggered, [("v_lights", None)])         # a tap, never held
+
+    def test_actions_the_game_does_not_list_are_never_sent(self):
+        r = self.ga.press("v_self_destruct")
+        self.assertFalse(r["ok"])
+        self.assertEqual(self.game.triggered, [])
+
+    def test_off_in_the_app_sends_nothing(self):
+        self.enabled = False
+        self.assertFalse(self.ga.press("v_lights")["ok"])
+        self.assertFalse(self.ga.list()["ok"])
+        self.assertEqual(self.game.triggered, [])
+
+    def test_clicks_faster_than_a_person_are_dropped(self):
+        self.assertTrue(self.ga.press("v_lights")["ok"])
+        self.assertEqual(self.ga.press("v_power_toggle_shields"), {"ok": False, "error": "too fast"})
+        time.sleep(self.mod.MIN_GAP_S + 0.05)
+        self.assertTrue(self.ga.press("v_power_toggle_shields")["ok"])
+        self.assertEqual(len(self.game.triggered), 2)
+
+    def test_game_switch_off_explains_what_to_do(self):
+        self.game.actions_on = False
+        r = self.ga.press("v_lights")
+        self.assertFalse(r["ok"])
+        self.assertIn("Game Telemetry Actions", r["error"])
+
+    def test_game_not_running(self):
+        self.game.stop()
+        r = self.ga.press("v_lights")
+        self.assertFalse(r["ok"])
+        self.assertIn("isn't running", r["error"])
+
+    def test_layout_setting_keeps_only_known_layouts_and_names(self):
+        from app.core import Companion
+        with tempfile.TemporaryDirectory() as d:
+            fake = mock.Mock(settings=Settings(Path(d) / "settings.json"))
+            r = Companion.update_settings(fake, {"ship_layouts": {"scm": ["v_lights", "<script>", 5], "evil": ["v_lights"]},
+                                                 "ship_controls": 1})
+            self.assertTrue(r["ok"])
+            self.assertEqual(fake.settings.get("ship_layouts"), {"scm": ["v_lights"]})
+            self.assertIs(fake.settings.get("ship_controls"), True)
 
 
 if __name__ == "__main__":

@@ -33,6 +33,7 @@ from .mining import MiningData, MiningLedger, MiningReader, clean_record
 from .usercfg import UserCfg
 from .clips import Clips, Hotkey, find_obs_installs, launch_obs, list_videos, parse_hotkey, video_path
 from .servers import LOG_SCOPES, ServerHistory
+from .game_actions import NAME_RE, SHIP_LAYOUTS, GameActions
 from .telemetry import DEFAULT_PORT as TELEMETRY_PORT, TelemetryClient
 from .server import Broadcaster, DashboardServer, static_fingerprint
 from .session_store import SessionStore
@@ -109,6 +110,8 @@ class Companion:
         # and clips, never anything the group gets (CIG's terms: telemetry stays on the player's PC).
         self.telemetry = TelemetryClient(self.stop_event, self._telemetry_config, on_view=self._telemetry_view,
                                          on_event=self._telemetry_event, on_balance=self._telemetry_balance)
+        # The Ship tab's buttons: one click = one game action, only when the player turned both switches on.
+        self.actions = GameActions(self._actions_config)
         # While the telemetry gives the balance, the mobiGlas isn't read for it.
         self.wallet = WalletReader(self.stop_event,
                                    lambda: bool(self.settings.get("wallet_ocr")) and not self.telemetry.balance_live(),
@@ -279,6 +282,19 @@ class Companion:
         except (TypeError, ValueError):
             port = TELEMETRY_PORT
         return (bool(self.settings.get("telemetry_on")), str(self.settings.get("telemetry_passphrase") or ""), port)
+
+    def _actions_config(self) -> tuple:
+        enabled, passphrase, port = self._telemetry_config()
+        return (enabled and bool(self.settings.get("ship_controls")), passphrase, port)
+
+    def game_actions(self) -> dict:
+        """POST /api/game_actions: the actions the game lets the player trigger (asking sends no action)."""
+        return self.actions.list()
+
+    def game_action(self, name: str) -> dict:
+        """POST /api/game_action: the player clicked one button on the Ship tab -> one action. Called from the
+        dashboard's click only (CIG's terms: actions are deliberate presses; telemetry never triggers one)."""
+        return self.actions.press(name)
 
     def _telemetry_view(self):
         """New telemetry to show: a small "tm" message (up to twice a second while flying), not a full snapshot."""
@@ -760,6 +776,12 @@ class Companion:
                 changes.pop("telemetry_port")
         if "telemetry_on" in changes:
             changes["telemetry_on"] = bool(changes["telemetry_on"])
+        if "ship_controls" in changes:
+            changes["ship_controls"] = bool(changes["ship_controls"])
+        if "ship_layouts" in changes:   # {layout: [action names]}: names only (what's sent is checked against the game's list)
+            raw = changes["ship_layouts"] if isinstance(changes["ship_layouts"], dict) else {}
+            changes["ship_layouts"] = {k: [a for a in v if isinstance(a, str) and NAME_RE.fullmatch(a)][:30]
+                                       for k, v in raw.items() if k in SHIP_LAYOUTS and isinstance(v, list)}
         for k, lo, hi in (("clip_seconds", 10, 600), ("clip_delay", 5, 30)):
             if k in changes:
                 try:
