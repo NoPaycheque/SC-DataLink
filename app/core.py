@@ -35,7 +35,8 @@ from .clips import Clips, Hotkey, find_obs_installs, launch_obs, list_videos, pa
 from .servers import LOG_SCOPES, ServerHistory
 from .game_actions import NAME_RE, SHIP_LAYOUTS, GameActions
 from .telemetry import DEFAULT_PORT as TELEMETRY_PORT, TelemetryClient
-from .server import Broadcaster, DashboardServer, static_fingerprint
+from .phone import PHONE_SETTINGS, PhoneAccess
+from .server import Broadcaster, DashboardServer, PhoneServer, static_fingerprint
 from .session_store import SessionStore
 from .state import AppState
 from .tailer import LogTailer
@@ -112,6 +113,8 @@ class Companion:
                                          on_event=self._telemetry_event, on_balance=self._telemetry_balance)
         # The Ship tab's buttons: one click = one game action, only when the player turned both switches on.
         self.actions = GameActions(self._actions_config)
+        # The Ship tab on a paired phone (off by default; phone.py). Uses the dashboard's port on the LAN address.
+        self.phone = PhoneAccess(self.settings, lambda ip: PhoneServer(self, self.phone, ip, self.server.port))
         # While the telemetry gives the balance, the mobiGlas isn't read for it.
         self.wallet = WalletReader(self.stop_event,
                                    lambda: bool(self.settings.get("wallet_ocr")) and not self.telemetry.balance_live(),
@@ -182,6 +185,7 @@ class Companion:
         self.namer.start()
         self.wallet.start()
         self.telemetry.start()
+        self.phone.apply()
         self.mining.start()
         self.clips.start()
         self._sync_hotkey()
@@ -221,6 +225,7 @@ class Companion:
             self.party.halt()
         if self.tailer:
             self.tailer.halt()
+        self.phone.stop()
         self.broadcaster.close_all()
         try:
             self.server.stop()
@@ -295,6 +300,24 @@ class Companion:
         """POST /api/game_action: the player clicked one button on the Ship tab -> one action. Called from the
         dashboard's click only (CIG's terms: actions are deliberate presses; telemetry never triggers one)."""
         return self.actions.press(name)
+
+    def phone_bootstrap(self) -> dict:
+        """A paired phone's whole view: the telemetry and the settings the Ship tab needs (phone.py). Nothing
+        else of the app (group, history, files) goes to a phone."""
+        pub = self.settings.public()
+        return {"app": {"name": APP_NAME, "version": __version__, "build": self._build_id}, "phone": True,
+                "state": {"telemetry": self.telemetry.info(), "settings": {k: pub.get(k) for k in PHONE_SETTINGS}}}
+
+    def phone_action(self, action: str, dev_id: str = "") -> dict:
+        """POST /api/phone (the PC's dashboard only): status, a new pairing QR code, or remove phones."""
+        if action == "pair":
+            res = self.phone.new_code()
+            return dict(res, status=self.phone.status())
+        if action == "remove":
+            self.phone.remove(dev_id or "-")
+        elif action == "remove_all":
+            self.phone.remove(None)
+        return {"ok": True, "status": self.phone.status()}
 
     def _telemetry_view(self):
         """New telemetry to show: a small "tm" message (up to twice a second while flying), not a full snapshot."""
@@ -778,6 +801,9 @@ class Companion:
             changes["telemetry_on"] = bool(changes["telemetry_on"])
         if "ship_controls" in changes:
             changes["ship_controls"] = bool(changes["ship_controls"])
+        if "phone_access" in changes:
+            changes["phone_access"] = bool(changes["phone_access"])
+        changes.pop("phone_devices", None)      # only pairing adds a phone (phone.py)
         if "ship_layouts" in changes:   # {layout: [action names]}: names only (what's sent is checked against the game's list)
             raw = changes["ship_layouts"] if isinstance(changes["ship_layouts"], dict) else {}
             changes["ship_layouts"] = {k: [a for a in v if isinstance(a, str) and NAME_RE.fullmatch(a)][:30]
@@ -812,6 +838,8 @@ class Companion:
         vals = self.settings.public()   # never the passphrase back to the page
         if any(k in changes for k in ("telemetry_on", "telemetry_passphrase", "telemetry_port")):
             self.telemetry.reconfigure()
+        if "phone_access" in changes:
+            self.phone.apply()
         if "clips_on" in changes or "clip_hotkey" in changes:
             self._sync_hotkey()
         if changes.get("clips_on") or changes.get("obs_autostart"):

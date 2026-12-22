@@ -500,8 +500,8 @@
         while you play: hull and shields, quantum travel, fuel, health, location, CrimeStat, your tracked contract and your
         balance. SC DataLink then shows them under <b>Overview</b>, records your exact balance (instead of reading the
         mobiGlas), and saves death clips at the moment you die, on foot too.
-        <br><b>It stays on this PC.</b> Nothing from the telemetry is shared with your group. SC DataLink only reads it:
-        it never sends anything to the game.</div>
+        <br><b>It stays on this PC</b> (and on a phone you connect below). Nothing from the telemetry is shared with your
+        group. SC DataLink only sends something to the game when you click a button on the Ship tab's <b>Controls</b>.</div>
       <ol class="small muted" style="margin:6px 0 10px 18px;padding:0">
         <li>In Star Citizen: <b>Options &gt; Comms, FOIP, VR &amp; Head Tracking</b>, scroll to the end, set
           <b>Game Telemetry</b> to <b>Yes</b>. Optional: <b>Game Telemetry Debug Info</b> = Yes adds FPS, ping and the
@@ -515,6 +515,17 @@
           <button id="set-tm-save" type="button">Save</button></span></label>
         <label>Port (the game's default is 2942) <input type="number" id="set-tm-port" min="1024" max="65535"></label>
       </div>
+    </div>
+    <div class="card" id="phone-settings">
+      <div class="card-head"><h2>Phone or tablet</h2><span class="muted small" id="ph-status"></span></div>
+      <div class="note small" style="margin-top:0">Put the <b>Ship tab</b> (hull, shields, warnings and the Controls) on your
+        phone or tablet, over your home Wi-Fi. A phone must be paired first with a one-time QR code, and it sees only the
+        Ship tab: no settings, files, clips or group.
+        <br>Use it only on <b>a network you trust</b>, like your home Wi-Fi: as with the game's own External setting, the
+        connection isn't encrypted. The game stays on Local Only. Windows may ask whether SC DataLink may use the network:
+        allow it on <b>private</b> networks.</div>
+      <div class="form"><label class="toggle"><input type="checkbox" id="set-phone-on"> let my paired phones connect</label></div>
+      <div id="ph-body"></div>
     </div>
     <div class="card"><div class="card-head"><h2>Detected installs</h2></div><table class="tbl" id="installs"></table></div>
       </div>

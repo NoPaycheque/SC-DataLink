@@ -209,8 +209,11 @@ def make_handler(app: "Companion"):
                 pass        # the player seeks by dropping the connection: normal
 
         # ------------------------------------------------------------ routes
+        def _allowed(self, method: str, path: str) -> bool:
+            return request_allowed(method, self.headers)
+
         def do_GET(self):
-            if not request_allowed("GET", self.headers):
+            if not self._allowed("GET", urlparse(self.path).path):
                 return self.send_error(403)
             path = urlparse(self.path).path
             if path == "/favicon.ico":                      # browsers ask here on their own
@@ -262,7 +265,7 @@ def make_handler(app: "Companion"):
             self.send_error(404)
 
         def do_POST(self):
-            if not request_allowed("POST", self.headers):
+            if not self._allowed("POST", urlparse(self.path).path):
                 return self.send_error(403)
             path = urlparse(self.path).path
             body = self._body()
@@ -270,6 +273,8 @@ def make_handler(app: "Companion"):
                 return self._json(app.game_action(str(body.get("action", ""))))
             if path == "/api/game_actions":                # which actions the game accepts (sends none)
                 return self._json(app.game_actions())
+            if path == "/api/phone":                       # phone access: status, pairing QR, remove (PC only)
+                return self._json(app.phone_action(str(body.get("action", "")), str(body.get("id") or "")))
             if path == "/api/contact":
                 app.state.set_contact(str(body.get("name", "")), body.get("status"))
                 return self._json({"ok": True})
@@ -349,6 +354,138 @@ def make_handler(app: "Companion"):
                 self.close_connection = True
 
     return Handler
+
+
+def phone_request_allowed(method: str, path: str, headers, host: str) -> bool:
+    """A phone (phone.py) may only reach the Ship tab: its page, the telemetry stream and the two game-action
+    routes, and only with the address it was paired on (Host = ip:port, so a renamed site can't rebind to it)."""
+    from .phone import PHONE_GET, PHONE_POST
+    if not host or (headers.get("Host") or "").strip().lower() != host:
+        return False
+    if method == "GET":
+        return path in PHONE_GET or path.startswith("/static/")
+    if method == "POST":
+        if not (headers.get("Content-Type") or "").lower().startswith("application/json"):
+            return False
+        origin = headers.get("Origin")
+        if origin is not None and origin.rstrip("/").lower() != f"http://{host}":
+            return False
+        return path in PHONE_POST
+    return False
+
+
+PAIR_PAGE = """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SC DataLink</title><style>body{{font:16px system-ui,sans-serif;background:#0b0f14;color:#dde6ee;margin:0;padding:28px;line-height:1.5}}
+h1{{font-size:20px}}</style></head><body><h1>SC DataLink</h1><p>{msg}</p></body></html>"""
+
+
+def make_phone_handler(app: "Companion", phone):
+    """The dashboard's handler, cut down for a paired phone (phone.PhoneAccess)."""
+    from .phone import COOKIE, cookie_token
+
+    class PhoneHandler(make_handler(app)):
+        def _page(self, status: int, msg: str, headers=()):
+            body = PAIR_PAGE.format(msg=msg).encode("utf-8")
+            self.send_response(status)
+            for k, v in headers:
+                self.send_header(k, v)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _device(self):
+            return phone.device(cookie_token(self.headers.get("Cookie")))
+
+        def _allowed(self, method: str, path: str) -> bool:
+            return phone_request_allowed(method, path, self.headers, phone.host) and self._device() is not None
+
+        def do_GET(self):
+            u = urlparse(self.path)
+            if u.path == "/pair" and (self.headers.get("Host") or "").strip().lower() == phone.host:
+                code = (parse_qs(u.query).get("c") or [""])[0]
+                token = phone.pair(code, self.headers.get("User-Agent") or "")
+                if not token:
+                    return self._page(403, "This code has expired or was already used. On your PC, open SC DataLink "
+                                           "&gt; Settings &gt; <b>Phone or tablet</b> and scan the new QR code.")
+                return self._page(303, 'Connected. <a href="/#ship">Open the Ship tab</a>.', (
+                    ("Set-Cookie", f"{COOKIE}={token}; Max-Age=31536000; Path=/; HttpOnly; SameSite=Lax"),
+                    ("Location", "/#ship")))
+            if not phone_request_allowed("GET", u.path, self.headers, phone.host):
+                return self.send_error(403)
+            if self._device() is None:
+                return self._page(401, "This phone isn't connected. On your PC, open SC DataLink &gt; Settings &gt; "
+                                       "<b>Phone or tablet</b> and scan the QR code.")
+            if u.path == "/api/bootstrap":
+                return self._json(app.phone_bootstrap())
+            if u.path == "/events":
+                return self._phone_sse()
+            return super().do_GET()
+
+        def _phone_sse(self):
+            """Only what the Ship tab needs: the telemetry ("tm" as it comes) and its settings when they change."""
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "keep-alive")
+            self.end_headers()
+            q = app.broadcaster.add()
+            token = cookie_token(self.headers.get("Cookie"))
+            try:
+                boot = app.phone_bootstrap()
+                last = json.dumps(boot["state"]["settings"], sort_keys=True)
+                self.wfile.write(f"retry: 2000\nevent: bootstrap\ndata: {json.dumps(boot, default=str)}\n\n".encode("utf-8"))
+                self.wfile.flush()
+                while not app.stop_event.is_set():
+                    try:
+                        msg = q.get(timeout=15)
+                    except queue.Empty:
+                        msg = b": ping\n\n"
+                    if msg is None or phone.device(token) is None:     # app closing, phone removed or access off
+                        break
+                    if msg.startswith((b"event: state\n", b"event: bootstrap\n")):
+                        st = app.phone_bootstrap()["state"]["settings"]
+                        key = json.dumps(st, sort_keys=True)
+                        if key == last:
+                            continue
+                        last = key
+                        msg = f"event: phone\ndata: {json.dumps({'settings': st})}\n\n".encode("utf-8")
+                    elif not msg.startswith((b"event: tm\n", b":")):
+                        continue
+                    self.wfile.write(msg)
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                pass
+            finally:
+                app.broadcaster.remove(q)
+                self.close_connection = True
+
+    return PhoneHandler
+
+
+class PhoneServer:
+    """The phone's server (phone.py): on the PC's private network address only, the dashboard's port if free."""
+
+    def __init__(self, app: "Companion", phone, ip: str, port: int):
+        self.httpd = None
+        last_err = None
+        for p in range(port, port + 10):
+            try:
+                self.httpd = ThreadingHTTPServer((ip, p), make_phone_handler(app, phone))
+                self.httpd.daemon_threads = True
+                self.port = p
+                break
+            except OSError as e:
+                last_err = e
+        if self.httpd is None:
+            raise OSError(f"no free port in {port}-{port + 9}: {last_err}")
+        threading.Thread(target=self.httpd.serve_forever, kwargs={"poll_interval": 0.3},
+                         name="PhoneServer", daemon=True).start()
+
+    def stop(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
 
 
 class DashboardServer:

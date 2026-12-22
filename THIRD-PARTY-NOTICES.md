@@ -15,6 +15,7 @@ SC DataLink is licensed under the Apache License 2.0 (see `LICENSE` and `NOTICE`
 | [gRPC for Python](https://github.com/grpc/grpc) (`grpcio`), © the gRPC authors | Connecting to Star Citizen's game telemetry | Apache-2.0 |
 | [Protocol Buffers](https://github.com/protocolbuffers/protobuf) (`protobuf`), © Google LLC | Reading game telemetry messages | BSD-3-Clause |
 | Star Citizen telemetry schema (`app/sctelemetry`), from the [Star Citizen SDK](https://github.com/cig-oss/starcitizen-sdk), © Cloud Imperium Games | The message format of the game's telemetry service | Star Citizen Developer Terms and Licence. Full text in `app/sctelemetry/LICENSE`; what was changed is in `app/sctelemetry/README.md` |
+| [segno](https://github.com/heuer/segno), © Lars Heuer | The QR code for connecting a phone | BSD-3-Clause |
 | [PyInstaller](https://pyinstaller.org) bootloader (compiled from source) | Packs the app into one exe | GPL-2.0-or-later with the PyInstaller bootloader exception, which allows distributing the built program under any license |
 
 **Not bundled:**

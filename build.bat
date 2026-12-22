@@ -29,6 +29,7 @@ REM Don't let pip replace it with the stock wheel: only install PyInstaller if i
   --hidden-import mss ^
   --hidden-import websocket ^
   --hidden-import grpc ^
+  --hidden-import segno ^
   --hidden-import app.sctelemetry.api_pb2 ^
   --collect-all winrt ^
   run.py || exit /b 1

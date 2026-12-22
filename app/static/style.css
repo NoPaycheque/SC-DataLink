@@ -338,7 +338,16 @@ details > summary { cursor: pointer; padding: 2px 0; }
 #sh-ctl-msg { min-height: 20px; margin-bottom: 8px; font-size: 14px; }
 .ship-btn-group { margin-bottom: 14px; }
 .ship-btn-group .lab { color: var(--text-2); font-weight: 700; letter-spacing: 3px; font-size: 13px; margin-bottom: 6px; text-transform: uppercase; }
-.ship-btn-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.ship-btn-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 42vw), 1fr)); gap: 10px; }
+#sh-ctl-editor > .tbl { display: table; max-height: none; }   /* the whole list, not a scroll box */
+/* Phone or tablet (phone.py): pairing card on the PC, and the phone's page (Ship tab only) */
+.ph-row { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
+.ph-row > div:last-child { flex: 1; min-width: 260px; }
+.ph-qr svg { display: block; border-radius: 6px; }
+.phone #tabs, .phone .topbar .pill:not(#st-conn), .phone #version-select, .phone #sh-full { display: none !important; }
+.phone .topbar { padding: 6px 12px; }
+.phone #tab-ship { padding: 8px; }
+.phone .ship-btn { min-height: 84px; }
 .ship-btn { min-height: 74px; font-size: clamp(15px, 1.4vw, 19px); font-weight: 700; border-radius: 10px; border-width: 2px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; user-select: none; }
 .ship-btn small { font-size: 11px; letter-spacing: 2px; font-weight: 600; }

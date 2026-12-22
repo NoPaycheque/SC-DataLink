@@ -79,6 +79,8 @@ Turn it on in the control window or on the Performance tab.
 ## Your data
 Everything stays on your PC, in `%LOCALAPPDATA%\SCDataLink\`. That's your settings, contacts, server names, blueprint log, and a log folder for each run, of which the newest 10 are kept.
 
+**Phone or tablet:** Settings > General > *Phone or tablet* puts the Ship tab (status and Controls) on your phone over your home Wi-Fi. Scan the QR code once to pair it; a phone sees only the Ship tab, and you can remove it any time. Off by default.
+
 **Game telemetry (Star Citizen 5.0+):** if you turn on *Game Telemetry* in the game and paste its passphrase into SC DataLink, the app reads the game's official local telemetry service (on your own PC, `127.0.0.1`). It uses it for the "Live from the game" card, your exact balance on the Economy tab, and death clips. **None of it is shared with your group or sent anywhere,** the passphrase stays in your settings file, and SC DataLink never sends commands to the game on its own. The only exception is the Ship tab's **Controls**, if you turn them on (off by default, and the game needs *Game Telemetry Actions* on too): each button you click sends that one action to the game, nothing more. Turn it off any time in Settings, or in the game.
 
 Questions about support or privacy: open an issue at https://github.com/NoPaycheque/SC-DataLink/issues.

@@ -45,6 +45,7 @@ in the game.
 | **Exact balance** for the Economy tab, recorded once it has held for 3 s (so the purchase's log line is already in). While it's live, the mobiGlas isn't read for the balance | `Companion._telemetry_balance` -> `WalletLedger.add_balance`; `WalletReader` paused by `balance_live()` |
 | The **Ship** tab, for a second monitor: hull and shields in big numbers and bars, shields per face (front / back / left / right, as the ship has them), the warning lights as big banners (missile and hits first, blinking when they blink in the cockpit), how much hull and shields you lost in the last 10 s, countermeasures, guns ready, boost, fuel, systems switched off, server FPS. Sent 4 times a second while you're in a ship | `frame_view()` `ship` (incl. `boost`, `g`, `power_off`, `guns`, `preset`, `cm` from the weapons frame) -> `renderShip()` |
 | The Ship tab's **Controls** (off by default): buttons for the actions the game offers, a layout per mode (always, SCM, NAV, landing, quantum, mining, salvage, scanning; the page switches by itself), lit when the telemetry knows the state (lights, shield / weapon / thruster power, gimbal lock, gear). Editable from the game's own list; saved in `ship_layouts` | `renderShipControls()` -> `POST /api/game_action` -> `GameActions.press` (one `TriggerGameAction` tap) |
+| **The Ship tab on a phone or tablet** (off by default): paired once with a QR code, then the phone shows the Ship tab (status and Controls) over the home network | `app/phone.py`, `server.make_phone_handler`; Settings > General > *Phone or tablet* |
 | **Death clips at the moment you die**, on foot too (the log only writes an on-foot death at respawn). The log's later on-foot death line then adds no clip | `Companion._telemetry_event` -> `Clips.telemetry_death` |
 
 Everything else (kills, deaths in the stats, server history, the group) still comes from `Game.log`, so the app works
@@ -52,8 +53,8 @@ the same without telemetry.
 
 ## CIG's terms (the Star Citizen Developer Terms and Licence, `app/sctelemetry/LICENSE`)
 These are binding for any tool that connects to the game. What they mean here:
-- **Telemetry stays on the player's PC.** "Keep telemetry on the player's device… Do not… pool telemetry across
-  players." **Nothing from the telemetry may reach the group**: not into AppState's outbox, intel, mining records,
+- **Telemetry stays on the player's PC** (and the player's own paired phone, below). "Keep telemetry on the player's
+  device… Do not… pool telemetry across players." **Nothing from the telemetry may reach the group**: not into AppState's outbox, intel, mining records,
   server names or the location / ship that group records carry. That's why the shard name is only shown, not saved as
   the server's name, and why "flying now" still comes from the log. `tests/test_tos_compliance.py` checks that the
   group code never touches it.
@@ -67,6 +68,19 @@ These are binding for any tool that connects to the game. What they mean here:
   - send only what the game lists, and are off until the player turns them on in the game **and** in SC DataLink;
   - drop clicks closer than 0.15 s.
   `tests/test_tos_compliance.py` checks all of this. Saving an OBS clip isn't a game action.
+- **A phone or tablet** (`app/phone.py`) is allowed because the terms continue "...and connected local peripherals
+  unless the documentation expressly permits a specific transfer and the player enables it", and the game's own docs
+  permit other devices on a trusted network (*Local Services Access = External*: "Use this setting only on a network
+  that you trust"). SC DataLink keeps the game on Local Only and does it tighter:
+  - off by default (`phone_access`); then it listens on the PC's **private** address only (10.x, 172.16-31.x,
+    192.168.x; never a public one, never every address);
+  - a phone must be **paired** with a one-time QR code (5 minutes, once). It gets its own key (an HttpOnly cookie);
+    only the key's hash is stored (`phone_devices`, never sent to any page), and the player can remove phones;
+  - a phone reaches **only the Ship tab**: the page, `/api/bootstrap` cut down to the telemetry and four settings
+    (`Companion.phone_bootstrap`), `/events` with only `tm` and a small `phone` settings event, and the two
+    game-action routes (still one action per click). Everything else is 403 (`server.phone_request_allowed`);
+  - like the game's External mode the connection isn't encrypted, so the page says to use it only on a trusted network.
+  `tests/test_phone.py` and `tests/test_tos_compliance.py` check this.
 - **Only the dashboard may use the API.** Any web page in the browser can send requests to `127.0.0.1`, so the server
   refuses requests whose Host isn't 127.0.0.1 / localhost (DNS rebinding) and POSTs that aren't JSON or come from
   another site (`server.request_allowed`).

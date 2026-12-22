@@ -67,10 +67,14 @@ DEFAULT_SETTINGS = {
     "telemetry_port": 2942,     # the game's local services port (grpc.client.server.port)
     "ship_controls": False,     # Ship tab buttons send game actions when clicked (game_actions.py; also needs the game's switch)
     "ship_layouts": {},         # {layout: [action names]} for the Ship tab's controls; empty = the built-in layouts
+    "phone_access": False,      # the Ship tab on a paired phone / tablet over the home network (phone.py)
+    "phone_devices": [],        # paired phones: {id, hash (of its key), name, added, seen}. Never sent to any page
 }
 
 # Secrets: Settings.public() blanks them for the dashboard and adds "<key>_set": True/False instead.
 SECRET_SETTINGS = ("telemetry_passphrase",)
+# Not for any page at all (the Settings page lists phones through phone.PhoneAccess.status(), without the hashes).
+HIDDEN_SETTINGS = ("phone_devices",)
 
 
 def resource_path(*parts: str) -> Path:
@@ -146,6 +150,8 @@ class Settings:
         for k in SECRET_SETTINGS:
             out[k + "_set"] = bool(out.get(k))
             out[k] = ""
+        for k in HIDDEN_SETTINGS:
+            out.pop(k, None)
         return out
 
     def update(self, changes: dict) -> dict:

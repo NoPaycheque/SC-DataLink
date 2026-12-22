@@ -35,10 +35,14 @@ const SUBS = ["general", "history", "gamecfg", "perf", "advisor", "raw"];
 let settingsSub = localStorage.getItem("scc-sub") || "general";
 if (SUBS.includes(activeTab) && activeTab !== "general") { settingsSub = activeTab; activeTab = "settings"; }
 const view = () => (activeTab === "settings" ? settingsSub : activeTab);   // what's on screen
+// Opened on a paired phone (phone.py)? Then this page is only the Ship tab: the phone's server sends nothing else.
+const PHONE = !["127.0.0.1", "localhost"].includes(location.hostname);
+if (PHONE) { activeTab = "ship"; document.documentElement.classList.add("phone"); }
 let lastAlertNames = new Set();
 
 // ------------------------------------------------------------------ tabs
 function showTab(name) {
+  if (PHONE) name = "ship";
   if (SUBS.includes(name)) { settingsSub = name; name = "settings"; }   // e.g. showTab("perf")
   if (name === "gamecfg" || (name === "settings" && settingsSub === "gamecfg")) ucfg = null;   // fresh USER.cfg status
   activeTab = name;
@@ -74,6 +78,11 @@ function connect() {
     loadedBuild = build;
     loadedVersion = b.app.version;
     applyBootstrap(b);
+  });
+  es.addEventListener("phone", (e) => {   // a phone: the Ship tab's settings changed on the PC
+    if (!S) return;
+    S.settings = { ...S.settings, ...JSON.parse(e.data).settings };
+    if (visible()) renderShip();
   });
   es.addEventListener("state", (e) => { S = JSON.parse(e.data); if (visible()) { render(); renderStatus(); } });
   es.addEventListener("sample", (e) => {
@@ -117,7 +126,7 @@ const verLess = (a, b) => { const x = String(a).split(".").map(Number), y = Stri
 function applyBootstrap(b) {
   S = b.state; feed = b.feed || []; raw = b.raw || []; samples = b.samples || [];
   $("#ver").textContent = "v" + b.app.version;
-  renderInstalls(b.installs);
+  if (b.installs) renderInstalls(b.installs);
   setConn(true);
   renderAll();
 }
@@ -149,7 +158,7 @@ function toast(text, sev = "info") {
 }
 
 // ---------------------------------------------------------------- render
-function renderAll() { renderStatus(); render(); renderFeed(); renderRaw(); }
+function renderAll() { if (PHONE) { if (S) renderShip(); return; } renderStatus(); render(); renderFeed(); renderRaw(); }
 // Hidden tab (minimised / another tab in front): nothing is drawn; catch up once when it shows again.
 document.addEventListener("visibilitychange", () => { if (visible() && S) { lastChart = 0; renderAll(); } });
 function render() {
@@ -398,6 +407,12 @@ function shipAutoLayout(v) {
 function renderShipControls(v, sh) {
   const st = S.settings || {};
   $("#sh-ctl-off").hidden = !!st.ship_controls; $("#sh-ctl-on").hidden = !st.ship_controls;
+  $("#sh-ctl-edit").hidden = PHONE;            // a phone can't change settings: edit the buttons on the PC
+  if (!st.ship_controls && PHONE) {
+    html("#sh-ctl-off", `<h2>Ship controls</h2><p>The controls are turned off. Turn them on on your PC: SC DataLink, <b>Ship</b> tab,
+      <b>Controls</b>, <b>Turn on Ship controls</b>. This page updates by itself.</p>`);
+    return;
+  }
   if (!st.ship_controls) {
     html("#sh-ctl-off", `<h2>Ship controls</h2>
       <p>Buttons for your ship's switches (shield and weapon power, lights, gimbal lock, landing gear, doors, flight assists, and any other
@@ -1347,6 +1362,7 @@ function renderSettings() {
   $("#set-namer").checked = st.server_name_ocr !== false;
   $("#set-wallet").checked = st.wallet_ocr !== false;
   renderTmSettings();
+  renderPhoneSettings();
   $("#set-mining").checked = st.mining_ocr !== false;
   $("#set-rtss-close").checked = st.rtss_close_on_exit !== false;
   $("#set-capture-mode").value = st.capture_mode || "game";
@@ -1454,6 +1470,45 @@ $("#set-capture").onchange = (e) => saveSettings({ screen_capture: e.target.chec
 $("#set-namer").onchange = (e) => saveSettings({ server_name_ocr: e.target.checked });
 $("#set-wallet").onchange = (e) => saveSettings({ wallet_ocr: e.target.checked });
 $("#set-tm-on").onchange = (e) => saveSettings({ telemetry_on: e.target.checked });
+// --- Phone or tablet (phone.py): pair a phone with a one-time QR code; it then gets the Ship tab only.
+let phoneSt = null, phoneQr = null, phoneAsked = false;
+async function phoneCall(action, id = "") {
+  const r = await post("/api/phone", { action, id });
+  if (r) {
+    phoneSt = r.status || phoneSt;
+    if (action === "pair") phoneQr = r.ok ? { svg: r.svg, url: r.url, until: Date.now() + r.expires_in * 1000 } : null;
+    if (r.ok === false && r.error) toast(r.error, "bad");
+  }
+  renderPhoneSettings();
+}
+function renderPhoneSettings() {
+  const st = S.settings || {};
+  $("#set-phone-on").checked = !!st.phone_access;
+  if (!phoneSt) { if (!phoneAsked) { phoneAsked = true; phoneCall("status"); } return; }
+  if (phoneQr && Date.now() > phoneQr.until) phoneQr = null;
+  const P = phoneSt;
+  $("#ph-status").textContent = !P.on ? "off" : P.running ? `on · ${P.devices.length} paired` : "couldn't start";
+  if (!P.on) { html("#ph-body", P.devices.length ? `<p class="small muted">${P.devices.length} phone(s) still paired: they can connect again when you turn this back on.
+    <button class="ghost small-btn" data-ph="remove_all">Remove all</button></p>` : ""); return; }
+  if (!P.running) { html("#ph-body", `<p class="lv-bad small">${esc(P.error || "couldn't start")}</p>`); return; }
+  const until = phoneQr ? new Date(phoneQr.until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+  html("#ph-body", `<div class="ph-row">
+      <div>${phoneQr ? `<div class="ph-qr">${phoneQr.svg}</div><p class="small muted">Scan this with your phone's camera. It works <b>once</b>, until ${esc(until)}.
+        <br><span class="small">${esc(phoneQr.url.split("?")[0])}</span></p>`
+        : `<button class="primary" data-ph="pair">Connect a phone</button>
+           <p class="small muted">Shows a QR code. Your phone must be on the same Wi-Fi as this PC.</p>`}</div>
+      <div><table class="tbl"><thead><tr><th>Paired</th><th>Since</th><th>Last used</th><th></th></tr></thead><tbody>
+        ${P.devices.map((d) => `<tr><td>${esc(d.name)}</td><td class="small">${esc(new Date(d.added * 1000).toLocaleDateString())}</td>
+          <td class="small">${esc(ago(d.seen * 1000))}</td><td><button class="ghost small-btn" data-ph="remove" data-id="${esc(d.id)}">Remove</button></td></tr>`).join("")
+          || `<tr><td colspan="4" class="muted">No phone yet.</td></tr>`}
+      </tbody></table>${P.devices.length > 1 ? `<button class="ghost small-btn" data-ph="remove_all">Remove all</button>` : ""}</div></div>`);
+}
+$("#set-phone-on").onchange = async (e) => { phoneQr = null; await saveSettings({ phone_access: e.target.checked }); phoneCall("status"); };
+$("#ph-body").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-ph]"); if (!b) return;
+  if (b.dataset.ph !== "pair" && !confirm("Remove this phone? It stops working at once (pair it again to use it).")) return;
+  phoneCall(b.dataset.ph, b.dataset.id || "");
+});
 $("#set-tm-port").onchange = (e) => saveSettings({ telemetry_port: Number(e.target.value) || 2942 });
 $("#set-tm-save").onclick = async () => {
   const el = $("#set-tm-pass"), pp = el.value.trim();

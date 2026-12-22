@@ -238,6 +238,25 @@ class GameTelemetryTerms(unittest.TestCase):
             self.assertIn('f"127.0.0.1:', src)
             self.assertNotIn("0.0.0.0", src)
 
+    def test_phone_only_on_a_private_address(self):
+        # CIG: telemetry stays on the player's devices. The game's docs allow other devices on a trusted network
+        # (Local Services Access = External); SC DataLink's phone access is the player's own paired phone, on a
+        # private address only, and gets the Ship tab only (tests/test_phone.py checks the routes).
+        from unittest import mock
+        from app import phone
+        self.assertNotIn("\"0.0.0.0\"", (self.APP / "phone.py").read_text(encoding="utf-8"))   # never every address
+        self.assertIn('ThreadingHTTPServer(("127.0.0.1", p)', (self.APP / "server.py").read_text(encoding="utf-8"))
+        for ip, want in (("8.8.8.8", None), ("203.0.113.7", None), ("192.168.1.20", "192.168.1.20")):
+            sock = mock.MagicMock()
+            sock.__enter__.return_value.getsockname.return_value = (ip, 5000)
+            with mock.patch.object(phone.socket, "socket", return_value=sock):
+                self.assertEqual(phone.lan_address(), want, ip)
+        from app.config import DEFAULT_SETTINGS
+        self.assertFalse(DEFAULT_SETTINGS["phone_access"])          # off by default
+        for k in phone.PHONE_SETTINGS:
+            self.assertNotIn("group", k)
+        self.assertFalse(any(p.startswith(("/api/group", "/api/settings", "/api/update")) for p in phone.PHONE_POST))
+
 
 if __name__ == "__main__":
     unittest.main()

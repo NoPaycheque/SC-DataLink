@@ -28,7 +28,7 @@ python -m PyInstaller --noconfirm --clean --onedir --windowed --name SCDataLink 
   --add-data "$ROOT/app/data:app/data" \
   --add-data "$ROOT/app/sctelemetry:app/sctelemetry" \
   --add-data "$ROOT/LICENSE:." --add-data "$ROOT/NOTICE:." --add-data "$ROOT/THIRD-PARTY-NOTICES.md:." \
-  --hidden-import psutil --hidden-import mss --hidden-import websocket --hidden-import grpc --hidden-import app.sctelemetry.api_pb2 \
+  --hidden-import psutil --hidden-import mss --hidden-import websocket --hidden-import grpc --hidden-import segno --hidden-import app.sctelemetry.api_pb2 \
   run.py
 
 echo "== AppDir"

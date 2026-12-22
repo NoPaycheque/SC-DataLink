@@ -14,6 +14,8 @@ The dashboard is served by `app/server.py` on `http://127.0.0.1:3970/`. If that 
 | `GET /api/bootstrap` | Same as the SSE bootstrap. `/?static` renders once from it (for screenshots) |
 | `GET /api/installs` | Star Citizen installs found |
 | `POST /api/game_actions` | `Companion.game_actions()`: the actions the game offers (asking sends none) |
+| `POST /api/phone` | `Companion.phone_action(action, id)`: `status`, `pair` (a new one-time QR code), `remove`, `remove_all`. PC only |
+| (phone server) | Paired phones only (`app/phone.py`): on the PC's private address, same port if free. `/pair?c=` sets the phone's key; then only `/`, `/static/*`, `/api/bootstrap` (phone version), `/events` (`tm` + `phone`), `POST /api/game_action(s)`. Everything else 403 (`server.phone_request_allowed`) |
 | `POST /api/game_action` | `Companion.game_action(action)`: **one** game action, from a click on the Ship tab's Controls only |
 | `POST /api/settings` | `Companion.update_settings(body)`. `fps_overlay` is handed to the control window instead (see below) |
 | `POST /api/contact` | Mark a player friendly, hostile or reset |

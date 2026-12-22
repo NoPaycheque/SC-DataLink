@@ -4,6 +4,16 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.23.0] - 2026-12-21
+### Added
+- **The Ship tab on your phone or tablet.** Settings > General > *Phone or tablet*: turn it on, click **Connect a phone** and scan the QR code with your phone's camera. The phone then shows the Ship tab, status and Controls, over your home Wi-Fi, so a phone or tablet next to your keyboard works like a button box.
+  - **Pairing:** the QR code works once, for 5 minutes. Each phone gets its own key, and you can remove a phone any time (it stops working at once). Up to 8 phones.
+  - **A phone sees only the Ship tab.** No settings, files, clips, history or group; the app only sends it the telemetry and the few settings that tab needs. Buttons on the phone work like on the PC: one tap, one action.
+  - **Only on your home network:** SC DataLink opens the phone address only on a private network address (like 192.168.x.x), never a public one. The game stays on *Local Only*. Windows may ask whether SC DataLink may use the network: allow it on private networks.
+  - **Why it's allowed:** CIG's terms keep telemetry on the player's devices unless their documentation permits a transfer and the player turns it on, and the game's own docs offer other devices on a trusted network (*Local Services Access = External*). Like that setting, the connection isn't encrypted, so use it only on a network you trust.
+### Changed
+- **Ship controls fill the width** of the screen (bigger buttons on a second monitor or a phone), and **Edit buttons** shows the whole list instead of a small scroll box.
+
 ## [0.22.0] - 2026-12-21
 ### Added
 - **Ship controls** on the Ship tab: big buttons for your ship's switches, for a second monitor or a touch screen.
