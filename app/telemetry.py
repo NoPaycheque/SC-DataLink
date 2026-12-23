@@ -224,13 +224,14 @@ class TelemetryClient(threading.Thread):
       on_balance(value)  the aUEC balance changed and held for BALANCE_STABLE_S
     """
 
-    def __init__(self, stop: threading.Event, config, on_view=None, on_event=None, on_balance=None):
+    def __init__(self, stop: threading.Event, config, on_view=None, on_event=None, on_balance=None, on_frame=None):
         super().__init__(name="Telemetry", daemon=True)
         self.stop_event = stop
         self.config = config
         self.on_view = on_view or (lambda: None)
         self.on_event = on_event or (lambda kind: None)
         self.on_balance = on_balance or (lambda value: None)
+        self.on_frame = on_frame          # every frame: a small sample for fights.FightWatcher (fight clips)
         self.status = "starting"
         self.view: dict = {}
         self.frames = 0
@@ -368,6 +369,15 @@ class TelemetryClient(threading.Thread):
         self.last_frame = now
         self.frames += 1
         v = frame_view(frame, types, self._contract)
+        if self.on_frame:
+            me, sh = v.get("me") or {}, v.get("ship")
+            try:
+                self.on_frame({"health": me.get("health"), "ship": sh is not None,
+                               "hull": (sh or {}).get("health"), "shields": (sh or {}).get("shields"),
+                               "warn": set((sh or {}).get("warn") or ()), "events": list(v["events"]),
+                               "gunfire": frame.force_feedback.gunfire if frame.HasField("force_feedback") else 0.0})
+            except Exception:  # noqa: BLE001 - a clip helper must never stop the telemetry
+                log.exception("telemetry frame handler")
         for kind in v.pop("events"):
             try:
                 self.on_event(kind)

@@ -31,6 +31,22 @@ Then:
     respawned within the clip length. If you wait on the death screen, use a longer clip (90-120 s).
   - A fight with several events becomes **one** clip. Each new event pushes the save back, but never more than 40 s
     after the first one, so the first event is still inside a 60 s clip.
+- **Fight clips** (Clips tab > *Fight clips*, off by default; needs the game's telemetry, Star Citizen 5.0+):
+  - A fight **starts** on a burst of damage: your health drops by the on-foot slider (default 10 %) within 3 s, or in a
+    ship the hull (5 %) or shields (30 %) drop that much; being downed; your own gunfire (experimental, below).
+  - It **keeps going** while something happens: another hit, healing (a medgun or medpen raises your health), being
+    revived, the "taking hits" or missile warning, your gunfire. It's **over** after the quiet slider (15 s on foot,
+    20 s in a ship) with nothing happening, and the clip is saved then. Dying ends it without a fight clip: the death
+    clip holds it. A kill or a down during a fight goes into the fight clip's name instead of a clip of its own.
+  - **Clip length can't vary:** OBS's replay buffer always saves its whole length. What a fight changes is when it's
+    saved. A fight longer than the clip length minus 10 s is saved in parts ("part 2"), so use 120-180 s for long fights.
+  - **At most one fight clip every N minutes** (slider, 0 = no limit).
+  - **Your own gunfire** comes from the telemetry's controller-rumble value (`force_feedback.gunfire`). Whether it moves
+    for hand-held guns isn't known yet; the card shows the highest value it saw this run, on foot and in a ship.
+  - **Recording markers:** while OBS records (you start it in OBS), each fight gets a chapter marker
+    (`CreateRecordChapter`: OBS 30.2+, Recording Format "Hybrid MP4"), and when the recording stops, a
+    `<video>.markers.txt` with each fight's time in it is saved next to the video. Without chapter support the time
+    is still kept.
 - **Names:** clips are renamed after what happened, e.g. `2026-12-12 13-05-41 Killed by SomePirate.mp4`. They stay
   in OBS's recording folder (OBS: Settings -> Output -> Recording Path).
 - **Length** (default 60 s) and **quality** are set from the dashboard. They're applied to OBS's **Simple** output mode
@@ -68,5 +84,9 @@ Then:
     administrator window is in front (checked 2026-12-12: StarCitizen.exe elevated, obs64.exe not).
   - **Why reading the key state works:** SC DataLink runs as administrator too, so it can. The game still receives
     the keys. There's one save per press, at most one every 2 s.
+- **Fight clips** (`app/fights.py`): `TelemetryClient` calls `on_frame` with a small sample on every frame (health, hull,
+  shields, lit warnings, gunfire, events); `FightWatcher.feed` decides, and calls `Clips.fight_save` (saved at once, joined
+  with a waiting clip), `Clips.mark` (queued; `GetRecordStatus` then `CreateRecordChapter`) and `Clips.set_fight`
+  (while a fight runs, `auto("kill" / "downed")` only adds to its name). Markers file: on `RecordStateChanged` stopped.
 - **Hooks:** `AppState._record_incident` (death, downed) and `_on_vehicle_destroyed` (your ship lost, a ship you destroyed)
   call `clips.auto()`. They never fire during replay.

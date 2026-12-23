@@ -4,6 +4,17 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.25.0] - 2026-12-23
+### Added
+- **Fight clips** (Clips tab, off by default, needs the game's telemetry): a clip of each fight, saved when it's over.
+  - **A fight starts** when you take a burst of damage (on foot: 10 % of your health within 3 s; in a ship: 5 % hull or 30 % shields), when you're downed, or when you shoot (experimental, below).
+  - **It keeps going** while things happen: more hits, healing with a medgun, being revived, the taking-hits or missile warning, your gunfire. Once it's been quiet for a while (15 s on foot, 20 s in a ship), the clip is saved, so the clip ends just after the fight does.
+  - **Sliders** for every threshold: how much damage starts a fight, how long it must be quiet before it's over (on foot and in a ship), and at most one fight clip every N minutes.
+  - **OBS clips can't change length** (the replay buffer always saves all of it), so a fight longer than the clip length is saved in parts. For long fights, set the clip length to 120-180 s.
+  - A kill or a down during a fight goes into the fight clip's name instead of a clip of its own. Dying ends the fight: the death clip already holds it.
+  - **Your own shooting** as a trigger is a test: the game sends a gunfire value for controller rumble, and whether it moves for hand-held guns isn't known yet. The card shows what it saw this run, so one fight tells you.
+  - **Recording a whole session?** Start the recording in OBS: each fight gets a chapter marker (OBS 30.2+, Hybrid MP4), and a `.markers.txt` with each fight's time is saved next to the video.
+
 ## [0.24.0] - 2026-12-23
 ### Added
 - **MFD view on the Ship tab:** four screens like the cockpit's, and you pick a page for each (the arrows or the name). Pages:

@@ -420,6 +420,10 @@ class Clips(threading.Thread):
         self._checked = 0.0                   # last time the replay buffer's state was checked
         self._lock = threading.Lock()
         self._cfg_dir: tuple[float, str | None] = (0.0, None)   # (when read, OBS's recording folder from its config)
+        self.fight_active = False             # fights.FightWatcher: a fight is going on (its clip comes when it ends)
+        self._fight_extra: list[str] = []     # kills / downs during that fight: in its clip's name, no clip of their own
+        self.markers: list[dict] = []         # fight markers in the recording that's running now
+        self.recent_markers: list[dict] = []  # the last ones, newest first (the Clips tab)
 
     # ----- called from other threads
     def save(self, reason: str = "Clip"):
@@ -436,6 +440,11 @@ class Clips(threading.Thread):
             return
         if not self.settings.get("clips_on") or not self.settings.get(key):
             return
+        if self.fight_active and kind in ("kill", "downed"):
+            with self._lock:                  # the fight clip holds it: named in it, no clip of its own
+                if reason not in self._fight_extra:
+                    self._fight_extra.append(reason)
+            return
         if kind == "foot_death" and time.time() - self._telemetry_death < TELEMETRY_DEATH_COVERS:
             return     # the telemetry reported this death when it happened, and that clip holds the fight
         delay = 0.0 if kind == "foot_death" else max(5.0, min(30.0, float(self.settings.get("clip_delay") or 12)))
@@ -447,6 +456,34 @@ class Clips(threading.Thread):
                 self._auto["due"] = now if delay == 0 else min(now + delay, self._auto["first"] + MAX_DEFER)
                 if reason not in self._auto["reasons"]:
                     self._auto["reasons"].append(reason)
+
+    def fight_save(self, reason: str):
+        """fights.FightWatcher: a fight is over (or ran past the buffer). Saved now, joined with a clip that's
+        already waiting (a kill a moment before), and named after what happened in it."""
+        if not self.settings.get("clips_on"):
+            return
+        now = time.time()
+        with self._lock:
+            extra, self._fight_extra = self._fight_extra, []
+            reasons = [reason] + [r for r in extra if r != reason]
+            if self._auto is None:
+                self._auto = {"first": now, "due": now, "reasons": reasons}
+            else:
+                self._auto["reasons"] += [r for r in reasons if r not in self._auto["reasons"]]
+
+    def set_fight(self, active: bool):
+        self.fight_active = active
+        if not active:
+            with self._lock:
+                if self._fight_extra:         # ended without a clip (you died): the death clip names them
+                    reasons, self._fight_extra = self._fight_extra, []
+                    if self._auto is not None:
+                        self._auto["reasons"] += [r for r in reasons if r not in self._auto["reasons"]]
+
+    def mark(self, label: str):
+        """A fight started: put a chapter marker in OBS's recording if one is running (fight_markers)."""
+        if self.settings.get("clips_on") and self.settings.get("fight_markers"):
+            self.q.put(("mark", label))
 
     def telemetry_death(self):
         """The game's telemetry (5.0+) says you died, right now - on foot too, which the log only writes at respawn.
@@ -477,6 +514,7 @@ class Clips(threading.Thread):
         return {"status": self.status, "connected": self.connected, "buffer_on": self.buffer_on,
                 "output_mode": self.output_mode, "obs_found": bool(o), "obs_server_enabled": o.get("enabled", False),
                 "recent": self.recent[:20], "auto_pending": bool(self._auto), "folder": self.folder(),
+                "markers": self.recent_markers[:20], "fight": self.fight_active,
                 "obs_running": obs_running(), "obs_installs": _obs_proc["installs"] if IS_WINDOWS else None,
                 "hotkey_supported": IS_WINDOWS}
 
@@ -594,6 +632,8 @@ class Clips(threading.Thread):
                 return
             if kind == "save":
                 self._save(conn, reason)
+            elif kind == "mark":
+                self._mark(conn, reason)
 
     def _drain_queue(self, note: str):
         while True:
@@ -621,7 +661,42 @@ class Clips(threading.Thread):
         self._pending_names.append(reason)
         conn.request("SaveReplayBuffer")
 
+    def _mark(self, conn: ObsConnection, label: str):
+        """Only while OBS records. CreateRecordChapter needs OBS 30.2+ and the Hybrid MP4 format; without it the
+        marker is still kept with its time in the recording, and written next to the video when it stops."""
+        st = conn.request("GetRecordStatus")
+        if not st.get("outputActive"):
+            return
+        chapter = True
+        try:
+            conn.request("CreateRecordChapter", {"chapterName": label})
+        except ObsError as e:
+            chapter = False
+            log.info("OBS chapter marker: %s", e)
+        m = {"ts": datetime.now().isoformat(timespec="seconds"), "at": (st.get("outputTimecode") or "")[:8],
+             "label": label, "chapter": chapter}
+        self.markers.append(m)
+        del self.markers[:-500]
+        self.recent_markers.insert(0, m)
+        del self.recent_markers[30:]
+        self.on_change()
+
+    def _write_markers(self, video: str):
+        """The recording stopped: its fight markers go in a text file next to it (<video>.markers.txt)."""
+        marks, self.markers = self.markers, []
+        if not video or not marks:
+            return
+        try:
+            lines = ["Fight markers from SC DataLink (time in the recording, then what happened)"]
+            lines += [f"{m['at']}  {m['label']}" for m in marks]
+            Path(video + ".markers.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        except OSError as e:
+            log.info("writing the markers file: %s", e)
+
     def _on_event(self, etype: str, data: dict):
+        if etype == "RecordStateChanged" and data.get("outputState") == "OBS_WEBSOCKET_OUTPUT_STOPPED":
+            self._write_markers(data.get("outputPath") or "")
+            return
         if etype == "ReplayBufferStateChanged":
             self.buffer_on = bool(data.get("outputActive"))
             self.on_change()

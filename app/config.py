@@ -67,6 +67,15 @@ DEFAULT_SETTINGS = {
     "telemetry_port": 2942,     # the game's local services port (grpc.client.server.port)
     "ship_controls": False,     # Ship tab buttons send game actions when clicked (game_actions.py; also needs the game's switch)
     "ship_layouts": {},         # {layout: [action names]} for the Ship tab's controls; empty = the built-in layouts
+    "fight_clips": False,       # save a clip of each fight, when it's over (fights.py; needs clips_on and telemetry)
+    "fight_foot_dmg": 10,       # % of your health lost within 3 s that starts a fight
+    "fight_ship_hull": 5,       # % hull lost within 3 s that starts a ship fight...
+    "fight_ship_shields": 30,   # ...or % shields
+    "fight_gunfire": True,      # your own gunfire starts a fight too (experimental: the game's rumble value)
+    "fight_quiet_foot": 15,     # s without hits / heals / shots before an on-foot fight counts as over
+    "fight_quiet_ship": 20,     # the same in a ship
+    "fight_gap": 2,             # minutes between fight clips at least (0 = no limit)
+    "fight_markers": True,      # mark the fight in OBS's recording, when one is running
     "phone_access": False,      # the Ship tab on a paired phone / tablet over the home network (phone.py)
     "phone_devices": [],        # paired phones: {id, hash (of its key), name, added, seen}. Never sent to any page
 }

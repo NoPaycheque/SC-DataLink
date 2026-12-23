@@ -451,6 +451,36 @@
             <label>Wait after the kill / death before saving (seconds) <input type="number" id="clip-delay" min="5" max="30" style="width:70px"></label>
           </div>
         </div>
+        <div class="card" id="fight-card">
+          <div class="card-head"><h2>Fight clips</h2><span class="muted small" id="fight-state"></span></div>
+          <div class="note small" style="margin-top:0">Needs the game's telemetry (Settings &gt; General). A fight starts when
+            you take a burst of damage, and its clip is saved once it's been quiet for a while: more hits, healing with a
+            medgun, being revived or shooting keep it going. OBS clips all have the <b>clip length</b> above, so a fight
+            longer than that minus 10 s is saved in parts: for long fights, use 120-180 s.</div>
+          <div class="form fight-form">
+            <label class="toggle"><input type="checkbox" id="fight-on"> save a clip of each fight</label>
+            <div class="fight-sliders">
+              <label><span>On foot: a fight starts when I lose <b data-fval="fight_foot_dmg"></b> health within 3 s</span>
+                <input type="range" data-fset="fight_foot_dmg" min="2" max="50" step="1" data-unit="%"></label>
+              <label><span>In a ship: when the hull drops <b data-fval="fight_ship_hull"></b></span>
+                <input type="range" data-fset="fight_ship_hull" min="1" max="50" step="1" data-unit="%"></label>
+              <label><span>...or the shields drop <b data-fval="fight_ship_shields"></b></span>
+                <input type="range" data-fset="fight_ship_shields" min="5" max="100" step="5" data-unit="%"></label>
+              <label><span>On foot, the fight is over after <b data-fval="fight_quiet_foot"></b> of quiet</span>
+                <input type="range" data-fset="fight_quiet_foot" min="5" max="60" step="1" data-unit=" s"></label>
+              <label><span>In a ship, after <b data-fval="fight_quiet_ship"></b> of quiet</span>
+                <input type="range" data-fset="fight_quiet_ship" min="5" max="90" step="1" data-unit=" s"></label>
+              <label><span>At most one fight clip every <b data-fval="fight_gap"></b></span>
+                <input type="range" data-fset="fight_gap" min="0" max="15" step="1" data-unit=" min"></label>
+            </div>
+            <label class="toggle"><input type="checkbox" id="fight-gun"> my own shooting starts a fight too (experimental)</label>
+            <div class="muted small" id="fight-gun-state"></div>
+            <label class="toggle"><input type="checkbox" id="fight-mark"> mark each fight in OBS's recording, when I'm recording</label>
+            <div class="muted small">Recording a whole session instead? Start it in OBS: each fight gets a chapter marker
+              (OBS 30.2+, Recording Format "Hybrid MP4"), and a <code>.markers.txt</code> with the times is saved next to the video.</div>
+          </div>
+          <div id="fight-markers"></div>
+        </div>
       </aside>
     </div>
   </section>

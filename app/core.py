@@ -35,6 +35,7 @@ from .clips import Clips, Hotkey, find_obs_installs, launch_obs, list_videos, pa
 from .servers import LOG_SCOPES, ServerHistory
 from .game_actions import NAME_RE, SHIP_LAYOUTS, GameActions
 from .telemetry import DEFAULT_PORT as TELEMETRY_PORT, TelemetryClient
+from .fights import FightWatcher
 from .phone import PHONE_SETTINGS, PhoneAccess
 from .server import Broadcaster, DashboardServer, PhoneServer, static_fingerprint
 from .session_store import SessionStore
@@ -110,7 +111,8 @@ class Companion:
         # Star Citizen's own telemetry (5.0+, telemetry.py). Local only: it feeds the dashboard, the wallet ledger
         # and clips, never anything the group gets (CIG's terms: telemetry stays on the player's PC).
         self.telemetry = TelemetryClient(self.stop_event, self._telemetry_config, on_view=self._telemetry_view,
-                                         on_event=self._telemetry_event, on_balance=self._telemetry_balance)
+                                         on_event=self._telemetry_event, on_balance=self._telemetry_balance,
+                                         on_frame=self._telemetry_frame)
         # The Ship tab's buttons: one click = one game action, only when the player turned both switches on.
         self.actions = GameActions(self._actions_config)
         # The Ship tab on a paired phone (off by default; phone.py). Uses the dashboard's port on the LAN address.
@@ -135,6 +137,8 @@ class Companion:
         self.state.place_now = self._place_now
         self.usercfg = UserCfg(self.root / "usercfg_backups")
         self.clips = Clips(self.settings, self.stop_event, self._mark_dirty)
+        # fight clips: watches each telemetry frame, saves one clip per fight when it's over (fights.py)
+        self.fights = FightWatcher(self.settings, self.clips.fight_save, self.clips.mark, self._fight_active)
         self.state.clips = self.clips
         self.state.clips_view = self.clips_info
         self._hotkey: Hotkey | None = None
@@ -329,6 +333,16 @@ class Companion:
         death when you respawn, so this is what lets the clip hold the fight (Clips.telemetry_death)."""
         if kind == "actor_dead":
             self.clips.telemetry_death()
+
+    def _fight_active(self, active: bool):
+        self.clips.set_fight(active)
+        self._mark_dirty()                  # the Clips card shows a fight going on
+
+    def _telemetry_frame(self, sample: dict):
+        """Every telemetry frame (20 a second): the fight watcher decides when a fight clip is saved (fights.py)."""
+        fights = getattr(self, "fights", None)
+        if fights is not None:
+            fights.feed(sample)
 
     def _telemetry_balance(self, value: int):
         """The exact balance from the game (replaces reading the mobiGlas). Local: the wallet ledger only."""
@@ -808,7 +822,12 @@ class Companion:
             raw = changes["ship_layouts"] if isinstance(changes["ship_layouts"], dict) else {}
             changes["ship_layouts"] = {k: [a for a in v if isinstance(a, str) and NAME_RE.fullmatch(a)][:30]
                                        for k, v in raw.items() if k in SHIP_LAYOUTS and isinstance(v, list)}
-        for k, lo, hi in (("clip_seconds", 10, 600), ("clip_delay", 5, 30)):
+        for k in ("fight_clips", "fight_gunfire", "fight_markers"):
+            if k in changes:
+                changes[k] = bool(changes[k])
+        for k, lo, hi in (("clip_seconds", 10, 600), ("clip_delay", 5, 30), ("fight_foot_dmg", 2, 80),
+                          ("fight_ship_hull", 1, 80), ("fight_ship_shields", 5, 100), ("fight_quiet_foot", 5, 90),
+                          ("fight_quiet_ship", 5, 90), ("fight_gap", 0, 30)):
             if k in changes:
                 try:
                     changes[k] = max(lo, min(hi, int(changes[k])))
@@ -941,6 +960,7 @@ class Companion:
 
     def clips_info(self) -> dict:
         i = self.clips.info()
+        i["fights"] = self.fights.info()
         hk = self._hotkey
         i["hotkey"] = {"text": self.settings.get("clip_hotkey"), "ok": None if hk is None else hk.ok,
                        "presses": hk.presses if hk else 0,

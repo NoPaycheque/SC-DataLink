@@ -1563,6 +1563,7 @@ function renderClips(st) {
   keep("#clip-on", !!st.clips_on); keep("#clip-seconds", st.clip_seconds || 60); keep("#clip-quality", st.clip_quality || "Small");
   keep("#clip-hotkey", st.clip_hotkey || ""); keep("#clip-death", st.clip_on_death !== false); keep("#clip-kill", st.clip_on_kill !== false);
   keep("#clip-delay", st.clip_delay || 12);
+  renderFightClips(st, C);
   $("#clip-status").textContent = !st.clips_on ? "off" : C.buffer_on ? `● ${C.status}` : C.status;
   $("#clip-status").style.color = st.clips_on ? (C.buffer_on ? "var(--good)" : "var(--warn)") : "";
   const setup = !C.obs_found ? "OBS Studio wasn't found on this PC. Install it (obsproject.com or Steam), start it once, then enable its WebSocket server."
@@ -1602,6 +1603,33 @@ $("#obs-start").onclick = async () => {
   const r = await post("/api/obs_launch", {});
   toast(r && r.ok ? (r.already ? "OBS is already running" : "Starting OBS…") : (r && r.error) || "couldn't start OBS", r && r.ok ? "good" : "bad");
 };
+// --- Fight clips (fights.py): sliders for when a fight starts / ends, and recording markers
+const FIGHT_DEFAULT = { fight_foot_dmg: 10, fight_ship_hull: 5, fight_ship_shields: 30, fight_quiet_foot: 15, fight_quiet_ship: 20, fight_gap: 2 };
+function fightLabel(el) { const k = el.dataset.fset, v = Number(el.value); return k === "fight_gap" && v === 0 ? "no limit" : v + el.dataset.unit; }
+function renderFightClips(st, C) {
+  const F = C.fights || {};
+  const keepC = (id, v) => { const el = $(id); if (document.activeElement !== el) el.checked = v; };
+  keepC("#fight-on", !!st.fight_clips); keepC("#fight-gun", st.fight_gunfire !== false); keepC("#fight-mark", st.fight_markers !== false);
+  $$("[data-fset]").forEach((el) => {
+    if (document.activeElement !== el) el.value = st[el.dataset.fset] ?? FIGHT_DEFAULT[el.dataset.fset];
+    const out = document.querySelector(`[data-fval="${el.dataset.fset}"]`); if (out) out.textContent = fightLabel(el);
+  });
+  $("#fight-state").textContent = !st.fight_clips ? "off" : !st.clips_on ? "turn clips on above" : !st.telemetry_on ? "needs the game's telemetry"
+    : F.active ? `● fight going on (${F.active === "ship" ? "ship" : "on foot"})` : `watching${F.saved ? ` · ${F.saved} saved` : ""}`;
+  $("#fight-state").style.color = st.fight_clips && F.active ? "var(--warn)" : "";
+  // the gunfire test: does the game's rumble value move for hand-held guns? Shows what it saw this run.
+  const seen = (x) => (x > 0.05 ? `<span class="lv-good">yes (${x})</span>` : "not yet");
+  html("#fight-gun-state", `Your gunfire seen this run - on foot: ${seen(F.gun_foot || 0)} · in a ship: ${seen(F.gun_ship || 0)}.
+    If it stays "not yet" on foot after you've fired, the game doesn't send it for hand-held guns.`);
+  const M = C.markers || [];
+  html("#fight-markers", M.length ? `<table class="tbl"><thead><tr><th>In the recording</th><th>Fight</th><th></th></tr></thead><tbody>${M.map((m) =>
+    `<tr><td>${esc(m.at)}</td><td>${esc(m.label)}</td><td class="small muted">${m.chapter ? "chapter" : "time only"}</td></tr>`).join("")}</tbody></table>` : "");
+}
+$("#fight-on").onchange = (e) => saveSettings({ fight_clips: e.target.checked });
+$("#fight-gun").onchange = (e) => saveSettings({ fight_gunfire: e.target.checked });
+$("#fight-mark").onchange = (e) => saveSettings({ fight_markers: e.target.checked });
+$("#fight-card").addEventListener("input", (e) => { const el = e.target.closest("[data-fset]"); if (el) document.querySelector(`[data-fval="${el.dataset.fset}"]`).textContent = fightLabel(el); });
+$("#fight-card").addEventListener("change", (e) => { const el = e.target.closest("[data-fset]"); if (el) saveSettings({ [el.dataset.fset]: Number(el.value) }); });
 $("#clip-delay").onchange = (e) => saveSettings({ clip_delay: Number(e.target.value) || 12 });
 $("#top-clip").onclick = () => $("#clip-save").onclick();
 $("#clip-save").onclick = async () => { const r = await post("/api/clip_save", {}); toast(r && r.ok ? "Saving a clip…" : (r && r.error) || "couldn't save", r && r.ok ? "good" : "bad"); };

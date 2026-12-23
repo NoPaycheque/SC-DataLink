@@ -49,6 +49,13 @@
 | `telemetry_passphrase` | "" | The passphrase from the game's options. **A secret:** `Settings.public()` sends the dashboard `telemetry_passphrase_set` instead |
 | `telemetry_port` | 2942 | The game's local services port |
 | `ship_controls` | false | The Ship tab's Controls: buttons send game actions, one per click (game_actions.py). The game's *Game Telemetry Actions* must be on too |
+| `fight_clips` | false | A clip of each fight, saved when it's over (fights.py) |
+| `fight_foot_dmg` | 10 | % of your health lost within 3 s that starts a fight (2-80) |
+| `fight_ship_hull` / `fight_ship_shields` | 5 / 30 | % hull or shields lost within 3 s that starts a ship fight |
+| `fight_quiet_foot` / `fight_quiet_ship` | 15 / 20 | Seconds of nothing happening before a fight is over and saved |
+| `fight_gap` | 2 | Minutes between fight clips at least (0 = no limit) |
+| `fight_gunfire` | true | Your own gunfire starts a fight too (experimental) |
+| `fight_markers` | true | Chapter markers in a running OBS recording, and a `.markers.txt` next to it |
 | `phone_access` | false | The Ship tab on paired phones over the home network (phone.py) |
 | `phone_devices` | [] | Paired phones: `{id, hash, name, added, seen}`. Only a hash of each phone's key. Never sent to any page; only pairing adds one |
 | `ship_layouts` | {} | `{layout: [action names]}` for the Controls (layouts: always, scm, nav, landing, quantum, mining, salvage, scanning). Missing layouts use the built-in buttons |
