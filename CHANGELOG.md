@@ -4,6 +4,18 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.24.0] - 2026-12-23
+### Added
+- **MFD view on the Ship tab:** four screens like the cockpit's, and you pick a page for each (the arrows or the name). Pages:
+  - **Power:** the warning panel (PWR, WPN, THR, SHLD, COOL, QDRV, RADR, PROX, HIT, MISL, lit like in the cockpit) and each system group on or off.
+  - **Flight / IFCS:** every flight assist (coupled, G-safe, ESP, speed limiter, proximity assist...) and the instruments (speed, G, altitude, height above ground, vertical speed, heading, air density, boost, gear, VTOL).
+  - **Weapons:** preset, each weapon ready / not ready / no power, gimbals, staggered fire, countermeasures.
+  - **Shields & hull,** **Nav & quantum** (drive, destination, arrival, fuel, doors) and **Self** (your vitals).
+  - Two screens across, one on a phone, four in a row on a 32:9 screen. They only show: buttons that act are still under **Controls**.
+- **Your vitals on foot:** when you're not in a vehicle, the Status view shows health and blood oxygen big, plus hydration, food, body temperature, heart rate, the temperature outside and whether the air is breathable, radiation and gravity. Warnings for low health, low oxygen, thirst, hunger, overheating or too cold, and intoxication. (The thresholds are SC DataLink's own; the game doesn't send any.)
+### Changed
+- **More Controls buttons light up:** decoupled, G-safety, speed limiter, proximity assist, staggered fire, VTOL, doors, door locks and ship power now show ON / OFF from the game's telemetry.
+
 ## [0.23.0] - 2026-12-21
 ### Added
 - **The Ship tab on your phone or tablet.** Settings > General > *Phone or tablet*: turn it on, click **Connect a phone** and scan the QR code with your phone's camera. The phone then shows the Ship tab, status and Controls, over your home Wi-Fi, so a phone or tablet next to your keyboard works like a button box.

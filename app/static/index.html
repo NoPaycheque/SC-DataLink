@@ -78,7 +78,7 @@
     <div class="ship-head">
       <div><div id="sh-name" class="ship-name">Ship</div><div id="sh-sub" class="muted small"></div></div>
       <div class="ship-head-r">
-        <div class="chips" id="sh-view"><button class="chip on" data-v="status">Status</button><button class="chip" data-v="controls">Controls</button></div>
+        <div class="chips" id="sh-view"><button class="chip on" data-v="status">Status</button><button class="chip" data-v="mfd">MFD</button><button class="chip" data-v="controls">Controls</button></div>
         <span class="pill" id="sh-pill">telemetry</span>
         <button id="sh-full" class="ghost small-btn" title="Show only this panel, full screen (Esc to leave)">&#x26F6; Full screen</button></div>
     </div>
@@ -94,6 +94,14 @@
       </div>
       <div class="tiles ship-tiles" id="sh-tiles"></div>
     </div>
+    <!-- On foot / EVA: your own vitals (Status view while you're not in a vehicle) -->
+    <div id="sh-self" hidden>
+      <div id="me-alerts" class="ship-alerts"></div>
+      <div class="ship-main me-main" id="me-gauges"></div>
+      <div class="tiles ship-tiles" id="me-tiles"></div>
+    </div>
+    <!-- MFD: four screens, a page each (display only: buttons that act are under Controls) -->
+    <div id="sh-mfd" class="mfd-grid" hidden></div>
     <!-- Controls: buttons that each send ONE game action when clicked (game_actions.py, CIG's terms) -->
     <div id="sh-ctl" hidden>
       <div id="sh-ctl-off" class="card"></div>

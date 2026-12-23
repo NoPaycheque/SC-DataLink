@@ -333,6 +333,44 @@ details > summary { cursor: pointer; padding: 2px 0; }
 .ship-tiles .tile .value { font-size: clamp(20px, 2.2vw, 30px); }
 #tab-ship:fullscreen { background: var(--page); padding: 20px 24px; overflow: auto; }
 @media (prefers-reduced-motion: reduce) { .ship-alert.blink, .ship-gauge.hit { animation: none; } }
+/* On-foot vitals (Status view while not in a vehicle) */
+.me-main { grid-template-columns: 1fr 1fr; }
+/* MFD view: four screens like the cockpit's, a page each (display only) */
+.mfd-grid[hidden] { display: none; }   /* display: grid would beat the hidden attribute */
+.mfd-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }   /* 4 screens: 1 column on a phone, 2 x 2, 4 in a row on 32:9 */
+@media (min-width: 760px) { .mfd-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (min-width: 2200px) { .mfd-grid { grid-template-columns: repeat(4, 1fr); } }
+.mfd { background: color-mix(in srgb, var(--page) 70%, #000); border: 2px solid var(--border); border-radius: 12px;
+  display: flex; flex-direction: column; min-height: 300px; overflow: hidden; }
+.mfd-top { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.mfd-top select { flex: 1; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; }
+.mfd-top button { min-width: 38px; }
+.mfd-body { padding: 10px 12px; flex: 1; font-variant-numeric: tabular-nums; }
+.mfd-empty { color: var(--text-2); text-align: center; padding: 60px 10px; letter-spacing: 2px; }
+.mfd-ann { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-bottom: 10px; }
+.mfd-ann span { text-align: center; font-size: 12px; font-weight: 800; letter-spacing: 1px; padding: 5px 0; border-radius: 5px;
+  border: 1px solid var(--border); color: var(--text-2); }
+.mfd-ann .ok { border-color: color-mix(in srgb, var(--good) 60%, transparent); color: var(--good); }
+.mfd-ann .minor { border-color: var(--warn); color: #111; background: var(--warn); }
+.mfd-ann .major { border-color: var(--bad); color: #fff; background: var(--bad); }
+.mfd-ann .blink { animation: shipblink 0.8s steps(2, jump-none) infinite; }
+.mfd-sys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.mfd-sys div { border: 1px solid var(--border); border-radius: 6px; padding: 8px 6px; text-align: center; font-size: 13px; font-weight: 700; }
+.mfd-sys div small { display: block; font-size: 11px; letter-spacing: 2px; margin-top: 2px; }
+.mfd-sys .on { border-color: color-mix(in srgb, var(--good) 60%, transparent); }
+.mfd-sys .on small { color: var(--good); }
+.mfd-sys .off { border-color: var(--bad); color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.mfd-rows { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; font-size: 14px; }
+.mfd-rows .k { color: var(--text-2); }
+.mfd-rows .v { font-weight: 700; text-align: right; }
+.mfd-h { color: var(--text-2); font-size: 11px; letter-spacing: 3px; font-weight: 700; margin: 10px 0 5px; }
+.mfd-h:first-child { margin-top: 0; }
+.mfd-bar { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; margin: 2px 0 6px; }
+.mfd-bar i { display: block; height: 100%; background: var(--accent); }
+.mfd-gun { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 4px 0; border-bottom: 1px solid var(--border); }
+.mfd-gun.out { opacity: 0.45; }
+.mfd-big { font-size: 34px; font-weight: 800; line-height: 1.1; }
+@media (prefers-reduced-motion: reduce) { .mfd-ann .blink { animation: none; } }
 /* Ship controls: big buttons, one action per click */
 .ship-ctl-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
 #sh-ctl-msg { min-height: 20px; margin-bottom: 8px; font-size: 14px; }

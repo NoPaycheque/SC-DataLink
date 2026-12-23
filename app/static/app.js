@@ -306,6 +306,15 @@ function renderShip() {
   const T = S.telemetry, st = S.settings || {}, v = T && T.live && T.view, sh = v && v.ship;
   const pill = $("#sh-pill");
   pill.textContent = v ? "live" : "telemetry off"; pill.className = "pill " + (v ? "good" : "");
+  $("#sh-mfd").hidden = shipView !== "mfd";
+  if (shipView !== "status") $("#sh-self").hidden = true;
+  if (shipView === "mfd") {
+    $("#sh-live").hidden = true; $("#sh-ctl").hidden = true; $("#sh-empty").hidden = !!v;
+    if (!v) html("#sh-empty", st.telemetry_on ? `Waiting for the game's telemetry (${esc(T ? T.status : "starting")}).` : "Game telemetry is turned off in Settings > General.");
+    $("#sh-name").textContent = sh ? sh.name || "Ship" : "MFD"; if (!sh) html("#sh-sub", "");
+    renderMfd(v);
+    return;
+  }
   if (shipView === "controls") {
     $("#sh-live").hidden = true; $("#sh-empty").hidden = true; $("#sh-ctl").hidden = false;
     if (sh) $("#sh-name").textContent = sh.name || "Ship";
@@ -313,6 +322,13 @@ function renderShip() {
     return;
   }
   $("#sh-ctl").hidden = true;
+  const meNow = v && v.me;
+  $("#sh-self").hidden = !(!sh && meNow);
+  if (!sh && meNow) {                    // on foot, EVA or in a seat that isn't a vehicle: your own vitals
+    $("#sh-live").hidden = true; $("#sh-empty").hidden = true;
+    renderSelf(v);
+    return;
+  }
   $("#sh-live").hidden = !sh; $("#sh-empty").hidden = !!sh;
   if (!sh) {
     $("#sh-name").textContent = "Ship"; html("#sh-sub", "");
@@ -357,6 +373,155 @@ function renderShip() {
     [v.perf.fps != null ? `you ${v.perf.fps} fps` : "", v.perf.ping != null ? `ping ${v.perf.ping} ms` : ""].filter(Boolean).join(" · ")));
   html("#sh-tiles", tiles.join(""));
 }
+// --- Your own vitals (on foot / EVA). Thresholds are ours, the game doesn't send any.
+const bodyLv = (t) => (t == null ? "" : t >= 39 || t <= 35 ? "lv-bad" : t >= 38 || t <= 36 ? "lv-warn" : "lv-good");
+function meAlerts(me) {
+  const a = [], add = (txt, bad, blink) => a.push(`<div class="ship-alert ${bad ? "bad" : ""} ${blink ? "blink" : ""}">${txt}</div>`);
+  if (me.health != null && me.health < 30) add("LOW HEALTH", true, me.health < 15);
+  if (me.oxygen != null && me.oxygen < 40) add("LOW OXYGEN", true, me.oxygen < 25);
+  if (me.intox >= 3) add("OVERDOSE", true, true); else if (me.intox === 2) add("INTOXICATED");
+  if (me.temp != null && me.temp >= 39) add("OVERHEATING", true); else if (me.temp != null && me.temp <= 35) add("TOO COLD", true);
+  if (me.thirst != null && me.thirst < 20) add("THIRSTY");
+  if (me.hunger != null && me.hunger < 20) add("HUNGRY");
+  return a.join("");
+}
+const meGauge = (label, v, sub = "") => `<div class="ship-gauge"><div class="label">${label}</div><div class="big ${lv(v)}">${v == null ? "-" : v + "%"}</div>
+  <div class="bar"><i class="${lv(v)}" style="width:${v ?? 0}%"></i></div><div class="delta muted">${sub}</div></div>`;
+function meTiles(me) {
+  const t = [];
+  t.push(tile("Hydration", `<span class="${lv(me.thirst)}">${pct(me.thirst)}</span>`, me.thirst != null && me.thirst < 20 ? "drink something" : "thirst"));
+  t.push(tile("Food", `<span class="${lv(me.hunger)}">${pct(me.hunger)}</span>`, me.hunger != null && me.hunger < 20 ? "eat something" : "hunger"));
+  if (me.temp != null) t.push(tile("Body temperature", `<span class="${bodyLv(me.temp)}">${me.temp}&deg;C</span>`, "37 is normal"));
+  if (me.bpm) t.push(tile("Heart rate", fmtN(me.bpm), "bpm"));
+  if (me.ext_temp != null) t.push(tile("Outside", `${me.ext_temp}&deg;C`, me.breathable ? "air is breathable" : "air not breathable"));
+  if (me.rad) t.push(tile("Radiation", `<span class="lv-warn">${me.rad}</span>`, "exposure rate here"));
+  if (me.gravity != null) t.push(tile("Gravity", `${me.gravity} G`, me.pressure != null ? `pressure ${me.pressure} atm` : ""));
+  if (me.intox) t.push(tile("Intoxication", `<span class="${me.intox >= 3 ? "lv-bad" : "lv-warn"}">${["sober", "mild", "intoxicated", "overdose"][me.intox] || me.intox}</span>`, ""));
+  if (me.crime) t.push(tile("CrimeStat", `<span class="lv-bad">${me.crime}</span>`, me.law || ""));
+  return t.join("");
+}
+function renderSelf(v) {
+  const me = v.me;
+  $("#sh-name").textContent = me.on === "eva" ? "EVA" : me.on === "seated" ? "Seated" : "On foot";
+  html("#sh-sub", esc([(me.where || []).slice(-1)[0], me.armistice ? "armistice" : "", me.law].filter(Boolean).join(" · ")));
+  html("#me-alerts", meAlerts(me));
+  html("#me-gauges", meGauge("HEALTH", me.health) + meGauge("BLOOD OXYGEN", me.oxygen, me.breathable === false ? "the air here isn't breathable" : ""));
+  html("#me-tiles", meTiles(me));
+}
+
+// --- MFD view: four screens, each showing a page the player picks (display only; Controls is where buttons act).
+const MFD_PAGES = { power: "Power", flight: "Flight / IFCS", weapons: "Weapons", shields: "Shields & hull", nav: "Nav & quantum", self: "Self" };
+const MFD_KEYS = Object.keys(MFD_PAGES);
+let mfdSlots = (() => { try { const x = JSON.parse(localStorage.getItem("scc-mfd")); if (Array.isArray(x) && x.length === 4 && x.every((p) => MFD_PAGES[p])) return x; } catch { /* default */ } return ["shields", "power", "weapons", "flight"]; })();
+const ANN_ORDER = [["pwr", "PWR"], ["wpn", "WPN"], ["thr", "THR"], ["shld", "SHLD"], ["cool", "COOL"], ["qdrv", "QDRV"], ["radr", "RADR"], ["prox", "PROX"], ["hit", "HIT"], ["misl", "MISL"]];
+const SYS_ORDER = [["powerplants", "Power plant"], ["engines", "Engines"], ["weapons", "Weapons"], ["coolers", "Coolers"], ["life_support", "Life support"],
+  ["gravity_generators", "Gravity"], ["sensors", "Radar"], ["shield_generators", "Shield gens"], ["shield_emitters", "Shield emitters"]];
+const IFCS_NAME = { coupled: "Coupled", g_safe: "G-safe", esp: "Precision (ESP)", speed_limiter: "Speed limiter", cruise_mode: "Cruise",
+  proximity_assist: "Proximity assist", proximity_assist_landing: "Proximity (landing)", stability: "Stability assist",
+  gravity_compensation: "Gravity compensation", wind_compensation: "Wind compensation", command_behaviour: "Command behaviour", core: "IFCS core" };
+const rows = (list) => `<div class="mfd-rows">${list.filter(Boolean).map(([k, val]) => `<div class="k">${k}</div><div class="v">${val}</div>`).join("")}</div>`;
+const onOff = (x) => (x ? `<span class="lv-good">ON</span>` : `<span class="muted">OFF</span>`);
+const mfdBar = (p) => `<div class="mfd-bar"><i style="width:${Math.max(0, Math.min(100, p || 0))}%"></i></div>`;
+function mfdAnn(sh) {
+  const A = sh.ann || {};
+  return `<div class="mfd-ann">${ANN_ORDER.map(([k, l]) => { const s = A[k] || "";
+    const c = s.startsWith("major") ? "major" : s.startsWith("minor") ? "minor" : s === "nominal" ? "ok" : "";
+    return `<span class="${c} ${s.endsWith("flashing") ? "blink" : ""}" title="${esc(tmWord(s) || "no data")}">${l}</span>`; }).join("")}</div>`;
+}
+const MFD_RENDER = {
+  power(v, sh) {
+    if (!sh) return null;
+    const P = sh.power;
+    return `<div class="mfd-h">WARNING PANEL</div>${mfdAnn(sh)}<div class="mfd-h">SYSTEMS</div>` + (P
+      ? `<div class="mfd-sys">${SYS_ORDER.map(([k, l]) => `<div class="${P[k] ? "on" : "off"}">${l}<small>${P[k] ? "ON" : "OFF"}</small></div>`).join("")}</div>`
+      : `<div class="muted">This vehicle doesn't report its power.</div>`);
+  },
+  flight(v, sh) {
+    if (!sh) return null;
+    const I = sh.ifcs || {}, keys = Object.keys(IFCS_NAME).filter((k) => k in I);
+    return `<div class="mfd-h">FLIGHT ASSISTS</div>` + (keys.length
+      ? rows(keys.map((k) => [IFCS_NAME[k], k === "coupled" ? (I[k] ? `<span class="lv-good">COUPLED</span>` : `<span class="lv-warn">DECOUPLED</span>`) : onOff(I[k])]))
+      : `<div class="muted">No flight assists reported.</div>`)
+      + `<div class="mfd-h">INSTRUMENTS</div>` + rows([
+        ["Speed", sh.speed != null ? `${fmtN(sh.speed)} m/s` : "-"],
+        sh.g != null && ["G-force", `${sh.g} G`],
+        sh.alt != null && ["Altitude", `${fmtN(sh.alt)} m`],
+        sh.ralt ? ["Above ground", `${fmtN(sh.ralt)} m`] : null,
+        sh.vsi ? ["Vertical speed", `${sh.vsi > 0 ? "+" : ""}${sh.vsi} m/s`] : null,
+        sh.heading != null && ["Heading", `${String(sh.heading).padStart(3, "0")}&deg;`],
+        sh.atmo ? ["Air density", `${sh.atmo} kg/m&sup3;`] : null,
+        sh.boost != null && ["Boost", `<span class="${sh.boost_low ? "lv-bad" : lv(sh.boost)}">${sh.boost}%</span>`],
+        sh.gear && ["Landing gear", esc(tmWord(sh.gear))],
+        sh.vtol && ["VTOL", esc(tmWord(sh.vtol))]]);
+  },
+  weapons(v, sh) {
+    if (!sh) return null;
+    const W = sh.weapons;
+    if (!W) return `<div class="muted">No weapon controls in this seat.</div>`;
+    const cm = sh.cm || {};
+    return rows([["Preset", esc(sh.preset || "-")], ["Ready", `<span class="${sh.guns && sh.guns[0] < sh.guns[1] ? "lv-warn" : "lv-good"}">${sh.guns ? sh.guns.join(" / ") : "-"}</span>`],
+        ["Gimbals", sh.gimbals_locked ? `<span class="lv-warn">LOCKED</span>` : "free"], ["Staggered fire", onOff(sh.staggered)],
+        ["Decoys / noise", `${fmtN(cm.decoy ?? 0)} / ${fmtN(cm.noise ?? 0)}`]])
+      + `<div class="mfd-h">WEAPONS</div>` + (W.length ? W.map(([name, powered, ready, inPreset]) =>
+        `<div class="mfd-gun ${inPreset ? "" : "out"}"><span>${esc(name)}</span>${!powered ? `<span class="lv-bad">NO POWER</span>` : ready ? `<span class="lv-good">READY</span>` : `<span class="lv-warn">NOT READY</span>`}</div>`).join("")
+        : `<div class="muted">No weapons.</div>`);
+  },
+  shields(v, sh) {
+    if (!sh) return null;
+    const F = sh.faces || [], P = sh.power || {}, names = F.length >= 4 ? ["Front", "Back", "Left", "Right"] : F.length === 2 ? ["Front", "Back"] : ["Bubble"];
+    return `<div class="mfd-rows"><div class="k">Hull</div><div class="v mfd-big ${lv(sh.health)}">${pct(sh.health)}</div>
+        <div class="k">Shields</div><div class="v mfd-big ${lv(sh.shields)}">${sh.shields == null ? "none" : pct(sh.shields)}</div></div>`
+      + (sh.shields == null ? "" : `<div class="mfd-h">FACES</div>` + names.map((n, i) => { const x = F.length ? F[i] : sh.shields;
+        return `<div class="mfd-rows"><div class="k">${n}</div><div class="v ${lv(x)}">${pct(x)}</div></div>${mfdBar(x)}`; }).join(""))
+      + (sh.power ? `<div class="mfd-h">POWER</div>` + rows([["Generators", onOff(P.shield_generators)], ["Emitters", onOff(P.shield_emitters)]]) : "");
+  },
+  nav(v, sh) {
+    if (!sh) return null;
+    const q = sh.qt, d = sh.doors;
+    return `<div class="mfd-h">QUANTUM</div>` + (q ? rows([["Drive", esc(tmWord(q.state) || "-")], q.dest && ["Destination", esc(q.dest)],
+        q.eta != null && ["Arrival in", fmtEta(q.eta)], q.km != null && ["Distance", `${fmtN(q.km)} km`]])
+        + (q.state === "aligning" ? `<div class="small muted">Spool ${q.spool}% · calibration ${q.cal}%</div>${mfdBar(Math.min(q.spool, q.cal))}` : "")
+        : `<div class="muted">No quantum drive.</div>`)
+      + `<div class="mfd-h">FUEL</div>` + rows([["Hydrogen", `<span class="${lv(sh.fuel_h)}">${pct(sh.fuel_h)}</span>`], sh.fuel_q != null && ["Quantum", `<span class="${lv(sh.fuel_q)}">${pct(sh.fuel_q)}</span>`]])
+      + mfdBar(sh.fuel_h)
+      + `<div class="mfd-h">SHIP</div>` + rows([["Mode", esc(sh.mode ? tmWord(sh.mode) + (sh.spooled === false ? " (spooling)" : "") : "-")],
+        ["Landed", sh.landed ? "yes" : "no"], ["Lights", onOff(sh.lights)],
+        d && d.open && ["Doors", `${esc(d.open)}${d.lock ? " · " + esc(d.lock) : ""}`]]);
+  },
+  self(v) {
+    const me = v.me;
+    if (!me) return null;
+    return `<div class="mfd-rows"><div class="k">Health</div><div class="v mfd-big ${lv(me.health)}">${pct(me.health)}</div></div>` + rows([
+      ["Blood oxygen", `<span class="${lv(me.oxygen)}">${pct(me.oxygen)}</span>`], ["Hydration", `<span class="${lv(me.thirst)}">${pct(me.thirst)}</span>`],
+      ["Food", `<span class="${lv(me.hunger)}">${pct(me.hunger)}</span>`], me.temp != null && ["Body temperature", `<span class="${bodyLv(me.temp)}">${me.temp}&deg;C</span>`],
+      me.bpm ? ["Heart rate", `${fmtN(me.bpm)} bpm`] : null, me.ext_temp != null && ["Outside", `${me.ext_temp}&deg;C`],
+      ["Air", me.breathable ? "breathable" : `<span class="lv-warn">not breathable</span>`],
+      me.intox ? ["Intoxication", `<span class="lv-warn">${["sober", "mild", "intoxicated", "overdose"][me.intox] || me.intox}</span>`] : null]);
+  },
+};
+function renderMfd(v) {
+  const box = $("#sh-mfd");
+  if (box.children.length !== 4) {    // built once; each screen's body is then filled with html() (only on change)
+    box.innerHTML = [0, 1, 2, 3].map((i) => `<div class="mfd" data-slot="${i}"><div class="mfd-top">
+      <button class="ghost small-btn" data-mfd="prev" aria-label="Previous page">&#8249;</button>
+      <select data-mfd="pick" aria-label="Page for screen ${i + 1}">${MFD_KEYS.map((k) => `<option value="${k}">${MFD_PAGES[k]}</option>`).join("")}</select>
+      <button class="ghost small-btn" data-mfd="next" aria-label="Next page">&#8250;</button></div><div class="mfd-body"></div></div>`).join("");
+  }
+  [...box.children].forEach((scr, i) => {
+    const page = mfdSlots[i], sel = scr.querySelector("select");
+    if (sel.value !== page) sel.value = page;
+    const out = v ? MFD_RENDER[page](v, v.ship) : null;
+    html(scr.querySelector(".mfd-body"), out ?? `<div class="mfd-empty">${!v ? "NO TELEMETRY" : page === "self" ? "NO PLAYER DATA" : "NOT IN A VEHICLE"}</div>`);
+  });
+}
+function mfdSet(i, page) { mfdSlots[i] = page; localStorage.setItem("scc-mfd", JSON.stringify(mfdSlots)); renderShip(); }
+$("#sh-mfd").addEventListener("change", (e) => { const s = e.target.closest("[data-mfd=pick]"); if (s) mfdSet(+s.closest(".mfd").dataset.slot, s.value); });
+$("#sh-mfd").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-mfd=prev],[data-mfd=next]"); if (!b) return;
+  const i = +b.closest(".mfd").dataset.slot, at = MFD_KEYS.indexOf(mfdSlots[i]);
+  mfdSet(i, MFD_KEYS[(at + (b.dataset.mfd === "next" ? 1 : MFD_KEYS.length - 1)) % MFD_KEYS.length]);
+});
+
 // The "lost in the last 10 s" line runs down even when no new telemetry arrives (nothing changed in the game).
 setInterval(() => { if (S && activeTab === "ship" && visible()) renderShip(); }, 1000);
 $("#sh-full").onclick = () => (document.fullscreenElement ? document.exitFullscreen() : $("#tab-ship").requestFullscreen());
@@ -393,6 +558,16 @@ function actionLit(a, sh) {
   if (a === "v_power_toggle_thrusters") return !off.includes("engines");
   if (a === "v_weapon_gimbals_state_toggle") return sh.gimbals_locked;
   if (a === "v_toggle_landing_system") return sh.gear != null ? sh.gear !== "retracted" : undefined;
+  const ifcs = sh.ifcs || {}, flag = (x) => (x == null ? undefined : !!x);
+  if (a === "v_ifcs_vector_decoupling_toggle") return ifcs.coupled == null ? undefined : !ifcs.coupled;   // lit = decoupled
+  if (a === "v_ifcs_toggle_gforce_safety") return flag(ifcs.g_safe);
+  if (a === "v_ifcs_speed_limiter_toggle") return flag(ifcs.speed_limiter);
+  if (a === "v_ifcs_proximity_assist_toggle") return flag(ifcs.proximity_assist);
+  if (a === "v_weapon_staggered_fire_toggle") return flag(sh.staggered);
+  if (a === "v_vtol_toggle") return sh.vtol != null ? sh.vtol !== "retracted" : undefined;
+  if (a === "v_toggle_all_doors") return sh.doors && sh.doors.open ? sh.doors.open === "opened" : undefined;
+  if (a === "v_toggle_all_doorlocks") return sh.doors && sh.doors.lock ? sh.doors.lock === "locked" : undefined;
+  if (a === "v_power_toggle") return sh.power ? !!sh.power.powerplants : undefined;
   return undefined;
 }
 function shipLayouts() { const own = (S.settings && S.settings.ship_layouts) || {}; return { ...SHIP_LAYOUT_DEFAULT, ...own }; }

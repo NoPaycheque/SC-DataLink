@@ -101,7 +101,10 @@ def frame_view(f, types, contract: dict) -> dict:
               "seat": _SEAT_ID.sub("", st.seat_name) or None, "crime": st.crime_stat,
               # the balance before the server sent the player is a placeholder 0
               "balance": int(st.uec_balance) if st.player_name else None,
-              "ext_temp": _r(a.environment.external_temperature), "breathable": a.environment.breathable_atmosphere}
+              "ext_temp": _r(a.environment.external_temperature), "breathable": a.environment.breathable_atmosphere,
+              # on-foot vitals panel: local gravity (G), air pressure (atm) and radiation where you stand
+              "gravity": _r(vit.gravity, 2), "pressure": _r(vit.pressure, 2),
+              "rad": _r(a.environment.ambient_radiation_rate, 3)}
         if st.HasField("operator_mode"):
             me["mode"] = _enum(types.ActorOperatorMode, st.operator_mode, "ACTOR_OPERATOR_MODE_")
         if st.HasField("location"):
@@ -126,7 +129,10 @@ def frame_view(f, types, contract: dict) -> dict:
     if f.HasField("vehicle") and f.vehicle.HasField("state"):
         s = f.vehicle.state
         ship = {"name": s.name or s.class_name, "class": s.class_name, "maker": s.manufacturer or None,
-                "lights": s.lights_enabled}
+                "lights": s.lights_enabled, "type": _enum(types.VehicleType, s.type, "VEHICLE_TYPE_")}
+        if s.HasField("doors"):
+            ship["doors"] = {"open": _enum(types.VehicleDoorState.DoorOpenState, s.doors.open_state, "DOOR_OPEN_STATE_"),
+                             "lock": _enum(types.VehicleDoorState.DoorLockState, s.doors.lock_state, "DOOR_LOCK_STATE_")}
         if s.HasField("health"):
             ship["health"] = _r(100 * s.health)
         if s.HasField("shields"):
@@ -161,6 +167,19 @@ def frame_view(f, types, contract: dict) -> dict:
             if fl.state.HasField("gear"):
                 ship["gear"] = _enum(types.VehicleComponentDeploymentState, fl.state.gear,
                                      "VEHICLE_COMPONENT_DEPLOYMENT_STATE_")
+            if fl.state.HasField("vtol"):
+                ship["vtol"] = _enum(types.VehicleComponentDeploymentState, fl.state.vtol,
+                                     "VEHICLE_COMPONENT_DEPLOYMENT_STATE_")
+            # MFD pages (Ship tab): flight instruments and each flight assist
+            if ins.HasField("altitude"):
+                ship["alt"] = _r(ins.altitude)
+            ship["ralt"], ship["vsi"] = _r(ins.radar_altitude), _r(ins.vertical_speed_indicator, 1)
+            ship["heading"], ship["atmo"] = _r(ins.heading) % 360, _r(ins.atmospheric_density, 2)
+            # {assist: True on / False off}; assists the ship doesn't have are left out
+            ship["ifcs"] = {fld.name[5:]: getattr(fl.settings, fld.name).active
+                            for fld in fl.settings.DESCRIPTOR.fields
+                            if fld.name.startswith("ifcs_") and fld.message_type is not None
+                            and getattr(fl.settings, fld.name).enabled}
         if s.HasField("annunciators"):
             an = s.annunciators
             warn = {}
@@ -169,13 +188,20 @@ def frame_view(f, types, contract: dict) -> dict:
                 if state and state not in ("nominal", "off"):
                     warn[fld.name] = state
             ship["warn"] = warn
+            # the whole warning panel, lit or not (MFD power page)
+            ship["ann"] = {fld.name: _enum(types.VehicleAnnunciator.AnnunciatorState, getattr(an, fld.name),
+                                           "ANNUNCIATOR_STATE_") for fld in an.DESCRIPTOR.fields}
         if s.HasField("power"):   # the system groups switched off (shields off in a fight is worth a glance)
             ship["power_off"] = [fld.name for fld in s.power.DESCRIPTOR.fields if not getattr(s.power, fld.name)]
+            ship["power"] = {fld.name: getattr(s.power, fld.name) for fld in s.power.DESCRIPTOR.fields}
         if f.HasField("weapons"):
             w = f.weapons
             ship["guns"] = [sum(x.ready_to_fire for x in w.weapons), len(w.weapons)]
             ship["preset"] = w.preset_name or None
             ship["gimbals_locked"] = w.settings.gimbals_locked
+            ship["staggered"] = w.settings.staggered_fire
+            # each weapon for the MFD weapons page: [name, powered, ready to fire, in the active preset]
+            ship["weapons"] = [[x.name, x.is_powered, x.ready_to_fire, x.contained_in_preset] for x in w.weapons][:24]
             cm: dict = {}
             for pod in w.countermeasures:
                 kind = _enum(types.Countermeasures.CountermeasureType, pod.type, "COUNTERMEASURE_TYPE_")

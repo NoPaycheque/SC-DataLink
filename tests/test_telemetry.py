@@ -37,6 +37,10 @@ def make_frame(seq=1, balance=12345, player="Test_Pilot", events=(), contract_re
     a.vitals.oxygen.current, a.vitals.oxygen.max = 0.5, 1
     a.vitals.body_temperature.current, a.vitals.body_temperature.max = 36.94, 42
     a.vitals.heart_rate = 81.6
+    a.vitals.thirst.current, a.vitals.thirst.max = 20, 100
+    a.vitals.hunger.current, a.vitals.hunger.max = 64, 100
+    a.vitals.gravity, a.vitals.pressure = 0.981, 1.0
+    a.environment.external_temperature, a.environment.ambient_radiation_rate = -12.4, 0.004
     st = a.state
     st.locomotion = T.ACTOR_LOCOMOTION_STATE_SEATED
     st.crew_role = T.ACTOR_CREW_ROLE_PILOT
@@ -80,10 +84,19 @@ def make_frame(seq=1, balance=12345, player="Test_Pilot", events=(), contract_re
         p = s.power
         p.powerplants = p.engines = p.weapons = p.coolers = p.life_support = p.gravity_generators = p.sensors = True
         p.shield_emitters = True                        # shield_generators left off
+        fs = s.flight.settings
+        fs.ifcs_coupled.enabled, fs.ifcs_coupled.active = True, True
+        fs.ifcs_g_safe.enabled, fs.ifcs_g_safe.active = True, False
+        fs.ifcs_cruise_mode.active = True                # not fitted (enabled False): left out
+        s.flight.instruments.altitude, s.flight.instruments.radar_altitude = 1234.4, 310.2
+        s.flight.instruments.vertical_speed_indicator, s.flight.instruments.heading = -4.26, 359.7
+        s.doors.open_state = T.VehicleDoorState.DOOR_OPEN_STATE_CLOSED
+        s.doors.lock_state = T.VehicleDoorState.DOOR_LOCK_STATE_LOCKED
+        s.type = T.VEHICLE_TYPE_SPACESHIP
         w = f.weapons
         w.preset_name = "All Weapons"
         for ready in (True, True, False):
-            w.weapons.add(name="Laser Repeater", is_powered=True, ready_to_fire=ready)
+            w.weapons.add(name="Laser Repeater", is_powered=True, ready_to_fire=ready, contained_in_preset=ready)
         w.countermeasures.add(type=T.Countermeasures.COUNTERMEASURE_TYPE_DECOY, amount=12)
         w.countermeasures.add(type=T.Countermeasures.COUNTERMEASURE_TYPE_DECOY, amount=8)
         w.countermeasures.add(type=T.Countermeasures.COUNTERMEASURE_TYPE_NOISE, amount=6)
@@ -117,6 +130,20 @@ class FrameViewTests(unittest.TestCase):
         self.assertEqual(ship["cm"], {"decoy": 20, "noise": 6})            # pods of one kind add up
         self.assertEqual(v["contract"]["objective"], "Deliver 3/5 boxes to Area18")
         self.assertEqual(v["events"], [])
+        # on-foot vitals panel
+        self.assertEqual((me["thirst"], me["hunger"], me["gravity"], me["pressure"], me["ext_temp"], me["rad"]),
+                         (20, 64, 0.98, 1.0, -12, 0.004))
+        # MFD pages
+        self.assertEqual(ship["power"]["shield_generators"], False)
+        self.assertEqual(ship["power"]["engines"], True)
+        self.assertEqual(ship["ann"]["misl"], "major_flashing")
+        self.assertEqual(ship["ann"]["pwr"], "nominal")
+        self.assertEqual(ship["ifcs"], {"coupled": True, "g_safe": False})
+        self.assertEqual((ship["alt"], ship["ralt"], ship["vsi"], ship["heading"]), (1234, 310, -4.3, 0))
+        self.assertEqual(ship["doors"], {"open": "closed", "lock": "locked"})
+        self.assertEqual(ship["type"], "spaceship")
+        self.assertEqual(ship["weapons"][2], ["Laser Repeater", True, False, False])
+        self.assertFalse(ship["staggered"])
 
     def test_contract_details_are_kept_between_revisions(self):
         # The game sends the details once per revision; frames in between only carry the revision.
