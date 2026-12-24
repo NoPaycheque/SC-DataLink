@@ -24,10 +24,12 @@ def main() -> int:
   kids=[
     StringFileInfo([StringTable('040904B0', [
       StringStruct('CompanyName', 'PartialLaugh'),
-      StringStruct('FileDescription', 'SC DataLink - Star Citizen session companion'),
+      StringStruct('FileDescription', 'SC DataLink - unofficial companion app for Star Citizen'),
       StringStruct('FileVersion', '{ver}'),
       StringStruct('InternalName', 'SCDataLink'),
       StringStruct('LegalCopyright', 'Copyright 2026 PartialLaugh. Apache License 2.0.'),
+      StringStruct('LegalTrademarks', 'Star Citizen is a trademark of Cloud Imperium Rights LLC. '
+                   'Unofficial and independent: not endorsed or supported by RSI or Cloud Imperium Games.'),
       StringStruct('OriginalFilename', 'SCDataLink.exe'),
       StringStruct('ProductName', 'SC DataLink'),
       StringStruct('ProductVersion', '{ver}')])]),

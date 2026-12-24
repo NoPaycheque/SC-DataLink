@@ -86,7 +86,11 @@ the app follows it:
 | Never collect players' passwords or share credentials | The telemetry passphrase stays in the local `settings.json` and is never sent to the dashboard, the group or logs |
 | Keep the tool and all features free: no fees, advertising, sponsorship, paywalls | Free and open source (Apache-2.0), no ads |
 | Use your own name and branding; make clear the project is independent and not endorsed or supported by RSI or CIG | README, THIRD-PARTY-NOTICES, these docs and every release say so |
-| No game artwork or logos; include the licence and notices with every copy | No game art is used; the licence ships with the schema in `app/sctelemetry/` |
+| No game artwork or logos; include the licence and notices with every copy; identify changes | No game art is used (our own icon and banner). CIG's LICENSE and NOTICE ship with the schema in `app/sctelemetry/`, inside the exe (shown at Settings > General > *About, licences and privacy*, `server.LICENSE_FILES`) and attached to every release (`tools/release.py`). Changes are listed in `app/sctelemetry/README.md`; values taken from the SDK's field catalog are listed in THIRD-PARTY-NOTICES |
+| Forks of the SDK: a different name, marked unofficial, and the line "This project is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games." (TRADEMARKS.md) | We're not a fork, but the README and the About card carry that exact line anyway. We say "for Star Citizen" in plain text and never use CIG's names or logos as our branding |
+| "Process only what the player needs for their chosen function" | Everything that keeps telemetry is opt-in: the flight recorder is off until the player turns it on; the phone is off until paired |
+| "Before installation, explain what the tool does, its limitations and how it uses data. Give a support and privacy contact" | README: what it does, *Fair play*, *Your data* (what's kept, how long, how to delete), *Limitations*, and the contacts (issues; private reports through GitHub's Security page) |
+| Security: secure data, keep secrets out of code, fix promptly, MFA, report incidents to RSI Support within 24 hours | [SECURITY.md](../SECURITY.md) |
 | RSI may change or retire interfaces, or end permission after a breach | If that happens: stop using what was retired, and tell users what stopped working |
 
 ## Before adding a feature

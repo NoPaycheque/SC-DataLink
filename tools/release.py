@@ -20,6 +20,7 @@ import base64
 import hashlib
 import json
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -60,8 +61,9 @@ def version() -> str:
 
 
 # CIG's Developer Terms: community releases must say the project is independent (docs/terms-of-service.md)
-RELEASE_FOOTER = ("---\n*SC DataLink is an unofficial, third-party fan tool. It is not made by, affiliated with, endorsed "
-                  "or supported by Cloud Imperium Games or Roberts Space Industries. Star Citizen® is a trademark "
+RELEASE_FOOTER = ("---\n*This project is unofficial and independent. It is neither endorsed nor supported by Roberts Space "
+                  "Industries or Cloud Imperium Games. SC DataLink is a third-party fan tool, not made by or affiliated "
+                  "with them. Star Citizen® is a trademark "
                   "of Cloud Imperium Rights LLC. It follows the game's Terms of Service and CIG's Developer Terms: one "
                   "click = one game action, no macros or automation, and telemetry stays on your PC. Details: "
                   "docs/terms-of-service.md in the repository.*\n")
@@ -115,10 +117,18 @@ def publish(notes: str, skip_build: bool, required: bool = False):
     run(["git", "tag", "-f", f"v{ver}"])
     run(["git", "push", "origin", "main", "--force-with-lease"])
     run(["git", "push", "origin", f"refs/tags/v{ver}", "--force"])   # only this release's tag - never every local tag
+    # CIG's terms: "Include this licence and required notices with every copy." The exe carries them (Settings >
+    # General > About), and each release attaches them too.
+    lic = []
+    for src, name in ((ROOT / "app" / "sctelemetry" / "LICENSE", "Star-Citizen-Developer-Terms-and-Licence.txt"),
+                      (ROOT / "app" / "sctelemetry" / "NOTICE", "Star-Citizen-SDK-NOTICE.txt"),
+                      (ROOT / "THIRD-PARTY-NOTICES.md", "THIRD-PARTY-NOTICES.md")):
+        shutil.copyfile(src, OUT / name)
+        lic.append(str(OUT / name))
     notes_file = OUT / "release_notes.md"   # a file, not --notes: keeps markdown and line breaks intact
     notes_file.write_text(notes + "\n\nFull history: see CHANGELOG.md in the repository.\n\n" + RELEASE_FOOTER,
                           encoding="utf-8")
-    run(["gh", "release", "create", f"v{ver}", str(exe), str(manifest), "--repo", repo,
+    run(["gh", "release", "create", f"v{ver}", str(exe), str(manifest), *lic, "--repo", repo,
          "--title", f"SC DataLink v{ver}", "--notes-file", str(notes_file)])
     print(f"Published v{ver}. Apps offer it on their next update check (hourly).")
 

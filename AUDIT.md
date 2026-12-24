@@ -42,6 +42,7 @@ action." and "Do not automate gameplay, use bots or prohibited macros".
 | Reached only from a click | `app/core.py::Companion.game_action` → `app/server.py::make_handler` (`do_POST`, path `/api/game_action`) | `game_action` is never called from inside the app; only the HTTP POST calls it |
 | The browser side | `app/static/app.js`: the one `post("/api/game_action", ...)`, inside a `click` listener | One click sends one action name. The button is disabled until the answer comes back |
 | Telemetry never presses anything | `app/telemetry.py::TelemetryClient`, `app/fights.py::FightWatcher`, `app/core.py::Companion._telemetry_frame` | These only update the screen, or tell OBS to save a clip. None of them imports or calls `GameActions` |
+| "Is it me or the server?" is display only | `app/perfdiag.py::PerfDoctor` | Reads the game's debug numbers and returns text. No network or file access |
 | Game notices and the contract countdown are display only | `app/static/app.js::tmNotices` | Compares telemetry values and shows a pop-up; it never posts anything |
 | Mode layouts only change which buttons show | `app/game_actions.py` (`SHIP_LAYOUTS`), `app/static/app.js::renderShipControls` | The page switches the button set by ship mode; it never presses a button |
 
@@ -156,7 +157,9 @@ Nothing contacts RSI's website or game services.
 |---|---|
 | Free, no ads, sponsorship or paywalls | [LICENSE](LICENSE) (Apache-2.0); the code has no payment, ad or licence-key logic |
 | Say the project is independent | The notice at the top of [README.md](README.md), every page in `docs/`, [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), and every GitHub release (`tools/release.py` `RELEASE_FOOTER`) |
-| Ship CIG's licence with their files | [app/sctelemetry/LICENSE](app/sctelemetry/LICENSE) |
+| Ship CIG's licence and notice with their files | [app/sctelemetry/LICENSE](app/sctelemetry/LICENSE), [app/sctelemetry/NOTICE](app/sctelemetry/NOTICE); shown in the app (`app/server.py::make_handler`, `LICENSE_FILES`), attached to each release (`tools/release.py`) |
+| Process only what the player chose | `app/config.py::Settings` (`"tm_record": False`, `"phone_access": False`) |
+| Security and incident duties | [SECURITY.md](SECURITY.md) |
 | No game artwork or logos | `branding/` and `app/static/` hold only SC DataLink's own art |
 
 **Tests:** `tests/test_tos_compliance.py::IndependenceNoticeTests`.

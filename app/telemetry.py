@@ -24,6 +24,8 @@ import re
 import threading
 import time
 
+from .perfdiag import PerfDoctor
+
 log = logging.getLogger(__name__)
 
 DEFAULT_PORT = 2942
@@ -84,8 +86,10 @@ def frame_view(f, types, contract: dict) -> dict:
             p["vram"] = [d.vram.used_mb, d.vram.budget_mb]
         if d.HasField("network"):
             p["ping"], p["loss"] = _r(d.network.ping_ms), _r(d.network.packet_loss_percent, 1)
+            p["kbps"] = [round(d.network.bits_per_second_in / 1000), round(d.network.bits_per_second_out / 1000)]
         if d.HasField("server"):
             p["server_fps"] = _r(d.server.fps)
+            p["server_max_ms"], p["hitches"] = _r(d.server.max_frame_time_ms), d.server.hitch_count
         if d.HasField("shard_id"):
             p["shard"] = d.shard_id
         if d.HasField("shard_name"):
@@ -254,6 +258,7 @@ class TelemetryClient(threading.Thread):
         self.on_balance = on_balance or (lambda value: None)
         self.on_frame = on_frame          # every frame: a small sample for fights.FightWatcher (fight clips)
         self.recorder = recorder          # recorder.FlightRecorder: keeps the frames on disk for replays
+        self.doctor = PerfDoctor()        # "is it me or the server?" from the game's debug numbers (perfdiag.py)
         self.status = "starting"
         self.view: dict = {}
         self.frames = 0
@@ -303,7 +308,8 @@ class TelemetryClient(threading.Thread):
         status = self.status
         if status == "live" and not live:
             status = "connected - no data right now (loading, or the game is paused)"
-        return {"status": status, "live": live, "view": self.view if live else None}
+        return {"status": status, "live": live, "view": self.view if live else None,
+                "diag": self.doctor.report() if live else None}
 
     # ------------------------------------------------------------ thread
     def run(self):
@@ -408,6 +414,7 @@ class TelemetryClient(threading.Thread):
                 self.on_event(kind)
             except Exception:  # noqa: BLE001
                 log.exception("telemetry event handler")
+        self.doctor.feed(v.get("perf"))
         self._balance((v.get("me") or {}).get("balance"), now)
         self.view = v
         every = PUSH_EVERY_SHIP if "ship" in v else PUSH_EVERY

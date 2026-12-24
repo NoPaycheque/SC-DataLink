@@ -32,6 +32,7 @@ def main(sdk: Path) -> int:
     for name in ("api.proto", "types.proto"):
         shutil.copyfile(proto_root / REL / name, OUT / "proto" / REL / name)
     shutil.copyfile(sdk / "LICENSE", OUT / "LICENSE")
+    shutil.copyfile(sdk / "NOTICE", OUT / "NOTICE")             # "Include this licence and required notices"
     shutil.copyfile(sdk / "SDK_VERSION.md", OUT / "SDK_VERSION.md")
     tmp = OUT / "_gen"
     shutil.rmtree(tmp, ignore_errors=True)

@@ -128,7 +128,7 @@
         PC</b>, in SC DataLink's data folder. They're never shared or uploaded. About 3-6 MB an hour; the oldest go when
         the folder is over the limit below. The files are in the Star Citizen SDK's capture format, gzip-compressed.</div>
       <div class="fr-bar">
-        <label><input type="checkbox" id="fr-on"> record my flights</label>
+        <label><input type="checkbox" id="fr-on"> record my flights <span class="muted small">(off until you turn it on)</span></label>
         <label>keep up to <input type="number" id="fr-keep" min="100" max="20000" step="100" style="width:90px"> MB</label>
         <button class="small-btn" data-fr="refresh">Refresh</button>
         <button class="small-btn ghost" data-fr="show" data-id="">Open folder</button>
@@ -570,7 +570,7 @@
       <ol class="small muted" style="margin:6px 0 10px 18px;padding:0">
         <li>In Star Citizen: <b>Options &gt; Comms, FOIP, VR &amp; Head Tracking</b>, scroll to the end, set
           <b>Game Telemetry</b> to <b>Yes</b>. Optional: <b>Game Telemetry Debug Info</b> = Yes adds FPS, ping and the
-          server name. Leave <b>Local Services Access</b> on <b>Local Only</b>.</li>
+          server name, and powers <b>Is it me or the server?</b> (Settings &gt; Performance). Leave <b>Local Services Access</b> on <b>Local Only</b>.</li>
         <li>Click <b>Game Telemetry Passphrase</b> to copy it, and paste it below.</li>
       </ol>
       <div class="form">
@@ -596,6 +596,24 @@
       <div id="ph-body"></div>
     </div>
     <div class="card"><div class="card-head"><h2>Detected installs</h2></div><table class="tbl" id="installs"></table></div>
+    <div class="card" id="about-card"><div class="card-head"><h2>About, licences and privacy</h2></div>
+      <p class="small"><b>SC DataLink is an unofficial, third-party fan app.</b> This project is unofficial and independent. It is
+        neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games. Star Citizen&reg; is a trademark of Cloud
+        Imperium Rights LLC. It's free, with no ads, and follows the game's Terms of Service and CIG's Developer Terms: one click =
+        one game action, no macros or automation, and the game's telemetry stays on this PC (and a phone you pair).</p>
+      <p class="small"><b>Licences and notices:</b>
+        <a href="/licenses/sc-datalink" target="_blank">SC DataLink (Apache-2.0)</a> ·
+        <a href="/licenses/notice" target="_blank">NOTICE</a> ·
+        <a href="/licenses/third-party" target="_blank">third-party components</a> ·
+        <a href="/licenses/star-citizen-sdk-licence" target="_blank">Star Citizen Developer Terms and Licence</a> (covers the telemetry schema
+        from CIG's Star Citizen SDK) · <a href="/licenses/star-citizen-sdk-notice" target="_blank">its NOTICE</a> ·
+        <a href="/licenses/star-citizen-sdk-changes" target="_blank">what we changed in it</a></p>
+      <p class="small"><b>Support and privacy:</b> questions and bugs at
+        <a href="https://github.com/NoPaycheque/SC-DataLink/issues" target="_blank" rel="noopener">github.com/NoPaycheque/SC-DataLink/issues</a>.
+        For anything private (a security or privacy problem), use <b>Report a vulnerability</b> on the repository's
+        <a href="https://github.com/NoPaycheque/SC-DataLink/security" target="_blank" rel="noopener">Security</a> page: only the maintainer sees it.
+        What the app stores and for how long: the README's <b>Your data</b> section.</p>
+    </div>
       </div>
     <div class="subtab" id="sub-history">
     <div class="card">
@@ -645,6 +663,8 @@
     </div>
     </div>
     <div class="subtab" id="sub-perf">
+    <div class="card" id="diag-card"><div class="card-head"><h2>Is it me or the server?</h2><span class="muted small" id="diag-n"></span></div>
+      <div id="diag-body"></div></div>
     <div class="card"><div class="card-head"><h2>Performance options</h2></div>
       <div class="perf-opts">
         <label class="toggle"><input type="checkbox" id="perf-overlay"> FPS counter in game <span class="muted small" id="perf-overlay-note"></span></label>

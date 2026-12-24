@@ -271,12 +271,33 @@ class IndependenceNoticeTests(unittest.TestCase):
             with self.subTest(doc=doc.name):
                 self.assertIn("Unofficial third-party app", doc.read_text(encoding="utf-8-sig"))
 
+    def test_cigs_licence_and_notice_ship_with_their_files(self):
+        sdk = self.ROOT / "app" / "sctelemetry"
+        self.assertTrue((sdk / "LICENSE").read_text(encoding="utf-8").startswith("Star Citizen Developer Terms and Licence"))
+        self.assertIn("This product includes software developed by Cloud Imperium Games.", (sdk / "NOTICE").read_text(encoding="utf-8"))
+        self.assertIn("('app/sctelemetry', 'app/sctelemetry')", (self.ROOT / "SCDataLink.spec").read_text(encoding="utf-8"))
+        from app.server import LICENSE_FILES
+        for name, parts in LICENSE_FILES.items():
+            self.assertTrue(self.ROOT.joinpath(*parts).is_file(), name)
+        self.assertIn("Star-Citizen-Developer-Terms-and-Licence.txt", (self.ROOT / "tools" / "release.py").read_text(encoding="utf-8"))
+
+    def test_trademark_line_and_opt_in(self):
+        line = ("This project is unofficial and independent. It is neither endorsed nor supported by Roberts Space "
+                "Industries or Cloud Imperium Games.")
+        readme = " ".join((self.ROOT / "README.md").read_text(encoding="utf-8").split())
+        self.assertIn(line, readme.replace("**", ""))
+        from app.config import DEFAULT_SETTINGS
+        self.assertFalse(DEFAULT_SETTINGS["tm_record"])          # CIG: process only what the player chose
+        self.assertTrue((self.ROOT / "SECURITY.md").is_file())
+
     def test_release_notes_carry_the_notice(self):
         import importlib.util
         spec = importlib.util.spec_from_file_location("release", self.ROOT / "tools" / "release.py")
         release = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(release)
-        self.assertIn("not made by, affiliated with", release.RELEASE_FOOTER)
+        self.assertIn("It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games.",
+                      release.RELEASE_FOOTER)
+        self.assertIn("not made by or affiliated", release.RELEASE_FOOTER)
 
 
 if __name__ == "__main__":

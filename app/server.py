@@ -16,6 +16,13 @@ if TYPE_CHECKING:
     from .core import Companion
 
 STATIC_DIR = resource_path("app", "static")
+# Licences and notices shipped inside the exe, shown at /licenses/<name> (Settings > General > About). CIG's terms:
+# "Include this licence and required notices with every copy."
+LICENSE_FILES = {
+    "sc-datalink": ("LICENSE",), "notice": ("NOTICE",), "third-party": ("THIRD-PARTY-NOTICES.md",),
+    "star-citizen-sdk-licence": ("app", "sctelemetry", "LICENSE"), "star-citizen-sdk-notice": ("app", "sctelemetry", "NOTICE"),
+    "star-citizen-sdk-changes": ("app", "sctelemetry", "README.md"),
+}
 LOCAL_HOSTS = {"127.0.0.1", "localhost"}
 
 
@@ -149,6 +156,18 @@ def make_handler(app: "Companion"):
             self.end_headers()
             self.wfile.write(body)
 
+        def _license(self, name: str):
+            parts = LICENSE_FILES.get(name)
+            path = resource_path(*parts) if parts else None
+            if not path or not path.is_file():
+                return self.send_error(404)
+            body = path.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
         def _capture(self, name: str):
             """Screenshots taken this session (only plain file names inside the captures folder)."""
             if not re.fullmatch(r"[\w\-.]+\.png", name):
@@ -226,6 +245,8 @@ def make_handler(app: "Companion"):
                 return self._sse()
             if path.startswith("/captures/"):
                 return self._capture(path[len("/captures/"):])
+            if path.startswith("/licenses/"):
+                return self._license(path[len("/licenses/"):])
             if path.startswith("/clipfile/"):
                 return self._clipfile(path[len("/clipfile/"):])
             if path == "/api/clips_list":

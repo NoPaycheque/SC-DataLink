@@ -52,7 +52,7 @@
 
   <line x1="92" y1="36" x2="475" y2="36" stroke="#1D3344" stroke-width="1.5"/>
   <line x1="805" y1="36" x2="1188" y2="36" stroke="#1D3344" stroke-width="1.5"/>
-  <text x="640" y="41" text-anchor="middle" fill="#46637A" font-family="Consolas, monospace" font-size="13" letter-spacing="3">SYS.LINK // SQUADRON TELEMETRY</text>
+  <text x="640" y="41" text-anchor="middle" fill="#46637A" font-family="Consolas, monospace" font-size="13" letter-spacing="3">SYS.LINK // GROUP TELEMETRY</text>
 
   <g transform="translate(310,320) scale(0.86)">
     <g filter="url(#glow)">

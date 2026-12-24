@@ -4,11 +4,30 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.28.0] - 2026-12-24
+### Added
+- **"Is it me or the server?"** (Settings > Performance, and a line under Game FPS on Overview). Turn on *Game Telemetry Debug Info* in the game, and SC DataLink reads the game's own numbers over the last 20 seconds and says plainly what's holding the game back:
+  - **the server** (its FPS is low, or it hitches): rubber-banding, late hits, slow doors. Not your PC; another server can be better;
+  - **your connection** (packet loss, a high or jumpy ping);
+  - **your PC** (low FPS), and which part: the game's main thread, the render thread, the graphics card, or video memory filling up. Each comes with what to do about it.
+  - **Why:** when the game feels bad, you can't tell whether to change settings, your connection or your server. The game already measures all of this; now you can see it in one place.
+  - The limits are rules of thumb (listed in `app/perfdiag.py`), not CIG's.
+### Changed
+- **Checked against CIG's licence, trademark page and asset licence again**, line by line ([docs/terms-of-service.md](docs/terms-of-service.md)):
+  - **The licences are visible in the app** (Settings > General > *About, licences and privacy*) and **attached to every release**: SC DataLink's, the third-party notices, and CIG's Star Citizen Developer Terms and Licence with its NOTICE, which now ships with the telemetry schema. **Why:** CIG's terms say to include the licence and notices "with every copy", and inside an exe nobody could see them.
+  - **The flight recorder is now off until you turn it on** (it was never released on). **Why:** CIG's terms say a tool should process only what the player chose.
+  - The README, the About card and every release carry CIG's own wording: "This project is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games."
+  - The README's *Your data* now lists what's kept, for how long and how to delete it, and the app's limitations; **SECURITY.md** says how to report a security or privacy problem privately, and what the maintainer does (including telling RSI within 24 hours if players are at risk).
+  - The banner's tagline says "group telemetry" instead of "squadron telemetry", so it doesn't echo CIG's *Squadron 42* name.
+  - The exe's Windows file properties now say "unofficial companion app for Star Citizen" and carry the trademark line.
+  - Fixed: the data docs said group intel is kept 30 days; it's been one day since 0.19.4.
+
 ## [0.27.0] - 2026-12-24
 ### Added
 - **Flight recorder and the new Replay tab.** While the game's telemetry is on, SC DataLink keeps what it sends, and the Replay tab plays a flight back as a timeline: your hull, shields and health over time, the fights shaded (found with your Fight clip thresholds), missile and taking-hits warnings, downs and deaths. Move over it to see the exact moment: time, ship, place, hull, shields, health, speed. Each fight gets a row with how much hull, shields and health it cost, a zoom, and **Play clip** when an OBS clip covers it, which opens the clip at that moment.
   - **Why:** after a fight you want to know what happened: how fast the shields went, when you were downed, whether the clip caught it.
-  - **Stays on your PC:** the recordings are in SC DataLink's data folder (`flights\`), never shared or uploaded, and a paired phone can't open them. About 3-6 MB an hour; the oldest go above the size limit (1 GB by default). Turn it off on the Replay tab.
+  - **Stays on your PC:** the recordings are in SC DataLink's data folder (`flights\`), never shared or uploaded, and a paired phone can't open them. About 3-6 MB an hour; the oldest go above the size limit (1 GB by default).
+  - **Off until you turn it on** (Replay tab > *record my flights*): CIG's terms say a tool should process only what the player chose.
   - The files use the Star Citizen SDK's own capture format (gzip-compressed), so developers can replay them in the SDK's mock server.
 
 ## [0.26.0] - 2026-12-24

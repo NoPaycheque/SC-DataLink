@@ -14,7 +14,7 @@
 | `contacts.json` | `AppState.set_contact`, auto-hostiles | Friendly and hostile players: `{name: {status, origin, since}}` |
 | `usercfg_backups/` | `UserCfg.save` (usercfg.py) | A copy of the game's USER.cfg before each change from Settings → Game settings (the newest 20) |
 | `mining.json` | `MiningLedger` (mining.py) | Rocks you scanned `{scans: [...]}` (newest 2000), and the group mining log `{group: [...]}` (yours and your group's found / mined records, newest 5000). Not in any log: keep it |
-| `intel.json` | `IntelLedger` (intel.py) | Group intel `{records: [...]}`: whose ships were hit by whom, yours and your group's, 30 days (newest 4000). See [intel.md](intel.md) |
+| `intel.json` | `IntelLedger` (intel.py) | Group intel `{records: [...]}`: whose ships were hit by whom, yours and your group's, one day (`intel.KEEP_S`; newest 4000). See [intel.md](intel.md) |
 | `mining_data.json` | `MiningData.refresh` | The latest spawn data from GitHub (`app/data/mining.json`), at most a day old. Used when newer than the bundled copy; safe to delete |
 | `wallet.json` | `WalletLedger` (wallet.py) | Balance readings off the mobiGlas `[{ts, value, opened, first}]` and screens seen `[{ts, last, kind: claim_screen / claim_done / expedite / landing, vehicle, fee, location, prices}]`. Not in any log, so never rebuilt: keep it |
 | `server_history.json` | `ServerHistory.save` | Per-`LogBackups`-file results: visits, errors, players, ships, prices. Dropped when `CACHE_VERSION` or the app version changes |
@@ -65,7 +65,7 @@
 | `phone_access` | false | The Ship tab on paired phones over the home network (phone.py) |
 | `tm_notices` | true | Pop-ups for contract, objective, CrimeStat, location and armistice changes (telemetry) |
 | `tm_notice_sound` | false | ...with a short chime |
-| `tm_record` | true | The flight recorder (Replay tab) |
+| `tm_record` | false | The flight recorder (Replay tab). Opt-in: CIG's terms say to process only what the player chose |
 | `tm_record_keep_mb` | 1000 | The flight recorder's size limit (100-20000 MB) |
 | `phone_devices` | [] | Paired phones: `{id, hash, name, added, seen}`. Only a hash of each phone's key. Never sent to any page; only pairing adds one |
 | `ship_layouts` | {} | `{layout: [action names]}` for the Controls (layouts: always, scm, nav, landing, quantum, mining, salvage, scanning). Missing layouts use the built-in buttons |

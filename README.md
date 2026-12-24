@@ -105,9 +105,24 @@ Everything stays on your PC, in `%LOCALAPPDATA%\SCDataLink\`. That's your settin
 
 **Phone or tablet:** Settings > General > *Phone or tablet* puts the Ship tab (status and Controls) on your phone over your home Wi-Fi. Scan the QR code once to pair it; a phone sees only the Ship tab, and you can remove it any time. Off by default.
 
-**Game telemetry (Star Citizen 5.0+):** if you turn on *Game Telemetry* in the game and paste its passphrase into SC DataLink, the app reads the game's official local telemetry service (on your own PC, `127.0.0.1`). It uses it for the "Live from the game" card, the Ship tab, your exact balance on the Economy tab, and death and fight clips. **None of it is shared with your group or sent anywhere,** the passphrase stays in your settings file, and SC DataLink never sends commands to the game on its own. The only exception is the Ship tab's **Controls**, if you turn them on (off by default, and the game needs *Game Telemetry Actions* on too): each button you click sends that one action to the game, nothing more. Turn it off any time in Settings, or in the game.
+**Game telemetry (Star Citizen 5.0+):** if you turn on *Game Telemetry* in the game and paste its passphrase into SC DataLink, the app reads the game's official local telemetry service (on your own PC, `127.0.0.1`). It uses it for the "Live from the game" card, the Ship tab, game notices, your exact balance on the Economy tab, death and fight clips, "Is it me or the server?", and (only if you turn it on) the flight recorder. **None of it is shared with your group or sent anywhere,** the passphrase stays in your settings file, and SC DataLink never sends commands to the game on its own. The only exception is the Ship tab's **Controls**, if you turn them on (off by default, and the game needs *Game Telemetry Actions* on too): each button you click sends that one action to the game, nothing more. Turn it off any time in Settings, or in the game.
 
-Questions about support or privacy: open an issue at https://github.com/NoPaycheque/SC-DataLink/issues.
+**What's kept, and for how long** (all on this PC; delete any of it by deleting the file or folder):
+
+| What | Kept | Delete it |
+|---|---|---|
+| Settings, including the telemetry passphrase | until you change them | Settings, or `settings.json` |
+| A folder per app run (events, death screenshots) | the newest 10 runs | `sessions\` |
+| Flight recordings (only if you turn the recorder on) | until the folder reaches your size limit (1 GB by default) | the Replay tab's **Delete**, or `flights\` |
+| Your balance readings (mobiGlas or telemetry), blueprints, mining scans | kept, so the Economy and Mining tabs have history | `wallet.json`, `blueprints.jsonl`, `mining.json` |
+| Group intel (whose ship a player destroyed) | one day | `intel.json`, or leave the group |
+| Group mining records | the newest 5000 | `mining.json`, or leave the group |
+| Players you or the app marked friendly / hostile | until you change them (the app marks a player who destroys your ship as hostile) | Settings > contacts, or `contacts.json` |
+| Paired phones | until you remove them | Settings > General > Phone or tablet |
+
+**Limitations:** the game's log doesn't contain everything (no on-foot kills, damage or targeting: [docs/game-log.md](docs/game-log.md)), screen reading depends on your resolution and HUD, and the game's telemetry can change with each patch (CIG says so), so a patch can break a feature until SC DataLink is updated. Telemetry features need Star Citizen 5.0 or newer.
+
+**Support and privacy contact:** questions and bugs at https://github.com/NoPaycheque/SC-DataLink/issues. For anything private (a security or privacy problem), use **Report a vulnerability** on the repository's [Security](https://github.com/NoPaycheque/SC-DataLink/security) page: only the maintainer sees it. See [SECURITY.md](SECURITY.md).
 
 The app only goes online for these (it never contacts RSI's website or game services):
 - group messages, which are encrypted;
@@ -130,8 +145,12 @@ Developer docs: [docs/](docs/README.md) covers architecture, every log marker, t
 - **Bundled components:** see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## Not affiliated with Cloud Imperium Games
+**This project is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or
+Cloud Imperium Games.**
+
 SC DataLink is an **unofficial, third-party** fan project. It is not made by, affiliated with, endorsed or supported by
 Cloud Imperium Games, Roberts Space Industries or any of their companies. Star Citizen® and Roberts Space Industries®
 are trademarks of Cloud Imperium Rights LLC. SC DataLink uses its own name and branding and no game artwork or logos.
 The telemetry schema in `app/sctelemetry/` comes from CIG's Star Citizen SDK and is under the Star Citizen Developer
-Terms and Licence (see that folder), not under SC DataLink's licence.
+Terms and Licence (see that folder, with CIG's NOTICE), not under SC DataLink's licence. The app shows all licences
+and notices under Settings > General > *About, licences and privacy*, and each release attaches them.

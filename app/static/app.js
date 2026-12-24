@@ -107,6 +107,7 @@ function connect() {
     if (activeTab === "overview") renderTelemetry();
     else if (activeTab === "ship") renderShip();
     else if (view() === "general") renderTmSettings();
+    else if (view() === "perf") renderDiag();
   });
   es.addEventListener("raw", (e) => {
     raw.push(...JSON.parse(e.data)); if (raw.length > 1500) raw = raw.slice(-1500);
@@ -329,7 +330,8 @@ function renderTelemetry() {
   }
   if (c) tiles.push(tileHtml("Contract", esc(c.total ? `${c.done}/${c.total}` : "tracked"),
     [esc(c.title), esc(c.objective), c.ends ? `ends in ${cdSpan(c.ends)}` : ""].filter(Boolean).join(" · ")));
-  if (p) tiles.push(tile("Game FPS", esc(p.fps ?? "-"), [p.ping != null ? `ping ${p.ping} ms` : "", p.server_fps != null ? `server ${p.server_fps} fps` : "",
+  if (p) tiles.push(tile("Game FPS", esc(p.fps ?? "-"), [T.diag && T.diag.who !== undefined && T.diag.n >= 5 ? T.diag.verdict : "",
+    p.ping != null ? `ping ${p.ping} ms` : "", p.server_fps != null ? `server ${p.server_fps} fps` : "",
     p.shard_name || ""].filter(Boolean).join(" · ")));
   const warn = sh && sh.warn ? Object.entries(sh.warn) : [];
   html("#tm-body", `<div class="tiles" style="margin-bottom:${warn.length ? 8 : 0}px">${tiles.join("")}</div>`
@@ -1309,9 +1311,42 @@ $("#perf-log-fps").onchange = (e) => {
   if (!e.target.checked) samples = samples.map(({ fps, shown_fps, ...rest }) => rest);
   lastChart = 0; saveSettings({ perf_log_fps: e.target.checked });
 };
+// "Is it me or the server?" (perfdiag.py): the game's own numbers, needs Game Telemetry Debug Info in the game.
+const WHO_NAME = { server: "Server", network: "Connection", pc: "Your PC" };
+function renderDiag() {
+  const T = S.telemetry, d = T && T.diag, st = S.settings || {};
+  if (!T || !T.live) {
+    html("#diag-body", `<p class="muted small">${!st.telemetry_on || !st.telemetry_passphrase_set
+      ? "Needs the game's telemetry (Star Citizen 5.0+): set it up in Settings > General."
+      : "Waiting for the game's telemetry."}</p>`); $("#diag-n").textContent = ""; return;
+  }
+  if (!d) {
+    html("#diag-body", `<p class="small">In Star Citizen, turn on <b>Game Telemetry Debug Info</b> (Options &gt; Comms, FOIP, VR &amp;
+      Head Tracking, at the end). The game then sends its own performance numbers, and this card tells you whether a slowdown is
+      <b>the server</b>, <b>your connection</b> or <b>your PC</b>, and what to do about it.</p>`); $("#diag-n").textContent = ""; return;
+  }
+  const a = d.avg || {}, n1 = (v, u = "", dg = 0) => (v == null ? "-" : `${Number(v).toFixed(dg)}${u}`);
+  $("#diag-n").textContent = d.n ? `last ${Math.min(20, d.n)} s` : "";
+  const cls = d.who === null ? (d.items.length ? "" : "lv-good") : d.items.some((i) => i.level === "bad") ? "lv-bad" : "lv-warn";
+  const fm = a.frame_ms || 0, seg = (ms) => (fm && ms ? Math.min(100, (ms / fm) * 100) : 0);
+  html("#diag-body", `<div class="diag-verdict ${cls}">${esc(d.verdict)}</div>`
+    + (d.items.length ? `<div class="diag-items">${d.items.map((i) => `<div class="diag-item ${i.level}"><span class="tag ${i.level}">${esc(WHO_NAME[i.who])}</span>
+        <b>${esc(i.title)}</b><div class="small muted">${esc(i.detail)}</div></div>`).join("")}</div>` : "")
+    + `<div class="tiles" style="margin-top:10px">${[
+      tile("Your FPS", n1(a.fps), a.frame_ms ? `${n1(a.frame_ms, " ms", 1)} a frame` : ""),
+      tileHtml("Frame time", n1(a.frame_ms, " ms", 1), `<div class="diag-bars">${[["main thread", a.main_ms], ["render thread", a.render_ms], ["GPU", a.gpu_ms]]
+        .map(([l, ms]) => `<div><span>${l}</span><i style="width:${seg(ms)}%" class="${seg(ms) >= 85 ? "hot" : ""}"></i><em>${n1(ms, " ms", 1)}</em></div>`).join("")}</div>`),
+      tile("Video memory", a.vram == null ? "-" : `${Math.round(a.vram * 100)}%`, "of the driver's budget (highest)"),
+      tile("Connection", n1(a.ping, " ms"), [a.loss != null ? `${n1(a.loss, "% lost", 1)}` : "", a.jitter != null ? `±${n1(a.jitter, " ms")}` : ""].filter(Boolean).join(" · ")),
+      tile("Server", n1(a.server_fps, " FPS"), a.server_max_ms ? `longest frame ${n1(a.server_max_ms, " ms")}` : ""),
+    ].join("")}</div>
+    <p class="small muted" style="margin:8px 0 0">From the game's own numbers (Game Telemetry Debug Info), averaged over the last 20 seconds.
+      The limits are rules of thumb, not CIG's.</p>`);
+}
 function renderPerf() {
   if (!S || view() !== "perf") return;
   renderPerfOptions();
+  renderDiag();
   const sm = S.settings.perf_live === false ? [] : samples;
   const fpsAll = sm.filter((s) => s.fps != null);
   const lf = fpsAll[fpsAll.length - 1];
@@ -2002,7 +2037,7 @@ function renderReplay() {
      <td><button class="small-btn primary" data-fr="view" data-id="${esc(f.id)}">Replay</button>
        <button class="small-btn ghost" data-fr="show" data-id="${esc(f.id)}">Show in folder</button>
        ${f.live ? "" : `<button class="small-btn ghost" data-fr="delete" data-id="${esc(f.id)}">Delete</button>`}</td></tr>`),
-    frList.on ? "No recordings yet. Fly with the game's telemetry on, and your flights show up here." : "The flight recorder is off.");
+    frList.on ? "No recordings yet. Fly with the game's telemetry on, and your flights show up here." : "The flight recorder is off. Tick \"record my flights\" above to keep your flights for replays.");
 }
 // one point a second: [t, hull, shields, health, speed, warn]
 function frAt(t) {
