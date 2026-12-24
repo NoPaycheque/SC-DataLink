@@ -1,5 +1,9 @@
 # FPS counter, PresentMon and RivaTuner
 
+> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
+> (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
+
 ## Measuring (`app/fps.py`)
 - **PresentMon.** Intel PresentMon 2.6.1 (MIT, signed by Intel) is bundled as `vendor/PresentMon.exe`. It reads Windows ETW frame-timing events, so nothing is injected into the game, which keeps it safe with Easy Anti-Cheat.
 - **When it runs.** `FrameMonitor` starts it only while the FPS counter is on and reads its CSV from stdout.

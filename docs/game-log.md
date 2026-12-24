@@ -1,5 +1,9 @@
 ﻿# What `Game.log` contains (and doesn't)
 
+> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
+> (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
+
 Everything here was checked against real Star Citizen 4.x LIVE logs from May to Dec 2026 (build 4.10). CIG changes log lines between patches, so **when something stops working after a patch, check here first, then grep a fresh `Game.log`.**
 
 **Star Citizen 5.0** (LIVE 2026-12-18): every rule below was re-checked by replaying a real 5.0 PTU session

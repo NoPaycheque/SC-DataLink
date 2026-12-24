@@ -1,5 +1,9 @@
 # The game's USER.cfg (app/usercfg.py)
 
+> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
+> (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
+
 Settings → **Game settings** (its own sub-tab) writes a few console variables to the game's `USER.cfg`.
 
 ## How the game treats the file

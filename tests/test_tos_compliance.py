@@ -258,5 +258,26 @@ class GameTelemetryTerms(unittest.TestCase):
         self.assertFalse(any(p.startswith(("/api/group", "/api/settings", "/api/update")) for p in phone.PHONE_POST))
 
 
+class IndependenceNoticeTests(unittest.TestCase):
+    """CIG's Developer Terms: community releases must say they're independent of RSI / CIG. The owner wants it on
+    the README, every docs page and every GitHub release."""
+    ROOT = Path(__file__).resolve().parent.parent
+
+    def test_readme_and_every_doc_say_unofficial(self):
+        readme = (self.ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("Unofficial third-party app", readme)
+        self.assertIn("One click = one action", readme)
+        for doc in (self.ROOT / "docs").glob("*.md"):
+            with self.subTest(doc=doc.name):
+                self.assertIn("Unofficial third-party app", doc.read_text(encoding="utf-8-sig"))
+
+    def test_release_notes_carry_the_notice(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("release", self.ROOT / "tools" / "release.py")
+        release = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(release)
+        self.assertIn("not made by, affiliated with", release.RELEASE_FOOTER)
+
+
 if __name__ == "__main__":
     unittest.main()

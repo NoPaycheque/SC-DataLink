@@ -11,15 +11,38 @@ A companion app for **Star Citizen** on Windows, and now on Linux too (see below
 - a lightweight in-game FPS counter;
 - **game clips** through OBS: a hotkey, plus automatic clips when you die or get a kill ([docs/clips.md](docs/clips.md)).
 
-It never touches the game: no game memory, no game files, no input sent to the game. It reads the log file Star Citizen
-writes and, for a few things, your own screen.
+It reads the log file Star Citizen writes, a few things off your own screen, and (Star Citizen 5.0+, only if you turn
+it on) the game's **official telemetry service**. It never reads or changes the game's memory or files, and never sends
+keypresses or mouse input to the game.
 
-> **Adjusting to the Star Citizen Terms of Service (0.19.4).** We went through the whole app against the game's EULA and
-> Terms of Service and removed everything that broke them or came close: reading log lines that reveal players and
-> ships the game doesn't show you, "Nearby ships", reading other players' names and Global chat off the HUD, the
-> 30-day hostile dossier, automatic sharing of who is around you, and looking players up on RSI's website. SC DataLink
-> stays a datalink: your group shares what anyone would say over voice. Details: **[docs/terms-of-service.md](docs/terms-of-service.md)**.
-> It's a fan-made tool, so you use it at your own risk; CIG hasn't approved it, or any other third-party tool.
+> [!IMPORTANT]
+> **Unofficial third-party app.** SC DataLink is a fan-made companion app, made by a player. It is **not** made by,
+> affiliated with, endorsed or supported by **Cloud Imperium Games** or **Roberts Space Industries**. Star Citizen® is a
+> trademark of Cloud Imperium Rights LLC. CIG doesn't approve third-party tools, so you use it at your own risk.
+> Questions or problems go to this repository's [issues](https://github.com/NoPaycheque/SC-DataLink/issues), never to CIG support.
+
+## Fair play: how SC DataLink stays inside the Terms of Service
+SC DataLink is built to follow Star Citizen's **EULA**, its **Terms of Service**, and the **Star Citizen Developer
+Terms and Licence**: CIG's terms for tools that use the game's official telemetry. The author has accepted those
+Developer Terms. In plain words:
+
+| Rule | What SC DataLink does |
+|---|---|
+| **One click = one action** | The Ship tab's **Controls** send exactly **one** game action per click or tap, using the game's own documented list (`TriggerGameAction`). Off by default, and the game's own *Game Telemetry Actions* switch must be on too |
+| **No macros, no automation** | No button sends several actions. Nothing is held down, repeated or put on a timer. No bots. **Nothing is ever sent to the game on its own:** the screen updates from the telemetry, but an update never presses anything |
+| **Official interfaces only** | The only way it talks to the game is the telemetry service CIG built for companion apps and devices, on your own PC (`127.0.0.1`), after **you** turn it on in the game and paste its passphrase. It uses only the documented data, for the documented purposes |
+| **Your telemetry stays with you** | It stays on your PC, plus your own phone if you pair one over your home Wi-Fi (Ship tab only). It is **never** shared with your group, uploaded anywhere, or pooled with other players' |
+| **Never touches the game** | No reading or writing game memory, no changes to game files, no injecting, no keypresses or mouse input, no game network traffic, no hidden data |
+| **Nothing about other players the game doesn't show you** | No ESP-style info from the log, no scraping of RSI's website, no long-term lists of players. Your group shares only what you'd say over voice, end-to-end encrypted |
+| **Automatic clips aren't game actions** | Death, kill and fight clips only tell **OBS** to save a video. They never touch the game |
+| **Free** | No fees, ads, sponsorships or paywalls, as the Developer Terms require |
+
+In 0.19.4 we went through the whole app against these rules and removed everything that broke them or came close: log
+lines that reveal players and ships the game doesn't show you, "Nearby ships", reading other players' names and Global
+chat off the HUD, the 30-day hostile dossier, automatic sharing of who is around you, and RSI website look-ups.
+Every new feature is checked against these rules before it's built, and `tests/test_tos_compliance.py` checks the parts
+that can be tested.
+Full details: **[docs/terms-of-service.md](docs/terms-of-service.md)** and **[docs/telemetry.md](docs/telemetry.md)**.
 
 ## Get it
 1. **Download** `SCDataLink.exe` from the [latest release](https://github.com/NoPaycheque/SC-DataLink/releases/latest). It's one file with nothing to install.
@@ -81,7 +104,7 @@ Everything stays on your PC, in `%LOCALAPPDATA%\SCDataLink\`. That's your settin
 
 **Phone or tablet:** Settings > General > *Phone or tablet* puts the Ship tab (status and Controls) on your phone over your home Wi-Fi. Scan the QR code once to pair it; a phone sees only the Ship tab, and you can remove it any time. Off by default.
 
-**Game telemetry (Star Citizen 5.0+):** if you turn on *Game Telemetry* in the game and paste its passphrase into SC DataLink, the app reads the game's official local telemetry service (on your own PC, `127.0.0.1`). It uses it for the "Live from the game" card, your exact balance on the Economy tab, and death clips. **None of it is shared with your group or sent anywhere,** the passphrase stays in your settings file, and SC DataLink never sends commands to the game on its own. The only exception is the Ship tab's **Controls**, if you turn them on (off by default, and the game needs *Game Telemetry Actions* on too): each button you click sends that one action to the game, nothing more. Turn it off any time in Settings, or in the game.
+**Game telemetry (Star Citizen 5.0+):** if you turn on *Game Telemetry* in the game and paste its passphrase into SC DataLink, the app reads the game's official local telemetry service (on your own PC, `127.0.0.1`). It uses it for the "Live from the game" card, the Ship tab, your exact balance on the Economy tab, and death and fight clips. **None of it is shared with your group or sent anywhere,** the passphrase stays in your settings file, and SC DataLink never sends commands to the game on its own. The only exception is the Ship tab's **Controls**, if you turn them on (off by default, and the game needs *Game Telemetry Actions* on too): each button you click sends that one action to the game, nothing more. Turn it off any time in Settings, or in the game.
 
 Questions about support or privacy: open an issue at https://github.com/NoPaycheque/SC-DataLink/issues.
 
@@ -104,4 +127,9 @@ Developer docs: [docs/](docs/README.md) covers architecture, every log marker, t
 - **Credit:** if you redistribute it or build on it, include the [NOTICE](NOTICE) file and credit SC DataLink with a link to this repository.
 - **Bundled components:** see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
-Star Citizen® is a trademark of Cloud Imperium Rights LLC. SC DataLink is a fan-made tool, independent and not affiliated with, endorsed or supported by Roberts Space Industries or Cloud Imperium Games. The telemetry schema in `app/sctelemetry/` comes from CIG's Star Citizen SDK and is under the Star Citizen Developer Terms and Licence (see that folder).
+## Not affiliated with Cloud Imperium Games
+SC DataLink is an **unofficial, third-party** fan project. It is not made by, affiliated with, endorsed or supported by
+Cloud Imperium Games, Roberts Space Industries or any of their companies. Star Citizen® and Roberts Space Industries®
+are trademarks of Cloud Imperium Rights LLC. SC DataLink uses its own name and branding and no game artwork or logos.
+The telemetry schema in `app/sctelemetry/` comes from CIG's Star Citizen SDK and is under the Star Citizen Developer
+Terms and Licence (see that folder), not under SC DataLink's licence.

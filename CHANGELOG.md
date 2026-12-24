@@ -4,6 +4,13 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.25.1] - 2026-12-23
+### Changed
+- **Clear about the rules, everywhere.** The README has a new **Fair play** section: how SC DataLink stays inside Star Citizen's Terms of Service and CIG's Developer Terms for the official telemetry (one click = one game action, no macros or automation, nothing sent to the game on its own, telemetry stays on your PC and your own phone, official interfaces only, free).
+  - **Why:** the author has accepted CIG's Star Citizen Developer Terms for the telemetry features (0.20.0+), and players should be able to see exactly what the app does and doesn't do.
+- **Unofficial third-party app, said plainly:** the README, every page in `docs/`, THIRD-PARTY-NOTICES and every GitHub release now say SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium Games or Roberts Space Industries. The Developer Terms ask community releases to say so.
+- `docs/terms-of-service.md` has a rule-by-rule table of CIG's Developer Terms and how the app follows each one, plus fight clips and the MFD view. A test checks that the notice stays on every page.
+
 ## [0.25.0] - 2026-12-23
 ### Added
 - **Fight clips** (Clips tab, off by default, needs the game's telemetry): a clip of each fight, saved when it's over.

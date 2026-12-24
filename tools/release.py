@@ -59,6 +59,14 @@ def version() -> str:
     return m.group(1)
 
 
+# CIG's Developer Terms: community releases must say the project is independent (docs/terms-of-service.md)
+RELEASE_FOOTER = ("---\n*SC DataLink is an unofficial, third-party fan tool. It is not made by, affiliated with, endorsed "
+                  "or supported by Cloud Imperium Games or Roberts Space Industries. Star Citizen® is a trademark "
+                  "of Cloud Imperium Rights LLC. It follows the game's Terms of Service and CIG's Developer Terms: one "
+                  "click = one game action, no macros or automation, and telemetry stays on your PC. Details: "
+                  "docs/terms-of-service.md in the repository.*\n")
+
+
 def changelog_section(ver: str, text: str | None = None) -> str | None:
     """The body of '## [<ver>] ...' in CHANGELOG.md (up to the next '## ['), or None if there is none."""
     if text is None:
@@ -108,7 +116,8 @@ def publish(notes: str, skip_build: bool, required: bool = False):
     run(["git", "push", "origin", "main", "--force-with-lease"])
     run(["git", "push", "origin", f"refs/tags/v{ver}", "--force"])   # only this release's tag - never every local tag
     notes_file = OUT / "release_notes.md"   # a file, not --notes: keeps markdown and line breaks intact
-    notes_file.write_text(notes + "\n\nFull history: see CHANGELOG.md in the repository.\n", encoding="utf-8")
+    notes_file.write_text(notes + "\n\nFull history: see CHANGELOG.md in the repository.\n\n" + RELEASE_FOOTER,
+                          encoding="utf-8")
     run(["gh", "release", "create", f"v{ver}", str(exe), str(manifest), "--repo", repo,
          "--title", f"SC DataLink v{ver}", "--notes-file", str(notes_file)])
     print(f"Published v{ver}. Apps offer it on their next update check (hourly).")

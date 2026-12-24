@@ -1,5 +1,9 @@
 # Game telemetry (Star Citizen 5.0+)
 
+> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
+> (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
+
 Star Citizen 5.0 added an **official** local telemetry service for companion apps and hardware: `GameTelemetryService`,
 a gRPC server the game client hosts on the player's PC. CIG documents it in the Star Citizen SDK
 ([developers.robertsspaceindustries.com/sc/sdk/5.0.0/telemetry](https://developers.robertsspaceindustries.com/sc/sdk/5.0.0/telemetry/),
@@ -54,7 +58,9 @@ Everything else (kills, deaths in the stats, server history, the group) still co
 the same without telemetry.
 
 ## CIG's terms (the Star Citizen Developer Terms and Licence, `app/sctelemetry/LICENSE`)
-These are binding for any tool that connects to the game. What they mean here:
+These are binding for any tool that connects to the game. **The author accepted them on 2026-12-23**, before the
+telemetry features (0.20.0+) were released. A rule-by-rule table is in
+[terms-of-service.md](terms-of-service.md#cigs-developer-terms-for-the-official-telemetry-accepted-2026-12-23). What they mean here:
 - **Telemetry stays on the player's PC** (and the player's own paired phone, below). "Keep telemetry on the player's
   device… Do not… pool telemetry across players." **Nothing from the telemetry may reach the group**: not into AppState's outbox, intel, mining records,
   server names or the location / ship that group records carry. That's why the shard name is only shown, not saved as

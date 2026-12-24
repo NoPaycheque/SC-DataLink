@@ -1,5 +1,9 @@
 # Settings and stored data
 
+> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
+> (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
+
 ## Where things live
 - **User data** goes in `%LOCALAPPDATA%\SCDataLink\` (`config.data_dir()`). It is moved over automatically from the folders of earlier names (`VerseLedger`, `SCCompanion`), once per PC. If the move fails because a file is in use, that run keeps using the old folder and tries again next start. The choice is made once per run (`config.data_dir`), so every part of the app uses the same folder.
 - **To run a throwaway copy without touching the user's data**, point `LOCALAPPDATA` somewhere else (see [testing.md](testing.md)).

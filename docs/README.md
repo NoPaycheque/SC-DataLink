@@ -1,5 +1,9 @@
 # SC DataLink developer docs
 
+> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
+> (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
+
 These docs are for whoever works on the code next, a person or an LLM. They explain how the app fits together, what the game's log really contains, and the rules learned the hard way. For what the app does from a player's point of view, see the top-level [README](../README.md). For what changed in each release, see [CHANGELOG](../CHANGELOG.md).
 
 **Start here if you're new:** read [architecture.md](architecture.md), then [gotchas.md](gotchas.md), then whichever page covers what you're changing.

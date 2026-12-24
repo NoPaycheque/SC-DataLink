@@ -1,5 +1,9 @@
 # Groups (shared sightings), relays, and updates
 
+> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
+> (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
+
 ## Groups
 Sharing sightings works between everyone who has the same **group code**. Joining takes two fields, **Group code** and **Relay address**:
 - **The public Nostr relays** (the default): only the code (`DL-XXXX-…`), with the relay address left empty.

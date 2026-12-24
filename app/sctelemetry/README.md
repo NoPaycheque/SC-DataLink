@@ -13,5 +13,6 @@ The files in this folder come from Cloud Imperium Games' official **Star Citizen
 
 Refresh with `tools/update_telemetry_proto.py <unpacked SDK folder>` when a game patch changes the schema.
 
-SC DataLink is an independent community project. It is not endorsed or supported by Roberts Space Industries or
-Cloud Imperium Games.
+SC DataLink is an unofficial, third-party community project. It is not made by, affiliated with, endorsed or supported
+by Roberts Space Industries or Cloud Imperium Games. How SC DataLink follows these terms: `docs/telemetry.md` and
+`docs/terms-of-service.md`.

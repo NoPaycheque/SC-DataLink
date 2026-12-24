@@ -1,5 +1,9 @@
 # Architecture
 
+> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
+> (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
+
 ## One process, many threads
 `run.py` → `app/main.py:main()` builds one `Companion` (`app/core.py`), starts it, then runs the Tk `ControlWindow` on the main thread. **When the control window closes, `Companion.stop()` runs and the process calls `os._exit(0)`.** Nothing is left behind: PresentMon sits in a kill-on-close job object, and RivaTuner is stopped if `rtss_close_on_exit` is on.
 

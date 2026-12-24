@@ -1,5 +1,9 @@
 # Dashboard (local web UI)
 
+> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
+> (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
+
 The dashboard is served by `app/server.py` on `http://127.0.0.1:3970/`. If that port is busy it uses the first free one up to 3979, so a second copy of the app silently ends up on 3971. Static files are `app/static/{index.html,app.js,style.css}`, bundled in the exe. There's no build step and no framework: plain JS with template strings.
 
 ## Routes

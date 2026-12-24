@@ -1,7 +1,22 @@
 # Staying inside the Star Citizen Terms of Service
 
+> **Unofficial third-party app.** SC DataLink is a fan-made tool. It is not made by, affiliated with, endorsed or
+> supported by Cloud Imperium Games (CIG) or Roberts Space Industries (RSI). Star Citizen® is a trademark of Cloud
+> Imperium Rights LLC. CIG has no list of approved tools, so players use it at their own risk.
+
 SC DataLink is a companion app, not a cheat. Since 0.19.4 every feature has to fit the rules below. Check a new
 feature against this page **before** building it. `tests/test_tos_compliance.py` guards the parts that can be tested.
+
+## In short
+- **One click = one action.** The only thing ever sent to the game is one documented game action per click or tap on
+  the Ship tab's Controls (off by default). No macros, no sequences, no holding, no repeating, no timers.
+- **Nothing automatic reaches the game.** Telemetry updates the screen; it never presses anything. Automatic clips only
+  talk to OBS.
+- **Official interfaces only.** The game's own telemetry service, under CIG's Developer Terms, which the author has
+  accepted. No game memory, game files, input injection, network interception or hidden data.
+- **Telemetry stays local:** the player's PC and their own paired phone. Never the group, never a server, never pooled.
+- **Only what the game shows you, or what's about you.** The group shares only what a member would say over voice.
+- **Free:** no fees, ads, sponsorships or paywalls.
 
 ## The rules that matter (read 2026-12-13)
 - **EULA** (US 1.2), Section I. You may not use:
@@ -29,6 +44,8 @@ feature against this page **before** building it. `tests/test_tos_compliance.py`
 | Reads Star Citizen's **official game telemetry** (5.0+) when the player turns it on in the game and pastes its passphrase: your ship, your character, your balance, your tracked contract | CIG made it for companion apps and publishes its terms (Star Citizen Developer Terms, `app/sctelemetry/LICENSE`). Those terms add rules: telemetry stays on the PC (never shared with the group), no automated game actions, only documented data. See [telemetry.md](telemetry.md) |
 | **Phone or tablet** (off by default): the Ship tab on the player's own paired phone over their home network | CIG: telemetry stays on "the player's device and connected local peripherals unless the documentation expressly permits a specific transfer and the player enables it"; the game's docs permit devices on a trusted network (Local Services Access = External). Pairing by QR code, private addresses only, Ship tab only, nothing to anyone else. See [telemetry.md](telemetry.md) |
 | Ship tab **Controls** (off by default): buttons that send the game's own documented actions (`TriggerGameAction`) | Each click sends one action the game lists; nothing is sent on its own, no macros (several actions per click), no holding or repeating. The game's own switch (Game Telemetry Actions) must be on too. That's what CIG's terms allow: commands "that the player deliberately initiates". See [telemetry.md](telemetry.md) |
+| **Fight clips** and death clips (off by default): when the telemetry shows a fight or a death, ask **OBS** to save its replay buffer, and add a chapter marker to a running OBS recording | Saving a video is not a game action and touches nothing in the game; the telemetry stays on the PC. See [clips.md](clips.md) |
+| The Ship tab's **MFD** and **vitals** views | Display only, of the player's own ship and character, from documented telemetry fields |
 | Uses community data: the Star Citizen Wiki for mining spawns, the exec hangar cycle | It's public data that doesn't come from the game |
 
 ## What SC DataLink does NOT do (removed in 0.19.4)
@@ -48,11 +65,33 @@ feature against this page **before** building it. `tests/test_tos_compliance.py`
 - **Never:** reading or writing game memory, changing game files, sending keypresses or mouse input to the game,
   touching game network traffic.
 
+## CIG's Developer Terms for the official telemetry (accepted 2026-12-23)
+Star Citizen 5.0's telemetry comes with the **Star Citizen Developer Terms and Licence** (`app/sctelemetry/LICENSE`).
+Sections 4-5 bind whoever builds or distributes a tool that connects to the game; the author accepted them before
+releasing the telemetry features (0.20.0+). Players using the finished app don't need to register. Each rule, and how
+the app follows it:
+
+| The terms say | SC DataLink |
+|---|---|
+| Use only interfaces RSI designates for third parties; follow the published fields, purposes and commands | Only `GameTelemetryService` on `127.0.0.1`, only documented fields, only the game's listed actions ([telemetry.md](telemetry.md)) |
+| "The player controls each action… Send only documented commands that the player deliberately initiates" | One `TriggerGameAction` per click or tap (`app/game_actions.py`); clicks closer than 0.15 s are dropped |
+| "A display may update automatically in response to telemetry. That update must never trigger a gameplay action" | Telemetry only decides which buttons show and which are lit. No code path sends an action from telemetry, a timer or a rule (`tests/test_tos_compliance.py`) |
+| "Do not automate gameplay, use bots or prohibited macros" | No multi-action buttons, presets, holds, repeats or schedules. The owner chose one action per click when Controls were built (0.22.0) |
+| "Keep telemetry on the player's device and connected local peripherals… Do not… pool telemetry across players" | PC only, plus the player's own phone paired by QR code on a private home address (Ship tab only). Nothing from telemetry reaches the group, logs or any server |
+| "Display only permitted data to the player it concerns" | Only the player's own ship and character |
+| Never change game files or game state directly, bypass security, intercept communications, scrape services, or access hidden data or other players' information | None of these; see the lists above and below |
+| Never collect players' passwords or share credentials | The telemetry passphrase stays in the local `settings.json` and is never sent to the dashboard, the group or logs |
+| Keep the tool and all features free: no fees, advertising, sponsorship, paywalls | Free and open source (Apache-2.0), no ads |
+| Use your own name and branding; make clear the project is independent and not endorsed or supported by RSI or CIG | README, THIRD-PARTY-NOTICES, these docs and every release say so |
+| No game artwork or logos; include the licence and notices with every copy | No game art is used; the licence ships with the schema in `app/sctelemetry/` |
+| RSI may change or retire interfaces, or end permission after a breach | If that happens: stop using what was retired, and tell users what stopped working |
+
 ## Before adding a feature
 Ask three questions:
 1. Is it information the game already **shows you**, or is it about **you**?
 2. Would sharing it be the same as a player **saying it** in voice chat?
 3. Does it leave the game's memory, files, input and network alone, and RSI's website too? (The one exception is the
    game's own telemetry service, used only the way CIG's terms for it allow: [telemetry.md](telemetry.md).)
+4. If it sends anything to the game: is it **one** documented action from **one** click by the player?
 
 If any answer is no, don't build it.

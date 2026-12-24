@@ -1,5 +1,9 @@
 # Mining (app/mining.py)
 
+> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
+> (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
+
 `Game.log` has **nothing** about mining: no pings, scans, fractures or ore (checked 2026-12-12 on 4.10.3, during a
 Prospector session). So the Mining tab reads the screen (Windows OCR, like the wallet) and combines it with the
 game's spawn data per location.
