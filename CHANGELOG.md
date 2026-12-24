@@ -4,6 +4,14 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.25.2] - 2026-12-23
+### Added
+- **[AUDIT.md](AUDIT.md): a map for anyone auditing SC DataLink** against Star Citizen's Terms of Service and CIG's Developer Terms. For each rule (one click = one action, no macros, official interfaces only, telemetry stays local, the phone, never touching the game, the log, the screen, the group, clips, what goes online, free and independent) it says which file and function to read, what you should see there, what to search for, and which test checks it. A 15-minute audit path is at the top.
+  - **Why:** the owner wants the app fully auditable, and pointing straight at the code makes an audit fast.
+  - A new test (`tests/test_audit_map.py`) checks that every file, function and test the page names still exists, so the map can't go out of date when code moves.
+### Fixed
+- The README's "goes online" list now includes the mining spawn data download from this repository.
+
 ## [0.25.1] - 2026-12-23
 ### Changed
 - **Clear about the rules, everywhere.** The README has a new **Fair play** section: how SC DataLink stays inside Star Citizen's Terms of Service and CIG's Developer Terms for the official telemetry (one click = one game action, no macros or automation, nothing sent to the game on its own, telemetry stays on your PC and your own phone, official interfaces only, free).

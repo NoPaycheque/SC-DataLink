@@ -6,6 +6,8 @@
 
 SC DataLink is a companion app, not a cheat. Since 0.19.4 every feature has to fit the rules below. Check a new
 feature against this page **before** building it. `tests/test_tos_compliance.py` guards the parts that can be tested.
+Where each rule lives in the code, for auditors: [AUDIT.md](../AUDIT.md). **Add a row there for every new feature that
+touches the game, the telemetry or the network.**
 
 ## In short
 - **One click = one action.** The only thing ever sent to the game is one documented game action per click or tap on

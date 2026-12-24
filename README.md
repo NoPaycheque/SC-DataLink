@@ -43,6 +43,7 @@ chat off the HUD, the 30-day hostile dossier, automatic sharing of who is around
 Every new feature is checked against these rules before it's built, and `tests/test_tos_compliance.py` checks the parts
 that can be tested.
 Full details: **[docs/terms-of-service.md](docs/terms-of-service.md)** and **[docs/telemetry.md](docs/telemetry.md)**.
+**Auditing the app?** **[AUDIT.md](AUDIT.md)** shows exactly where in the code each of these rules lives, and which test checks it.
 
 ## Get it
 1. **Download** `SCDataLink.exe` from the [latest release](https://github.com/NoPaycheque/SC-DataLink/releases/latest). It's one file with nothing to install.
@@ -111,6 +112,7 @@ Questions about support or privacy: open an issue at https://github.com/NoPayche
 The app only goes online for these (it never contacts RSI's website or game services):
 - group messages, which are encrypted;
 - update checks with GitHub;
+- fresh mining spawn data from this repository on GitHub;
 - RivaTuner installs, only if you agree.
 
 ## Build from source

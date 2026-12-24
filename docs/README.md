@@ -16,6 +16,7 @@ These docs are for whoever works on the code next, a person or an LLM. They expl
 | [dashboard.md](dashboard.md) | changing the web UI or the data the server sends it (SSE events, snapshot, performance rules) |
 | [fps-and-overlay.md](fps-and-overlay.md) | touching the FPS counter, PresentMon, RivaTuner or the overlay window |
 | [sharing-and-relay.md](sharing-and-relay.md) | touching groups and shared sightings (codes, encryption, Nostr relays, a group's own relay) or update downloads |
+| [../AUDIT.md](../AUDIT.md) | auditing the app, or adding a feature that touches the game, telemetry or network: where each Terms of Service rule lives in the code, and its test |
 | [terms-of-service.md](terms-of-service.md) | **read before adding a feature**: what the app may read, share and never do (Star Citizen EULA / ToS) |
 | [intel.md](intel.md) | group intel: who hit a member today and the threat board (Group tab), and how those records are shared |
 | [mining.md](mining.md) | the Mining tab: signature decoding, spawn data per location (and updating it each patch), reading the mining HUD |
