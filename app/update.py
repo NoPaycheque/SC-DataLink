@@ -86,8 +86,8 @@ class Updater:
     # ---------------------------------------------------------------- helpers
     @property
     def frozen(self) -> bool:
-        """A Windows exe that can install updates itself. The Linux AppImage only says a new version is out (it
-        links to the release); its file isn't in the signed manifest."""
+        """A Windows exe that can install updates itself. On Linux (built by the player) it only says a new version
+        is out; nothing for Linux is in the signed manifest."""
         return bool(getattr(sys, "frozen", False)) and IS_WINDOWS
 
     @staticmethod

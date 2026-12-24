@@ -4,7 +4,7 @@
 
 Linux runs the same app: the log reader, the dashboard, group sightings, the economy. Windows-only parts are switched off
 there: the FPS counter (PresentMon / RivaTuner - Linux players use MangoHud), Windows OCR (screen reading) and
-self-installing updates (the AppImage tells you about a new version instead).
+self-installing updates (on Linux it tells you about a new version instead).
 """
 from __future__ import annotations
 

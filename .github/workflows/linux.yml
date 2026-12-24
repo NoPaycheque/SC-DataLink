@@ -1,17 +1,17 @@
-# Linux: run the tests on every push, and build the AppImage for every release (attached to that release).
-# The Windows exe is still built and signed on the publisher's PC (tools/release.py); nothing here needs a key.
+# Linux: on every push and pull request, run the tests and build the AppImage on Ubuntu, then start it and check the
+# dashboard answers. This only proves that SC DataLink builds and runs on Linux: nothing is published or attached to a
+# release. Linux players build it themselves (docs/linux.md). The Windows exe is built and signed on the publisher's PC
+# (tools/release.py); nothing here needs a key.
 name: Linux
 
 on:
   push:
     branches: [main, linux]
   pull_request:
-  release:
-    types: [published]
   workflow_dispatch:
 
 permissions:
-  contents: write   # only used to attach the AppImage to the release
+  contents: read
 
 jobs:
   test:
@@ -26,18 +26,15 @@ jobs:
       - name: Tests
         run: python -m unittest discover -s tests -t . -v
 
-  appimage:
+  build:
     needs: test
-    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-22.04   # the oldest supported Ubuntu: the AppImage then runs on older distros too
+    runs-on: ubuntu-22.04   # the oldest supported Ubuntu: if it builds and starts here, it does on newer distros too
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.release.tag_name || github.ref }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Build the AppImage
+      - name: Build the AppImage (the same script players run)
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"   # no FUSE on the build machine
         run: bash packaging/linux/build_appimage.sh
@@ -55,12 +52,3 @@ jobs:
           python -c "import json; h = json.load(open('health.json')); assert h['ok'], h; print('started OK:', h['log_status'])"
           curl -fs http://127.0.0.1:3970/ | grep -q "SC DataLink" || { echo "dashboard page missing"; exit 1; }
           pkill -f SCDataLink || true
-      - uses: actions/upload-artifact@v4
-        with:
-          name: SCDataLink-x86_64.AppImage
-          path: dist/SCDataLink-x86_64.AppImage
-      - name: Attach to the release
-        if: github.event_name == 'release'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" dist/SCDataLink-x86_64.AppImage --clobber

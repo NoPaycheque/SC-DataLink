@@ -54,9 +54,10 @@ Full details: **[docs/terms-of-service.md](docs/terms-of-service.md)** and **[do
 The app updates itself. Each update is signed, and an update is only installed if its signature checks out.
 
 ### Linux
-Playing through Wine / Proton (LUG Helper, Lutris, Steam)? Download `SCDataLink-x86_64.AppImage` from the same
-[release](https://github.com/NoPaycheque/SC-DataLink/releases/latest), make it executable and run it. You can also run
-it from source. It finds the game inside your Wine prefix. The FPS counter and screen reading are Windows-only for
+Playing through Wine / Proton (LUG Helper, Lutris, Steam)? Build it yourself: clone the repository and run
+`./packaging/linux/run_from_source.sh`, or build an AppImage with `./packaging/linux/build_appimage.sh`. Releases only
+carry the Windows exe, but every change is built and started on Ubuntu automatically, so the Linux build is checked
+to work. It finds the game inside your Wine prefix. The FPS counter and screen reading are Windows-only for
 now (use MangoHud for FPS). Details and building it yourself: **[docs/linux.md](docs/linux.md)**. It's new, so
 reports from Linux players are very welcome.
 
