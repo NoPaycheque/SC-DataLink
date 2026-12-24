@@ -118,12 +118,15 @@ def frame_view(f, types, contract: dict) -> dict:
             if tc.HasField("details"):
                 d = tc.details
                 contract.clear()
-                contract.update({"rev": tc.revision, "title": d.title, "giver": d.giver_name or None,
+                contract.update({"rev": tc.revision, "id": d.contract_id or d.title, "title": d.title,
+                                 "giver": d.giver_name or None,
                                  "objective": d.current_objective.text if d.HasField("current_objective") else None,
                                  "done": d.objectives_completed, "total": d.objectives_total,
                                  "ends": int(d.ends_at_unix_ms) if d.HasField("ends_at_unix_ms") else None})
             if contract.get("rev") == tc.revision:
                 v["contract"] = {k: x for k, x in contract.items() if k != "rev"}
+            else:
+                v["contract_pending"] = True     # a new revision; its details come in a later frame
         else:
             contract.clear()
     if f.HasField("vehicle") and f.vehicle.HasField("state"):
@@ -163,7 +166,11 @@ def frame_view(f, types, contract: dict) -> dict:
             ship["boost_low"] = ins.boost.critical
             if ins.HasField("g_meter"):
                 ship["g"] = _r(ins.g_meter.current, 1)
+                ship["g_max"] = _r(ins.g_meter.max, 1)      # peak G (reset by v_ifcs_reset_gmeter_max)
             ship["landed"] = fl.state.is_landed
+            # night vision: the turret's canopy while in a manned turret, else the cockpit's (as CIG's field catalog)
+            ship["light_amp"] = (f.turret.light_amplification if f.HasField("turret")
+                                 else fl.settings.flight_light_amplification)
             if fl.state.HasField("gear"):
                 ship["gear"] = _enum(types.VehicleComponentDeploymentState, fl.state.gear,
                                      "VEHICLE_COMPONENT_DEPLOYMENT_STATE_")
@@ -200,6 +207,10 @@ def frame_view(f, types, contract: dict) -> dict:
             ship["preset"] = w.preset_name or None
             ship["gimbals_locked"] = w.settings.gimbals_locked
             ship["staggered"] = w.settings.staggered_fire
+            # weapon HUD settings that a game action toggles (lit buttons on the Controls)
+            ws = w.settings
+            ship["wpn_set"] = {"prec_lines": ws.precision_lines, "single_pip": ws.use_single_pips,
+                               "lag_pip": ws.use_lag_pips, "pip_fade": ws.use_fading_pips, "magnified": ws.magnified_ui}
             # each weapon for the MFD weapons page: [name, powered, ready to fire, in the active preset]
             ship["weapons"] = [[x.name, x.is_powered, x.ready_to_fire, x.contained_in_preset] for x in w.weapons][:24]
             cm: dict = {}

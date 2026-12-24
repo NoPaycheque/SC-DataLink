@@ -4,6 +4,16 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.26.0] - 2026-12-24
+### Added
+- **Game notices:** a pop-up when you get a new contract, complete an objective or get a new one, finish or drop a contract, when your CrimeStat goes up or is cleared, when you enter a new place, and when you enter or leave an armistice zone. Also when a timed contract has 5 and 1 minutes left. On a paired phone too, with an optional short sound (Settings > General > Game telemetry).
+  - **Why:** the game sends no event for these, so you'd only notice by watching the tiles. The rules follow CIG's own Telemetry Viewer: nothing that's already there when the app connects is announced, and a count moving inside an objective ("2/5 boxes") isn't a new objective.
+- **Contract countdown:** the time left on a timed contract, ticking every second, on Overview, the Ship tab's Status view and the MFD nav page. The game sent the deadline already; it just wasn't shown.
+- **Peak G** next to the G-meter on the MFD flight page, and a **Reset peak G** button in the SCM controls (one click = one action, as always).
+### Changed
+- **Warning colours now use CIG's own levels** from the Star Citizen SDK's field catalog, the same as the Telemetry Viewer and StarDeck: health and blood oxygen (50 / 25 / 10 %), body temperature (35.5 / 35 / 34 and 38 / 39 / 40 °C), outside temperature (-20 / 40 °C), radiation (0.3 / 0.7 / 1.5) and fuel (50 / 20 %). A radiation alert shows on the Status view.
+- **More Controls buttons light up** when they're on: every flight assist (ESP, gravity and wind compensation, stability, IFCS core, cruise, command behaviour), night vision, the weapon HUD toggles, and "Ship power" only when everything is powered. The pairs come from CIG's field catalog.
+
 ## [0.25.2] - 2026-12-23
 ### Added
 - **[AUDIT.md](AUDIT.md): a map for anyone auditing SC DataLink** against Star Citizen's Terms of Service and CIG's Developer Terms. For each rule (one click = one action, no macros, official interfaces only, telemetry stays local, the phone, never touching the game, the log, the screen, the group, clips, what goes online, free and independent) it says which file and function to read, what you should see there, what to search for, and which test checks it. A 15-minute audit path is at the top.

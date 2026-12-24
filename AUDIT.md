@@ -42,6 +42,7 @@ action." and "Do not automate gameplay, use bots or prohibited macros".
 | Reached only from a click | `app/core.py::Companion.game_action` → `app/server.py::make_handler` (`do_POST`, path `/api/game_action`) | `game_action` is never called from inside the app; only the HTTP POST calls it |
 | The browser side | `app/static/app.js`: the one `post("/api/game_action", ...)`, inside a `click` listener | One click sends one action name. The button is disabled until the answer comes back |
 | Telemetry never presses anything | `app/telemetry.py::TelemetryClient`, `app/fights.py::FightWatcher`, `app/core.py::Companion._telemetry_frame` | These only update the screen, or tell OBS to save a clip. None of them imports or calls `GameActions` |
+| Game notices and the contract countdown are display only | `app/static/app.js::tmNotices` | Compares telemetry values and shows a pop-up; it never posts anything |
 | Mode layouts only change which buttons show | `app/game_actions.py` (`SHIP_LAYOUTS`), `app/static/app.js::renderShipControls` | The page switches the button set by ship mode; it never presses a button |
 
 **Tests:** `tests/test_tos_compliance.py::GameTelemetryTerms.test_game_actions_only_from_a_click` checks all of this

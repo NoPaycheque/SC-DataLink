@@ -102,6 +102,7 @@ function connect() {
     if (!S) return;
     S.telemetry = JSON.parse(e.data);
     shipTrack();
+    tmNotices(S.telemetry);
     if (!visible()) return;
     if (activeTab === "overview") renderTelemetry();
     else if (activeTab === "ship") renderShip();
@@ -218,6 +219,84 @@ const TM_WORD = { on_foot: "on foot", eva: "EVA", seated: "seated", in_game: "in
 const tmWord = (w) => (w == null ? "" : TM_WORD[w] || String(w).replace(/_/g, " "));
 const pct = (v) => (v == null ? "-" : `${v}%`);
 const fmtEta = (s) => (s == null ? "" : s >= 60 ? `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s` : `${s}s`);
+// ------------------------------------------------- game notices (telemetry): what the game sends no event for
+// Pop-ups when the tracked contract, an objective, your CrimeStat, your location or the armistice zone changes.
+// The same idea as CIG's Telemetry Viewer: each rule compares values, so a repeated frame changes nothing, and what's
+// already there when the app connects isn't announced. Display only: nothing here sends anything to the game.
+const shape = (t) => String(t || "").replace(/\d+/g, "#");     // "1/5 boxes" and "2/5 boxes" are the same objective
+let tmN = null;      // what the last frame showed: {c: contract, crime, where, arm, warned}
+function chime(good) {
+  if (!S || !S.settings.tm_notice_sound) return;
+  try {
+    audioCtx = audioCtx || new AudioContext();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = "sine"; o.frequency.setValueAtTime(good ? 660 : 520, audioCtx.currentTime);
+    o.frequency.linearRampToValueAtTime(good ? 990 : 390, audioCtx.currentTime + 0.18);
+    g.gain.setValueAtTime(0.05, audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.3);
+    o.connect(g).connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.31);
+  } catch (_) { /* audio blocked until the page is clicked once */ }
+}
+function notice(text, sev = "info") {
+  if (!S || S.settings.tm_notices === false) return;
+  toast(text, sev); chime(sev !== "bad" && sev !== "warn");
+}
+function tmNotices(T) {
+  const v = T && T.live ? T.view : null, me = v && v.me;
+  if (!me) { tmN = null; return; }         // menu, loading, disconnected: start over without announcing
+  const first = !tmN, n = tmN || { warned: {} };
+  // A new revision whose details haven't arrived yet carries no "contract": keep the last one until they do.
+  const c = v.contract || null, pending = !c && !!v.contract_pending;
+  if (!first && !pending) {
+    const was = n.c;
+    if (c && (!was || was.id !== c.id)) notice(`New contract: ${c.title}${c.giver ? ` (from ${c.giver})` : ""}`);
+    else if (c && was) {
+      if (c.done > was.done) notice(`Objective complete: ${was.objective || c.title} (${Math.min(c.done, c.total)} of ${c.total})`, "good");
+      if (c.objective && shape(c.objective) !== shape(was.objective)) notice(`New objective: ${c.objective}`, "warn");
+    } else if (!c && was) {
+      const done = was.total > 0 && was.done >= was.total;     // the game doesn't say whether it failed or was dropped
+      notice(done ? `Contract complete: ${was.title}` : `Contract ended: ${was.title}`, done ? "good" : "info");
+    }
+  }
+  if (c && c.ends) {
+    const left = (c.ends - Date.now()) / 60000;
+    for (const m of [5, 1]) {
+      const k = `${c.id}:${m}`;
+      if (left <= m && left > 0 && !n.warned[k]) { n.warned[k] = true; if (!first) notice(`${c.title}: ${m === 1 ? "1 minute" : "5 minutes"} left`, "warn"); }
+    }
+  }
+  if (!pending) n.c = c;
+  // CrimeStat
+  if (n.crime != null && me.crime !== n.crime)
+    notice(me.crime > n.crime ? `CrimeStat raised to ${me.crime}` : me.crime ? `CrimeStat lowered to ${me.crime}` : "CrimeStat cleared",
+      me.crime > n.crime ? "bad" : "good");
+  n.crime = me.crime;
+  // Location: entering a deeper or a different place announces it; moving up the chain (leaving a station) doesn't.
+  const w = me.where || [];
+  if (w.length) {
+    const b = n.where;
+    if (b && w[w.length - 1] !== b[b.length - 1] && w.length >= b.length)
+      notice(`Entered ${w[w.length - 1]}${w.length > 1 ? ` · ${w[w.length - 2]}` : ""}`);
+    n.where = w;
+  }
+  if (n.arm != null && me.armistice !== n.arm) notice(me.armistice ? "Entering an armistice zone" : "Leaving the armistice zone", me.armistice ? "good" : "warn");
+  n.arm = me.armistice;
+  tmN = n;
+}
+// Contract countdown: <span data-cd="unix ms"> ticks every second wherever it's shown (frames don't come that often on foot).
+const cdClass = (ms) => (ms - Date.now() < 300000 ? "lv-bad" : ms - Date.now() < 900000 ? "lv-warn" : "");
+const cdText = (ms) => { const s = Math.max(0, Math.round((ms - Date.now()) / 1000));
+  return s >= 3600 ? `${Math.floor(s / 3600)}h ${String(Math.floor(s / 60) % 60).padStart(2, "0")}m` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const cdSpan = (ms) => `<span data-cd="${Number(ms)}" class="${cdClass(ms)}">${cdText(ms)}</span>`;
+setInterval(() => {
+  for (const el of document.querySelectorAll("[data-cd]")) {
+    const ms = +el.dataset.cd, t = cdText(ms), c = cdClass(ms);
+    if (el.textContent !== t) el.textContent = t;
+    if (el.className !== c) el.className = c;
+  }
+}, 1000);
+// A tile whose subtitle holds markup the caller already escaped (tile() escapes its own).
+const tileHtml = (label, value, subHtml) => `<div class="tile"><div class="label">${esc(label)}</div><div class="value">${value}</div><div class="sub">${subHtml}</div></div>`;
+
 function renderTelemetry() {
   const T = S.telemetry, st = S.settings || {};
   const pill = $("#tm-pill");
@@ -248,8 +327,8 @@ function renderTelemetry() {
     if (me.crime) tiles.push(tile("CrimeStat", `<span style="color:var(--bad)">${esc(me.crime)}</span>`, me.law || ""));
     if (me.balance != null) tiles.push(tile("Balance", fmtN(me.balance), "aUEC"));
   }
-  if (c) tiles.push(tile("Contract", esc(c.total ? `${c.done}/${c.total}` : "tracked"),
-    [c.title, c.objective].filter(Boolean).join(" · ")));
+  if (c) tiles.push(tileHtml("Contract", esc(c.total ? `${c.done}/${c.total}` : "tracked"),
+    [esc(c.title), esc(c.objective), c.ends ? `ends in ${cdSpan(c.ends)}` : ""].filter(Boolean).join(" · ")));
   if (p) tiles.push(tile("Game FPS", esc(p.fps ?? "-"), [p.ping != null ? `ping ${p.ping} ms` : "", p.server_fps != null ? `server ${p.server_fps} fps` : "",
     p.shard_name || ""].filter(Boolean).join(" · ")));
   const warn = sh && sh.warn ? Object.entries(sh.warn) : [];
@@ -259,6 +338,8 @@ function renderTelemetry() {
 function renderTmSettings() {
   const st = S.settings, T = S.telemetry;
   $("#set-tm-on").checked = !!st.telemetry_on;
+  $("#set-tm-notices").checked = st.tm_notices !== false;
+  $("#set-tm-sound").checked = !!st.tm_notice_sound;
   if (document.activeElement !== $("#set-tm-port")) $("#set-tm-port").value = st.telemetry_port || 2942;
   $("#set-tm-pass").placeholder = st.telemetry_passphrase_set ? "saved - paste a new one to change it" : "paste from the game";
   $("#tm-set-status").textContent = T ? T.status : "";
@@ -374,27 +455,43 @@ function renderShip() {
   html("#sh-tiles", tiles.join(""));
 }
 // --- Your own vitals (on foot / EVA). Thresholds are ours, the game doesn't send any.
-const bodyLv = (t) => (t == null ? "" : t >= 39 || t <= 35 ? "lv-bad" : t >= 38 || t <= 36 ? "lv-warn" : "lv-good");
+// Warning levels from CIG's Star Citizen SDK field catalog (crates/sc-field-catalog/fields.toml, sc-5.0.4), so the
+// colours match the Telemetry Viewer and StarDeck: [warning, danger, critical]; "low" trips at or below, "high" at or above.
+const CIG_LEVELS = {
+  health: { low: [50, 25, 10] }, oxygen: { low: [50, 25, 10] }, fuel: { low: [50, 20] },
+  body_temp: { low: [35.5, 35, 34], high: [38, 39, 40] }, ext_temp: { low: [-20], high: [40] }, rad: { high: [0.3, 0.7, 1.5] } };
+// -> 0 fine, 1 warning, 2 danger, 3 critical
+function cigLevel(k, v) {
+  const L = CIG_LEVELS[k]; if (!L || v == null) return 0;
+  let n = 0;
+  (L.low || []).forEach((t, i) => { if (v <= t) n = Math.max(n, i + 1); });
+  (L.high || []).forEach((t, i) => { if (v >= t) n = Math.max(n, i + 1); });
+  return n;
+}
+const cigLv = (k, v) => (v == null ? "" : ["lv-good", "lv-warn", "lv-bad", "lv-bad blink"][cigLevel(k, v)]);
+const bodyLv = (t) => cigLv("body_temp", t);
 function meAlerts(me) {
   const a = [], add = (txt, bad, blink) => a.push(`<div class="ship-alert ${bad ? "bad" : ""} ${blink ? "blink" : ""}">${txt}</div>`);
-  if (me.health != null && me.health < 30) add("LOW HEALTH", true, me.health < 15);
-  if (me.oxygen != null && me.oxygen < 40) add("LOW OXYGEN", true, me.oxygen < 25);
+  const H = cigLevel("health", me.health), O = cigLevel("oxygen", me.oxygen), R = cigLevel("rad", me.rad);
+  if (H >= 2) add("LOW HEALTH", true, H >= 3);
+  if (O >= 2) add("LOW OXYGEN", true, O >= 3);
+  if (R >= 2) add("RADIATION", true, R >= 3);
   if (me.intox >= 3) add("OVERDOSE", true, true); else if (me.intox === 2) add("INTOXICATED");
-  if (me.temp != null && me.temp >= 39) add("OVERHEATING", true); else if (me.temp != null && me.temp <= 35) add("TOO COLD", true);
+  if (cigLevel("body_temp", me.temp) >= 2) add(me.temp >= 38 ? "OVERHEATING" : "TOO COLD", true, cigLevel("body_temp", me.temp) >= 3);
   if (me.thirst != null && me.thirst < 20) add("THIRSTY");
   if (me.hunger != null && me.hunger < 20) add("HUNGRY");
   return a.join("");
 }
-const meGauge = (label, v, sub = "") => `<div class="ship-gauge"><div class="label">${label}</div><div class="big ${lv(v)}">${v == null ? "-" : v + "%"}</div>
-  <div class="bar"><i class="${lv(v)}" style="width:${v ?? 0}%"></i></div><div class="delta muted">${sub}</div></div>`;
+const meGauge = (label, v, sub = "", k = "health") => `<div class="ship-gauge"><div class="label">${label}</div><div class="big ${cigLv(k, v)}">${v == null ? "-" : v + "%"}</div>
+  <div class="bar"><i class="${cigLv(k, v)}" style="width:${v ?? 0}%"></i></div><div class="delta muted">${sub}</div></div>`;
 function meTiles(me) {
   const t = [];
   t.push(tile("Hydration", `<span class="${lv(me.thirst)}">${pct(me.thirst)}</span>`, me.thirst != null && me.thirst < 20 ? "drink something" : "thirst"));
   t.push(tile("Food", `<span class="${lv(me.hunger)}">${pct(me.hunger)}</span>`, me.hunger != null && me.hunger < 20 ? "eat something" : "hunger"));
   if (me.temp != null) t.push(tile("Body temperature", `<span class="${bodyLv(me.temp)}">${me.temp}&deg;C</span>`, "37 is normal"));
   if (me.bpm) t.push(tile("Heart rate", fmtN(me.bpm), "bpm"));
-  if (me.ext_temp != null) t.push(tile("Outside", `${me.ext_temp}&deg;C`, me.breathable ? "air is breathable" : "air not breathable"));
-  if (me.rad) t.push(tile("Radiation", `<span class="lv-warn">${me.rad}</span>`, "exposure rate here"));
+  if (me.ext_temp != null) t.push(tile("Outside", `<span class="${cigLevel("ext_temp", me.ext_temp) ? "lv-warn" : ""}">${me.ext_temp}&deg;C</span>`, me.breathable ? "air is breathable" : "air not breathable"));
+  if (me.rad) t.push(tile("Radiation", `<span class="${cigLv("rad", me.rad)}">${me.rad}</span>`, "exposure rate here"));
   if (me.gravity != null) t.push(tile("Gravity", `${me.gravity} G`, me.pressure != null ? `pressure ${me.pressure} atm` : ""));
   if (me.intox) t.push(tile("Intoxication", `<span class="${me.intox >= 3 ? "lv-bad" : "lv-warn"}">${["sober", "mild", "intoxicated", "overdose"][me.intox] || me.intox}</span>`, ""));
   if (me.crime) t.push(tile("CrimeStat", `<span class="lv-bad">${me.crime}</span>`, me.law || ""));
@@ -405,8 +502,10 @@ function renderSelf(v) {
   $("#sh-name").textContent = me.on === "eva" ? "EVA" : me.on === "seated" ? "Seated" : "On foot";
   html("#sh-sub", esc([(me.where || []).slice(-1)[0], me.armistice ? "armistice" : "", me.law].filter(Boolean).join(" · ")));
   html("#me-alerts", meAlerts(me));
-  html("#me-gauges", meGauge("HEALTH", me.health) + meGauge("BLOOD OXYGEN", me.oxygen, me.breathable === false ? "the air here isn't breathable" : ""));
-  html("#me-tiles", meTiles(me));
+  html("#me-gauges", meGauge("HEALTH", me.health) + meGauge("BLOOD OXYGEN", me.oxygen, me.breathable === false ? "the air here isn't breathable" : "", "oxygen"));
+  const c = v.contract;
+  html("#me-tiles", meTiles(me) + (c ? tileHtml("Contract", esc(c.total ? `${c.done}/${c.total}` : "tracked"),
+    [esc(c.title), esc(c.objective), c.ends ? `ends in ${cdSpan(c.ends)}` : ""].filter(Boolean).join(" · ")) : ""));
 }
 
 // --- MFD view: four screens, each showing a page the player picks (display only; Controls is where buttons act).
@@ -428,6 +527,8 @@ function mfdAnn(sh) {
     const c = s.startsWith("major") ? "major" : s.startsWith("minor") ? "minor" : s === "nominal" ? "ok" : "";
     return `<span class="${c} ${s.endsWith("flashing") ? "blink" : ""}" title="${esc(tmWord(s) || "no data")}">${l}</span>`; }).join("")}</div>`;
 }
+const contractRows = (c) => c ? `<div class="mfd-h">CONTRACT</div>` + rows([["Contract", esc(c.title)], c.objective && ["Objective", esc(c.objective)],
+  c.total && ["Done", `${c.done} of ${c.total}`], c.ends && ["Time left", cdSpan(c.ends)]]) : "";
 const MFD_RENDER = {
   power(v, sh) {
     if (!sh) return null;
@@ -444,7 +545,8 @@ const MFD_RENDER = {
       : `<div class="muted">No flight assists reported.</div>`)
       + `<div class="mfd-h">INSTRUMENTS</div>` + rows([
         ["Speed", sh.speed != null ? `${fmtN(sh.speed)} m/s` : "-"],
-        sh.g != null && ["G-force", `${sh.g} G`],
+        sh.g != null && ["G-force", `${sh.g} G${sh.g_max != null ? ` <span class="muted">· peak ${sh.g_max} G</span>` : ""}`],
+        sh.light_amp && ["Night vision", `<span class="lv-good">ON</span>`],
         sh.alt != null && ["Altitude", `${fmtN(sh.alt)} m`],
         sh.ralt ? ["Above ground", `${fmtN(sh.ralt)} m`] : null,
         sh.vsi ? ["Vertical speed", `${sh.vsi > 0 ? "+" : ""}${sh.vsi} m/s`] : null,
@@ -482,17 +584,17 @@ const MFD_RENDER = {
         q.eta != null && ["Arrival in", fmtEta(q.eta)], q.km != null && ["Distance", `${fmtN(q.km)} km`]])
         + (q.state === "aligning" ? `<div class="small muted">Spool ${q.spool}% · calibration ${q.cal}%</div>${mfdBar(Math.min(q.spool, q.cal))}` : "")
         : `<div class="muted">No quantum drive.</div>`)
-      + `<div class="mfd-h">FUEL</div>` + rows([["Hydrogen", `<span class="${lv(sh.fuel_h)}">${pct(sh.fuel_h)}</span>`], sh.fuel_q != null && ["Quantum", `<span class="${lv(sh.fuel_q)}">${pct(sh.fuel_q)}</span>`]])
+      + `<div class="mfd-h">FUEL</div>` + rows([["Hydrogen", `<span class="${cigLv("fuel", sh.fuel_h)}">${pct(sh.fuel_h)}</span>`], sh.fuel_q != null && ["Quantum", `<span class="${cigLv("fuel", sh.fuel_q)}">${pct(sh.fuel_q)}</span>`]])
       + mfdBar(sh.fuel_h)
       + `<div class="mfd-h">SHIP</div>` + rows([["Mode", esc(sh.mode ? tmWord(sh.mode) + (sh.spooled === false ? " (spooling)" : "") : "-")],
         ["Landed", sh.landed ? "yes" : "no"], ["Lights", onOff(sh.lights)],
-        d && d.open && ["Doors", `${esc(d.open)}${d.lock ? " · " + esc(d.lock) : ""}`]]);
+        d && d.open && ["Doors", `${esc(d.open)}${d.lock ? " · " + esc(d.lock) : ""}`]]) + contractRows(v.contract);
   },
   self(v) {
     const me = v.me;
     if (!me) return null;
-    return `<div class="mfd-rows"><div class="k">Health</div><div class="v mfd-big ${lv(me.health)}">${pct(me.health)}</div></div>` + rows([
-      ["Blood oxygen", `<span class="${lv(me.oxygen)}">${pct(me.oxygen)}</span>`], ["Hydration", `<span class="${lv(me.thirst)}">${pct(me.thirst)}</span>`],
+    return `<div class="mfd-rows"><div class="k">Health</div><div class="v mfd-big ${cigLv("health", me.health)}">${pct(me.health)}</div></div>` + rows([
+      ["Blood oxygen", `<span class="${cigLv("oxygen", me.oxygen)}">${pct(me.oxygen)}</span>`], ["Hydration", `<span class="${lv(me.thirst)}">${pct(me.thirst)}</span>`],
       ["Food", `<span class="${lv(me.hunger)}">${pct(me.hunger)}</span>`], me.temp != null && ["Body temperature", `<span class="${bodyLv(me.temp)}">${me.temp}&deg;C</span>`],
       me.bpm ? ["Heart rate", `${fmtN(me.bpm)} bpm`] : null, me.ext_temp != null && ["Outside", `${me.ext_temp}&deg;C`],
       ["Air", me.breathable ? "breathable" : `<span class="lv-warn">not breathable</span>`],
@@ -538,7 +640,7 @@ const SHIP_LAYOUT_NAME = { always: "Always", scm: "SCM / combat", nav: "NAV", la
 // Built-in layouts, from the actions CIG's SDK shows. Only buttons the game lists are offered once the list is known.
 const SHIP_LAYOUT_DEFAULT = {
   always: ["v_power_toggle_shields", "v_power_toggle_weapons", "v_power_toggle_thrusters", "v_lights"],
-  scm: ["v_weapon_gimbals_state_toggle", "v_weapon_staggered_fire_toggle", "v_ifcs_vector_decoupling_toggle", "v_ifcs_toggle_gforce_safety"],
+  scm: ["v_weapon_gimbals_state_toggle", "v_weapon_staggered_fire_toggle", "v_ifcs_vector_decoupling_toggle", "v_ifcs_toggle_gforce_safety", "v_ifcs_reset_gmeter_max"],
   nav: ["v_ifcs_speed_limiter_toggle", "v_ifcs_proximity_assist_toggle", "v_ifcs_vector_decoupling_toggle"],
   landing: ["v_toggle_landing_system", "v_vtol_toggle", "v_toggle_all_doors", "v_toggle_all_doorlocks"],
   quantum: [], mining: [], salvage: [], scanning: [] };
@@ -547,9 +649,22 @@ const ACTION_LABEL = { v_power_toggle_shields: "Shields power", v_power_toggle_w
   v_weapon_staggered_fire_toggle: "Staggered fire", v_ifcs_vector_decoupling_toggle: "Decoupled",
   v_ifcs_toggle_gforce_safety: "G-safety", v_ifcs_speed_limiter_toggle: "Speed limiter",
   v_ifcs_proximity_assist_toggle: "Proximity assist", v_toggle_landing_system: "Landing gear", v_vtol_toggle: "VTOL",
-  v_toggle_all_doors: "All doors", v_toggle_all_doorlocks: "Door locks", v_power_toggle: "Ship power" };
+  v_toggle_all_doors: "All doors", v_toggle_all_doorlocks: "Door locks", v_power_toggle: "Ship power",
+  v_ifcs_reset_gmeter_max: "Reset peak G", v_ifcs_toggle_esp: "Precision (ESP)", v_ifcs_gravity_compensation_toggle: "Gravity compensation",
+  v_ifcs_throttle_swap_mode: "Cruise", v_ifcs_stability_toggle: "Stability assist", v_ifcs_core_toggle: "IFCS core",
+  v_ifcs_wind_compensation_toggle: "Wind compensation", v_ifcs_command_toggle: "Command behaviour",
+  v_light_amplification_toggle: "Night vision", v_weapon_pip_prec_line_toggle: "Precision lines",
+  v_weapon_pip_combination_type_toggle: "Single pip", v_weapon_pip_toggle_lead_lag: "Lag pips", v_weapon_pip_fade_toggle: "Fading pips",
+  v_weapon_ui_scale_toggle: "Magnified HUD" };
 const actionLabel = (a) => ACTION_LABEL[a] || a.replace(/^v_/, "").replace(/_toggle$|^toggle_/g, "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
-// Which buttons the telemetry can show as on / off (lit).
+// Which buttons the telemetry can show as on / off (lit). The pairs follow CIG's SDK field catalog (fields.toml:
+// each "Toggle" field names the action that mirrors it).
+const IFCS_ACTION = { v_ifcs_toggle_gforce_safety: "g_safe", v_ifcs_speed_limiter_toggle: "speed_limiter",
+  v_ifcs_proximity_assist_toggle: "proximity_assist", v_ifcs_toggle_esp: "esp", v_ifcs_gravity_compensation_toggle: "gravity_compensation",
+  v_ifcs_throttle_swap_mode: "cruise_mode", v_ifcs_stability_toggle: "stability", v_ifcs_core_toggle: "core",
+  v_ifcs_wind_compensation_toggle: "wind_compensation", v_ifcs_command_toggle: "command_behaviour" };
+const WPN_ACTION = { v_weapon_pip_prec_line_toggle: "prec_lines", v_weapon_pip_combination_type_toggle: "single_pip",
+  v_weapon_pip_toggle_lead_lag: "lag_pip", v_weapon_pip_fade_toggle: "pip_fade", v_weapon_ui_scale_toggle: "magnified" };
 function actionLit(a, sh) {
   const off = sh.power_off || [];
   if (a === "v_lights") return sh.lights;
@@ -560,14 +675,14 @@ function actionLit(a, sh) {
   if (a === "v_toggle_landing_system") return sh.gear != null ? sh.gear !== "retracted" : undefined;
   const ifcs = sh.ifcs || {}, flag = (x) => (x == null ? undefined : !!x);
   if (a === "v_ifcs_vector_decoupling_toggle") return ifcs.coupled == null ? undefined : !ifcs.coupled;   // lit = decoupled
-  if (a === "v_ifcs_toggle_gforce_safety") return flag(ifcs.g_safe);
-  if (a === "v_ifcs_speed_limiter_toggle") return flag(ifcs.speed_limiter);
-  if (a === "v_ifcs_proximity_assist_toggle") return flag(ifcs.proximity_assist);
+  if (a in IFCS_ACTION) return flag(ifcs[IFCS_ACTION[a]]);
+  if (a in WPN_ACTION) return sh.wpn_set ? flag(sh.wpn_set[WPN_ACTION[a]]) : undefined;
+  if (a === "v_light_amplification_toggle") return flag(sh.light_amp);
   if (a === "v_weapon_staggered_fire_toggle") return flag(sh.staggered);
   if (a === "v_vtol_toggle") return sh.vtol != null ? sh.vtol !== "retracted" : undefined;
   if (a === "v_toggle_all_doors") return sh.doors && sh.doors.open ? sh.doors.open === "opened" : undefined;
   if (a === "v_toggle_all_doorlocks") return sh.doors && sh.doors.lock ? sh.doors.lock === "locked" : undefined;
-  if (a === "v_power_toggle") return sh.power ? !!sh.power.powerplants : undefined;
+  if (a === "v_power_toggle") return sh.power ? Object.values(sh.power).every(Boolean) : undefined;   // CIG: "all power on"
   return undefined;
 }
 function shipLayouts() { const own = (S.settings && S.settings.ship_layouts) || {}; return { ...SHIP_LAYOUT_DEFAULT, ...own }; }
@@ -1673,6 +1788,8 @@ $("#set-capture").onchange = (e) => saveSettings({ screen_capture: e.target.chec
 $("#set-namer").onchange = (e) => saveSettings({ server_name_ocr: e.target.checked });
 $("#set-wallet").onchange = (e) => saveSettings({ wallet_ocr: e.target.checked });
 $("#set-tm-on").onchange = (e) => saveSettings({ telemetry_on: e.target.checked });
+$("#set-tm-notices").onchange = (e) => saveSettings({ tm_notices: e.target.checked });
+$("#set-tm-sound").onchange = (e) => saveSettings({ tm_notice_sound: e.target.checked });
 // --- Phone or tablet (phone.py): pair a phone with a one-time QR code; it then gets the Ship tab only.
 let phoneSt = null, phoneQr = null, phoneAsked = false;
 async function phoneCall(action, id = "") {

@@ -65,6 +65,8 @@ DEFAULT_SETTINGS = {
     "telemetry_on": True,       # follow Star Citizen's official telemetry (5.0+) while the game serves it (telemetry.py)
     "telemetry_passphrase": "", # the passphrase from the game's options. A secret: never sent to the dashboard or group
     "telemetry_port": 2942,     # the game's local services port (grpc.client.server.port)
+    "tm_notices": True,         # pop-ups for contract / objective / CrimeStat / location / armistice changes (dashboard only)
+    "tm_notice_sound": False,   # ...with a short chime
     "ship_controls": False,     # Ship tab buttons send game actions when clicked (game_actions.py; also needs the game's switch)
     "ship_layouts": {},         # {layout: [action names]} for the Ship tab's controls; empty = the built-in layouts
     "fight_clips": False,       # save a clip of each fight, when it's over (fights.py; needs clips_on and telemetry)

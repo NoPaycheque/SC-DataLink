@@ -95,6 +95,8 @@ def make_frame(seq=1, balance=12345, player="Test_Pilot", events=(), contract_re
         s.type = T.VEHICLE_TYPE_SPACESHIP
         w = f.weapons
         w.preset_name = "All Weapons"
+        w.settings.use_lag_pips, w.settings.precision_lines = True, False
+        f.turret.light_amplification = True            # in a manned turret: its canopy's night vision counts
         for ready in (True, True, False):
             w.weapons.add(name="Laser Repeater", is_powered=True, ready_to_fire=ready, contained_in_preset=ready)
         w.countermeasures.add(type=T.Countermeasures.COUNTERMEASURE_TYPE_DECOY, amount=12)
@@ -144,6 +146,11 @@ class FrameViewTests(unittest.TestCase):
         self.assertEqual(ship["type"], "spaceship")
         self.assertEqual(ship["weapons"][2], ["Laser Repeater", True, False, False])
         self.assertFalse(ship["staggered"])
+        # 0.26.0: peak G, night vision, weapon HUD settings (lit Controls), the contract's id
+        self.assertEqual(ship["g_max"], 9)
+        self.assertTrue(ship["light_amp"])
+        self.assertEqual((ship["wpn_set"]["lag_pip"], ship["wpn_set"]["prec_lines"]), (True, False))
+        self.assertEqual(v["contract"]["id"], "Deliver cargo")          # no contract_id: falls back to the title
 
     def test_contract_details_are_kept_between_revisions(self):
         # The game sends the details once per revision; frames in between only carry the revision.
@@ -153,6 +160,7 @@ class FrameViewTests(unittest.TestCase):
         self.assertEqual(v["contract"]["title"], "Deliver cargo")
         v = frame_view(make_frame(contract_rev=5, contract=False), T, cache)
         self.assertNotIn("contract", v)                                  # new revision, details not here yet
+        self.assertTrue(v["contract_pending"])                           # ...which isn't "no contract" (game notices)
         v = frame_view(make_frame(), T, cache)                           # no tracked contract any more
         self.assertNotIn("contract", v)
         self.assertEqual(cache, {})

@@ -822,7 +822,7 @@ class Companion:
             raw = changes["ship_layouts"] if isinstance(changes["ship_layouts"], dict) else {}
             changes["ship_layouts"] = {k: [a for a in v if isinstance(a, str) and NAME_RE.fullmatch(a)][:30]
                                        for k, v in raw.items() if k in SHIP_LAYOUTS and isinstance(v, list)}
-        for k in ("fight_clips", "fight_gunfire", "fight_markers"):
+        for k in ("fight_clips", "fight_gunfire", "fight_markers", "tm_notices", "tm_notice_sound"):
             if k in changes:
                 changes[k] = bool(changes[k])
         for k, lo, hi in (("clip_seconds", 10, 600), ("clip_delay", 5, 30), ("fight_foot_dmg", 2, 80),
