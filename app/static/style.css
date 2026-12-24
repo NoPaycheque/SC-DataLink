@@ -401,3 +401,25 @@ details > summary { cursor: pointer; padding: 2px 0; }
 .ship-btn.missing { opacity: 0.45; }
 .ship-btn.sent { background: color-mix(in srgb, var(--accent) 35%, var(--surface-2)); }
 .ship-btn:active { transform: scale(0.98); }
+
+/* Replay tab (flight recorder) */
+.fr-chart { position: relative; margin: 6px 0 10px; }
+.fr-svg { width: 100%; height: 240px; display: block; background: var(--page); border: 1px solid var(--border); border-radius: 8px; cursor: crosshair; }
+.fr-grid { stroke: var(--grid); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.fr-axis { fill: var(--text-2); font-size: 10px; }
+.fr-l { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.fr-l.hull, .fr-key.hull { stroke: var(--text); background: var(--text); }
+.fr-l.shld, .fr-key.shld { stroke: var(--accent); background: var(--accent); }
+.fr-l.hp, .fr-key.hp { stroke: var(--good); background: var(--good); }
+.fr-fight, .fr-key.fight { fill: var(--bad); fill-opacity: .14; background: color-mix(in srgb, var(--bad) 30%, transparent); cursor: zoom-in; }
+.fr-clip, .fr-key.clip { fill: var(--warn); fill-opacity: .8; background: var(--warn); cursor: pointer; }
+.fr-warn.m { fill: var(--bad); } .fr-warn.h { fill: var(--serious); }
+.fr-ev { fill: var(--text-2); font-size: 14px; } .fr-ev.bad { fill: var(--bad); }
+.fr-cursor { stroke: var(--accent-2); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
+.fr-scale { display: flex; justify-content: space-between; margin-top: 2px; }
+.fr-key { display: inline-block; width: 12px; height: 4px; border-radius: 2px; margin: 0 4px 2px 10px; vertical-align: middle; }
+#fr-video { width: 100%; max-height: 420px; margin: 8px 0; border-radius: 8px; background: #000; }
+#fr-list tr.sel td { background: var(--surface-2); }
+.fr-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 4px 0 10px; }
+.fr-bar label { display: flex; align-items: center; gap: 6px; }
+.fr-ship { font-size: 17px; line-height: 1.25; display: inline-block; }

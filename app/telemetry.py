@@ -226,6 +226,15 @@ def frame_view(f, types, contract: dict) -> dict:
 
 
 # ------------------------------------------------------------------ client
+def fight_sample(v: dict, frame) -> dict:
+    """What fights.FightWatcher needs from one frame: live (fight clips) and when replaying a recording (recorder.py)."""
+    me, sh = v.get("me") or {}, v.get("ship")
+    return {"health": me.get("health"), "ship": sh is not None, "hull": (sh or {}).get("health"),
+            "shields": (sh or {}).get("shields"), "warn": set((sh or {}).get("warn") or ()),
+            "events": list(v.get("events") or ()),
+            "gunfire": frame.force_feedback.gunfire if frame.HasField("force_feedback") else 0.0}
+
+
 class TelemetryClient(threading.Thread):
     """Follows the game's telemetry stream while it's on, reconnecting when the game starts again.
 
@@ -235,7 +244,8 @@ class TelemetryClient(threading.Thread):
       on_balance(value)  the aUEC balance changed and held for BALANCE_STABLE_S
     """
 
-    def __init__(self, stop: threading.Event, config, on_view=None, on_event=None, on_balance=None, on_frame=None):
+    def __init__(self, stop: threading.Event, config, on_view=None, on_event=None, on_balance=None, on_frame=None,
+                 recorder=None):
         super().__init__(name="Telemetry", daemon=True)
         self.stop_event = stop
         self.config = config
@@ -243,6 +253,7 @@ class TelemetryClient(threading.Thread):
         self.on_event = on_event or (lambda kind: None)
         self.on_balance = on_balance or (lambda value: None)
         self.on_frame = on_frame          # every frame: a small sample for fights.FightWatcher (fight clips)
+        self.recorder = recorder          # recorder.FlightRecorder: keeps the frames on disk for replays
         self.status = "starting"
         self.view: dict = {}
         self.frames = 0
@@ -371,6 +382,8 @@ class TelemetryClient(threading.Thread):
             with self._lock:
                 self._call = None
             channel.close()
+            if self.recorder is not None:
+                self.recorder.end()                       # one recording per stream (game run)
 
     def _frame(self, frame, types):
         now = time.time()
@@ -380,13 +393,14 @@ class TelemetryClient(threading.Thread):
         self.last_frame = now
         self.frames += 1
         v = frame_view(frame, types, self._contract)
-        if self.on_frame:
-            me, sh = v.get("me") or {}, v.get("ship")
+        if self.recorder is not None:
             try:
-                self.on_frame({"health": me.get("health"), "ship": sh is not None,
-                               "hull": (sh or {}).get("health"), "shields": (sh or {}).get("shields"),
-                               "warn": set((sh or {}).get("warn") or ()), "events": list(v["events"]),
-                               "gunfire": frame.force_feedback.gunfire if frame.HasField("force_feedback") else 0.0})
+                self.recorder.feed(frame, v["game"]["state"] == "in_game", bool(v["events"]))
+            except Exception:  # noqa: BLE001 - the recorder must never stop the telemetry
+                log.exception("flight recorder")
+        if self.on_frame:
+            try:
+                self.on_frame(fight_sample(v, frame))
             except Exception:  # noqa: BLE001 - a clip helper must never stop the telemetry
                 log.exception("telemetry frame handler")
         for kind in v.pop("events"):

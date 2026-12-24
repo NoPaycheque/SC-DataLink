@@ -67,6 +67,7 @@ CIG: "Keep telemetry on the player's device and connected local peripherals… D
 | Check | Where | What you should see |
 |---|---|---|
 | Group code never sees telemetry | `app/party.py`, `app/nostr.py`, `app/state.py`, `app/intel.py`, `app/mining.py`, `app/servers.py`, `app/players.py` | None of these files mention telemetry, except the dashboard's local display hook `telemetry_info` in `state.py` |
+| Flight recordings stay on the PC | `app/recorder.py::FlightRecorder`, `app/core.py::Companion.flights_list`, `app/core.py::Companion.flight` | Written only to `flights/` in the data folder; read back only by the PC's dashboard. No network code in `recorder.py`. `/api/flights` isn't a phone route (`tests/test_phone.py`) |
 | What telemetry is used for | `app/core.py::Companion._telemetry_view`, `app/core.py::Companion._telemetry_event`, `app/core.py::Companion._telemetry_frame`, `app/core.py::Companion._telemetry_balance` | The dashboard (`tm` message), death clips, fight clips, and the local wallet ledger. Nothing is put in the outbox |
 | The passphrase is a secret | `app/config.py::Settings.public` | Secrets are blanked and replaced by `*_set` before settings go to the dashboard |
 

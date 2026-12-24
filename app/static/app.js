@@ -170,7 +170,7 @@ function render() {
      perf: renderPerf, mining: renderMining, raw: renderRaw, general: renderSettings, history: renderSettings,
      gamecfg: () => { if (ucfg === null) loadUcfg(); },
      advisor: () => { if (adv === undefined) loadAdvisor(); },
-     clips: () => renderClips(S.settings) }[view()] || (() => {}))();
+     clips: () => renderClips(S.settings), replay: renderReplay }[view()] || (() => {}))();
 }
 
 function renderStatus() {
@@ -1964,3 +1964,139 @@ $("#clips-grid").onclick = async (e) => {
 $("#clips-open-folder").onclick = async () => {
   const r = await post("/api/clips_open", {}); if (r && r.ok === false) toast(r.error, "bad");
 };
+
+// ---------------------------------------------- Replay tab: the flight recorder (/api/flights, /api/flight?id=)
+// The recordings stay in the app's data folder on this PC. Reading one back sends nothing anywhere.
+let frList = null, frCur = null, frZoom = null, frHover = null, frBusy = false;
+const durTxt = (s) => (s == null ? "-" : s >= 3600 ? `${Math.floor(s / 3600)}h ${String(Math.floor(s / 60) % 60).padStart(2, "0")}m`
+  : s >= 60 ? `${Math.floor(s / 60)}m ${String(Math.floor(s % 60)).padStart(2, "0")}s` : `${Math.round(s)}s`);
+const EV_GLYPH = { actor_downed: ["✚", "downed", "bad"], actor_dead: ["☠", "died", "bad"], actor_respawn: ["↺", "respawned", ""],
+  actor_enter_seat: ["▲", "took a seat", ""], actor_leave_seat: ["▼", "left a seat", ""], actor_spawn: ["•", "spawned", ""] };
+async function loadFlights() {
+  try { frList = await (await fetch("/api/flights")).json(); } catch (_) { return; }
+  renderReplay();
+}
+async function openFlight(id) {
+  if (frBusy) return;
+  frBusy = true; html("#fr-info", `<span class="muted">Reading the recording…</span>`); $("#fr-view").hidden = false;
+  try {
+    const r = await (await fetch("/api/flight?id=" + encodeURIComponent(id))).json();
+    if (!r.ok) { toast(r.error || "Couldn't read it", "bad"); return; }
+    frCur = r; frZoom = null; frHover = null;
+    $("#fr-video").hidden = true; $("#fr-video").removeAttribute("src");
+    renderFlight();
+  } finally { frBusy = false; }
+}
+function renderReplay() {
+  const st = S.settings || {};
+  $("#fr-on").checked = !!st.tm_record;
+  if (document.activeElement !== $("#fr-keep")) $("#fr-keep").value = st.tm_record_keep_mb || 1000;
+  if (frList === null) { loadFlights(); return; }
+  $("#fr-status").textContent = frList.recording ? "recording now" : frList.on ? "records while you play" : "off";
+  $("#fr-status").className = "small " + (frList.recording ? "lv-good" : "muted");
+  table("#fr-list", ["Started", "Length", "Ships", "Places", "Fights#", "Size#", ""], frList.flights.map((f) =>
+    `<tr class="${frCur && frCur.flight.id === f.id ? "sel" : ""}"><td>${esc(dLocal(f.start))}${f.live ? ' <span class="tag good">recording</span>' : ""}</td>
+     <td>${f.duration != null ? durTxt(f.duration) : `<span class="muted small">${f.live ? "-" : "open it once"}</span>`}</td>
+     <td class="small">${esc((f.ships || []).join(", "))}</td><td class="small muted">${esc((f.places || []).join(", "))}</td>
+     <td class="num">${f.fights_n ?? ""}</td><td class="num small">${f.size < 1048576 ? Math.max(1, Math.round(f.size / 1024)) + "&nbsp;KB" : (f.size / 1048576).toFixed(1) + "&nbsp;MB"}</td>
+     <td><button class="small-btn primary" data-fr="view" data-id="${esc(f.id)}">Replay</button>
+       <button class="small-btn ghost" data-fr="show" data-id="${esc(f.id)}">Show in folder</button>
+       ${f.live ? "" : `<button class="small-btn ghost" data-fr="delete" data-id="${esc(f.id)}">Delete</button>`}</td></tr>`),
+    frList.on ? "No recordings yet. Fly with the game's telemetry on, and your flights show up here." : "The flight recorder is off.");
+}
+// one point a second: [t, hull, shields, health, speed, warn]
+function frAt(t) {
+  const P = frCur.flight.points; let lo = 0, hi = P.length - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (P[m][0] <= t) lo = m; else hi = m - 1; }
+  return P[lo];
+}
+const frLast = (list, t) => { let x = null; for (const it of list) { if (it[0] > t) break; x = it[1]; } return x; };
+const clockAt = (t) => (frCur.flight.start_ms ? new Date(frCur.flight.start_ms + t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : `+${durTxt(t)}`);
+function frFightStats(x) {
+  const P = frCur.flight.points.filter((p) => p[0] >= x.start - 1 && p[0] <= x.end + 1);
+  const span = (i) => { const v = P.map((p) => p[i]).filter((n) => n != null); return v.length ? [v[0], Math.min(...v), v[v.length - 1]] : null; };
+  const ev = frCur.flight.events.filter((e) => e[0] >= x.start - 1 && e[0] <= x.end + 2).map((e) => e[1]);
+  return { hull: span(1), shld: span(2), hp: span(3), downed: ev.includes("actor_downed"), died: ev.includes("actor_dead") };
+}
+function renderFlight() {
+  if (!frCur) return;
+  const F = frCur.flight, dur = Math.max(1, F.duration || 1), z = frZoom || [0, dur];
+  const W = 1000, H = 230, top = 22, bot = 200, x = (t) => ((t - z[0]) / (z[1] - z[0])) * W, y = (v) => bot - (v / 100) * (bot - top);
+  const line = (i) => { let d = "", pen = false;
+    for (const p of F.points) { if (p[0] < z[0] - 1 || p[0] > z[1] + 1) continue;
+      if (p[i] == null) { pen = false; continue; } d += `${pen ? "L" : "M"}${x(p[0]).toFixed(1)},${y(p[i]).toFixed(1)}`; pen = true; }
+    return d; };
+  const fights = F.fights.map((f, i) => `<rect class="fr-fight" data-fi="${i}" x="${x(f.start).toFixed(1)}" y="${top}" width="${Math.max(2, x(f.end) - x(f.start)).toFixed(1)}" height="${bot - top}"><title>${esc(f.reason || "Fight")}: ${durTxt(f.end - f.start)}</title></rect>`).join("");
+  const warn = F.points.filter((p) => p[5] && p[0] >= z[0] && p[0] <= z[1]).map((p) =>
+    `<rect class="fr-warn ${p[5].includes("m") ? "m" : "h"}" x="${x(p[0]).toFixed(1)}" y="${bot + 2}" width="${Math.max(1, W / (z[1] - z[0])).toFixed(1)}" height="5"></rect>`).join("");
+  const evs = F.events.filter((e) => ["actor_downed", "actor_dead", "actor_respawn"].includes(e[1]) && e[0] >= z[0] && e[0] <= z[1]).map((e) =>
+    `<text class="fr-ev ${EV_GLYPH[e[1]][2]}" x="${x(e[0]).toFixed(1)}" y="${bot + 22}" text-anchor="middle">${EV_GLYPH[e[1]][0]}<title>${EV_GLYPH[e[1]][1]} at ${clockAt(e[0])}</title></text>`).join("");
+  const clips = (frCur.clips || []).map((c, i) => `<rect class="fr-clip" data-ci="${i}" x="${x(c.start).toFixed(1)}" y="4" width="${Math.max(3, x(c.end) - x(c.start)).toFixed(1)}" height="10"><title>Clip: ${esc(c.title)} (click to play)</title></rect>`).join("");
+  const grid = [0, 25, 50, 75, 100].map((v) => `<line class="fr-grid" x1="0" x2="${W}" y1="${y(v)}" y2="${y(v)}"></line><text class="fr-axis" x="4" y="${y(v) - 2}">${v}%</text>`).join("");
+  const cur = frHover != null ? `<line class="fr-cursor" x1="${x(frHover)}" x2="${x(frHover)}" y1="${top}" y2="${bot}"></line>` : "";
+  html("#fr-chart", `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="fr-svg">${grid}${fights}${clips}
+    <path class="fr-l hull" d="${line(1)}"></path><path class="fr-l shld" d="${line(2)}"></path><path class="fr-l hp" d="${line(3)}"></path>${warn}${evs}${cur}</svg>
+    <div class="fr-scale small muted"><span>${clockAt(z[0])}</span><span>${clockAt((z[0] + z[1]) / 2)}</span><span>${clockAt(z[1])}</span></div>`);
+  html("#fr-head", `<h2>${esc(dLocal(F.id.replace("_", "T").replace(/-(\d\d)-(\d\d)$/, ":$1:$2")))} · ${durTxt(F.duration)}${F.live ? ' <span class="tag good">still recording</span>' : ""}</h2>
+    <span class="small"><span class="fr-key hull"></span>hull <span class="fr-key shld"></span>shields <span class="fr-key hp"></span>your health
+    <span class="fr-key fight"></span>fight <span class="fr-key clip"></span>OBS clip
+    ${frZoom ? `<button class="small-btn" data-fr="all">Whole flight</button>` : ""}${F.live ? `<button class="small-btn" data-fr="reload">Refresh</button>` : ""}</span>`);
+  frInfo();
+  table("#fr-fights", ["Fight", "When", "Length", "Hull#", "Shields (lowest)#", "Your health#", ""], F.fights.map((f, i) => {
+    const s = frFightStats(f), clip = (frCur.clips || []).findIndex((c) => c.start <= f.end && c.end >= f.start);
+    const lost = (a) => (a ? (a[0] - a[2] > 0 ? `<span class="lv-bad">-${a[0] - a[2]}%</span>` : "no loss") : "-");
+    return `<tr><td>${esc(f.reason || (s.died ? "Fight (you died)" : "Fight"))}${s.downed ? ' <span class="tag bad">downed</span>' : ""}${s.died ? ' <span class="tag bad">died</span>' : ""}</td>
+      <td>${clockAt(f.start)}</td><td>${durTxt(f.end - f.start)}</td><td class="num">${lost(s.hull)}</td>
+      <td class="num">${s.shld ? `${s.shld[1]}%` : "-"}</td><td class="num">${lost(s.hp)}</td>
+      <td><button class="small-btn" data-fr="zoom" data-fi="${i}">Zoom in</button>${clip >= 0 && frCur.clips[clip].playable ? ` <button class="small-btn primary" data-fr="clip" data-ci="${clip}" data-t="${f.start}">Play clip</button>` : ""}</td></tr>`;
+  }), "No fights in this recording (by your Fight clip thresholds on the Clips tab).");
+}
+function frInfo() {
+  const F = frCur.flight, t = frHover ?? (frZoom ? frZoom[0] : 0), p = frAt(t);
+  if (!p) { html("#fr-info", ""); return; }
+  const near = F.events.filter((e) => Math.abs(e[0] - t) <= 3 && EV_GLYPH[e[1]]).map((e) => EV_GLYPH[e[1]][1]);
+  html("#fr-info", `<div class="tiles">${[
+    tile("Time", `<span class="fr-ship">${clockAt(p[0])}</span>`, frHover != null ? "under the cursor" : "move over the chart"),
+    tile("Ship", `<span class="fr-ship">${esc(frLast(F.ships, t) || "on foot")}</span>`, frLast(F.places, t) || ""),
+    tile("Hull", p[1] == null ? "-" : `<span class="${lv(p[1])}">${p[1]}%</span>`, p[2] == null ? "" : `shields ${p[2]}%`),
+    tile("Your health", p[3] == null ? "-" : `<span class="${cigLv("health", p[3])}">${p[3]}%</span>`, near.join(", ")),
+    tile("Speed", p[4] == null ? "-" : `${fmtN(p[4])} m/s`, [p[5].includes("m") ? "missile warning" : "", p[5].includes("h") ? "taking hits" : ""].filter(Boolean).join(" · ")),
+  ].join("")}</div>`);
+}
+function frPlayClip(ci, t) {
+  const c = frCur.clips[ci], v = $("#fr-video");
+  v.hidden = false; v.src = "/clipfile/" + encodeURIComponent(c.name);
+  v.onloadedmetadata = () => { v.currentTime = Math.max(0, Math.min(v.duration - 1, (t ?? c.start) - c.start - 3)); v.play().catch(() => {}); };
+  v.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+$("#tab-replay").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-fr]");
+  const rect = e.target.closest(".fr-fight,.fr-clip");
+  if (rect && !b) {
+    if (rect.dataset.ci != null) frPlayClip(+rect.dataset.ci, frHover);
+    else { const f = frCur.flight.fights[+rect.dataset.fi]; frZoom = [Math.max(0, f.start - 15), f.end + 15]; renderFlight(); }
+    return;
+  }
+  if (!b) return;
+  const id = b.dataset.id, a = b.dataset.fr;
+  if (a === "view") openFlight(id);
+  else if (a === "show") { const r = await post("/api/flights", { action: "open", id }); if (r && r.ok === false) toast(r.error, "bad"); }
+  else if (a === "delete") { if (!confirm("Delete this recording? This can't be undone.")) return;
+    await post("/api/flights", { action: "delete", id }); if (frCur && frCur.flight.id === id) { frCur = null; $("#fr-view").hidden = true; } loadFlights(); }
+  else if (a === "zoom") { const f = frCur.flight.fights[+b.dataset.fi]; frZoom = [Math.max(0, f.start - 15), f.end + 15]; renderFlight(); }
+  else if (a === "all") { frZoom = null; renderFlight(); }
+  else if (a === "reload") openFlight(frCur.flight.id);
+  else if (a === "clip") frPlayClip(+b.dataset.ci, +b.dataset.t);
+  else if (a === "refresh") loadFlights();
+});
+$("#fr-chart").addEventListener("mousemove", (e) => {
+  if (!frCur) return;
+  const svg = e.target.closest("svg"); if (!svg) return;
+  const r = svg.getBoundingClientRect(), z = frZoom || [0, Math.max(1, frCur.flight.duration)];
+  frHover = z[0] + ((e.clientX - r.left) / r.width) * (z[1] - z[0]);
+  const c = svg.querySelector(".fr-cursor"), xx = ((frHover - z[0]) / (z[1] - z[0])) * 1000;
+  if (c) { c.setAttribute("x1", xx); c.setAttribute("x2", xx); } else svg.insertAdjacentHTML("beforeend", `<line class="fr-cursor" x1="${xx}" x2="${xx}" y1="22" y2="200"></line>`);
+  frInfo();
+});
+$("#fr-on").onchange = async (e) => { await saveSettings({ tm_record: e.target.checked }); loadFlights(); };
+$("#fr-keep").onchange = (e) => saveSettings({ tm_record_keep_mb: Math.max(100, Math.min(20000, Number(e.target.value) || 1000)) });

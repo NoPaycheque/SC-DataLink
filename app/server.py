@@ -230,6 +230,11 @@ def make_handler(app: "Companion"):
                 return self._clipfile(path[len("/clipfile/"):])
             if path == "/api/clips_list":
                 return self._json(app.clips_list())
+            if path == "/api/flights":
+                return self._json(app.flights_list())
+            if path == "/api/flight":
+                q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+                return self._json(app.flight(q.get("id", "")))
             if path == "/api/health":
                 return self._json(app.health())
             if path == "/api/bootstrap":
@@ -292,6 +297,8 @@ def make_handler(app: "Companion"):
                 return self._json(app.clip_save())
             if path == "/api/clips_open":
                 return self._json(app.clips_open(str(body.get("name") or "")))
+            if path == "/api/flights":
+                return self._json(app.flight_action(str(body.get("action", "")), str(body.get("id") or "")))
             if path == "/api/exec_sync":
                 return self._json(app.exec_sync(bool(body.get("clear"))))
             if path == "/api/obs_launch":

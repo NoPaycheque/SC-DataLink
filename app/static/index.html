@@ -31,6 +31,7 @@
 <nav class="tabs" id="tabs">
   <button data-tab="overview" class="active">Overview</button>
   <button data-tab="ship">Ship</button>
+  <button data-tab="replay">Replay</button>
   <button data-tab="combat">Combat</button>
   <button data-tab="mining">Mining</button>
   <button data-tab="blueprints">Blueprints</button>
@@ -118,6 +119,32 @@
   </section>
 
   <!-- COMBAT -->
+  <section id="tab-replay" class="tab">
+    <div class="card">
+      <div class="card-head"><h2>Flight recorder</h2><span class="small muted" id="fr-status"></span></div>
+      <div class="note small" style="margin-top:0">While the game's telemetry is on (Star Citizen 5.0+), SC DataLink keeps
+        what it sends: your ship's hull and shields, your health, warnings, where you were. Replay a fight afterwards:
+        how fast the shields went, when you were downed, and the OBS clip of that moment. <b>The recordings stay on this
+        PC</b>, in SC DataLink's data folder. They're never shared or uploaded. About 3-6 MB an hour; the oldest go when
+        the folder is over the limit below. The files are in the Star Citizen SDK's capture format, gzip-compressed.</div>
+      <div class="fr-bar">
+        <label><input type="checkbox" id="fr-on"> record my flights</label>
+        <label>keep up to <input type="number" id="fr-keep" min="100" max="20000" step="100" style="width:90px"> MB</label>
+        <button class="small-btn" data-fr="refresh">Refresh</button>
+        <button class="small-btn ghost" data-fr="show" data-id="">Open folder</button>
+      </div>
+      <table class="tbl" id="fr-list"></table>
+    </div>
+    <div class="card" id="fr-view" hidden>
+      <div class="card-head" id="fr-head"></div>
+      <div id="fr-chart" class="fr-chart"></div>
+      <div id="fr-info"></div>
+      <video id="fr-video" controls hidden></video>
+      <h3 class="small muted" style="margin:12px 0 4px">FIGHTS</h3>
+      <table class="tbl" id="fr-fights"></table>
+    </div>
+  </section>
+
   <section id="tab-combat" class="tab">
     <div class="sight-bar">
       <div class="subtabs" id="combat-tabs">

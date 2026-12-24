@@ -67,6 +67,8 @@ DEFAULT_SETTINGS = {
     "telemetry_port": 2942,     # the game's local services port (grpc.client.server.port)
     "tm_notices": True,         # pop-ups for contract / objective / CrimeStat / location / armistice changes (dashboard only)
     "tm_notice_sound": False,   # ...with a short chime
+    "tm_record": True,          # flight recorder: keep the telemetry on disk for replays (recorder.py; this PC only)
+    "tm_record_keep_mb": 1000,  # ...the oldest recordings go above this size
     "ship_controls": False,     # Ship tab buttons send game actions when clicked (game_actions.py; also needs the game's switch)
     "ship_layouts": {},         # {layout: [action names]} for the Ship tab's controls; empty = the built-in layouts
     "fight_clips": False,       # save a clip of each fight, when it's over (fights.py; needs clips_on and telemetry)

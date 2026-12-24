@@ -22,6 +22,8 @@
 | `blueprints.jsonl` | `SessionStore.add_blueprint` | Every blueprint received, kept across runs |
 | `sessions\<start time>\*.jsonl` | `SessionStore.write` | This run's events by category: `combat`, `economy`, `mining`, `perf`, `servers` and `session`. Only the newest `keep_sessions` folders are kept |
 | `sessions\<start time>\captures\*.png` | `ScreenWatcher` | Death and injury screenshots |
+| `flights\<start>.sctm.gz` | `FlightRecorder` (recorder.py) | The flight recorder: the game's telemetry frames (5 a second, plus every frame with an event, only in game) in the Star Citizen SDK's capture format, gzip-compressed; one file per game run. The oldest go above `tm_record_keep_mb`. Never shared |
+| `flights\<start>.json` | `FlightRecorder.series` | The replay of a finished recording (one point a second, events, fights), so it opens at once next time. Safe to delete |
 | `identity.json` | `party.Identity` | This install's Ed25519 signing key for shared sightings. **Never sent anywhere** |
 | `party_peers.json` | `party.Pins` | Group members' public keys (trust on first use) |
 | `updates\` | `Updater` | Downloads in progress |
@@ -61,6 +63,10 @@
 | `fight_gunfire` | true | Your own gunfire starts a fight too (experimental) |
 | `fight_markers` | true | Chapter markers in a running OBS recording, and a `.markers.txt` next to it |
 | `phone_access` | false | The Ship tab on paired phones over the home network (phone.py) |
+| `tm_notices` | true | Pop-ups for contract, objective, CrimeStat, location and armistice changes (telemetry) |
+| `tm_notice_sound` | false | ...with a short chime |
+| `tm_record` | true | The flight recorder (Replay tab) |
+| `tm_record_keep_mb` | 1000 | The flight recorder's size limit (100-20000 MB) |
 | `phone_devices` | [] | Paired phones: `{id, hash, name, added, seen}`. Only a hash of each phone's key. Never sent to any page; only pairing adds one |
 | `ship_layouts` | {} | `{layout: [action names]}` for the Controls (layouts: always, scm, nav, landing, quantum, mining, salvage, scanning). Missing layouts use the built-in buttons |
 | `wallet_ocr` | true | Read the balance off the mobiGlas, and claim fees and landing prices off the screen (`WalletReader`) |

@@ -4,6 +4,13 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.27.0] - 2026-12-24
+### Added
+- **Flight recorder and the new Replay tab.** While the game's telemetry is on, SC DataLink keeps what it sends, and the Replay tab plays a flight back as a timeline: your hull, shields and health over time, the fights shaded (found with your Fight clip thresholds), missile and taking-hits warnings, downs and deaths. Move over it to see the exact moment: time, ship, place, hull, shields, health, speed. Each fight gets a row with how much hull, shields and health it cost, a zoom, and **Play clip** when an OBS clip covers it, which opens the clip at that moment.
+  - **Why:** after a fight you want to know what happened: how fast the shields went, when you were downed, whether the clip caught it.
+  - **Stays on your PC:** the recordings are in SC DataLink's data folder (`flights\`), never shared or uploaded, and a paired phone can't open them. About 3-6 MB an hour; the oldest go above the size limit (1 GB by default). Turn it off on the Replay tab.
+  - The files use the Star Citizen SDK's own capture format (gzip-compressed), so developers can replay them in the SDK's mock server.
+
 ## [0.26.0] - 2026-12-24
 ### Added
 - **Game notices:** a pop-up when you get a new contract, complete an objective or get a new one, finish or drop a contract, when your CrimeStat goes up or is cleared, when you enter a new place, and when you enter or leave an armistice zone. Also when a timed contract has 5 and 1 minutes left. On a paired phone too, with an optional short sound (Settings > General > Game telemetry).

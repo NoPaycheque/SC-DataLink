@@ -217,6 +217,8 @@ class PhoneRulesTests(unittest.TestCase):
         self.assertFalse(phone_request_allowed("POST", "/api/game_action", {**ok, "Origin": "http://evil"}, host))
         self.assertTrue(phone_request_allowed("GET", "/static/style.css", {"Host": host}, host))
         self.assertFalse(phone_request_allowed("GET", "/api/clips_list", {"Host": host}, host))
+        self.assertFalse(phone_request_allowed("GET", "/api/flights", {"Host": host}, host))          # recordings: PC only
+        self.assertFalse(phone_request_allowed("GET", "/api/flight", {"Host": host}, host))
         self.assertFalse(phone_request_allowed("GET", "/", {"Host": host}, ""))         # access off
 
 

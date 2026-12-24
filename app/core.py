@@ -36,6 +36,7 @@ from .servers import LOG_SCOPES, ServerHistory
 from .game_actions import NAME_RE, SHIP_LAYOUTS, GameActions
 from .telemetry import DEFAULT_PORT as TELEMETRY_PORT, TelemetryClient
 from .fights import FightWatcher
+from .recorder import FIGHT_KEYS, FlightRecorder
 from .phone import PHONE_SETTINGS, PhoneAccess
 from .server import Broadcaster, DashboardServer, PhoneServer, static_fingerprint
 from .session_store import SessionStore
@@ -110,9 +111,11 @@ class Companion:
         self.wallet_ledger = WalletLedger(self.root / "wallet.json")
         # Star Citizen's own telemetry (5.0+, telemetry.py). Local only: it feeds the dashboard, the wallet ledger
         # and clips, never anything the group gets (CIG's terms: telemetry stays on the player's PC).
+        # The flight recorder keeps the frames in the data folder for replays (recorder.py; local only).
+        self.recorder = FlightRecorder(self.root / "flights", self.settings)
         self.telemetry = TelemetryClient(self.stop_event, self._telemetry_config, on_view=self._telemetry_view,
                                          on_event=self._telemetry_event, on_balance=self._telemetry_balance,
-                                         on_frame=self._telemetry_frame)
+                                         on_frame=self._telemetry_frame, recorder=self.recorder)
         # The Ship tab's buttons: one click = one game action, only when the player turned both switches on.
         self.actions = GameActions(self._actions_config)
         # The Ship tab on a paired phone (off by default; phone.py). Uses the dashboard's port on the LAN address.
@@ -213,6 +216,7 @@ class Companion:
             return
         self.stop_event.set()
         self.telemetry.close()
+        self.recorder.end()
         self.fps.stop()  # PresentMon is also in a kill-on-close job object, this is the polite path
         if self.settings.get("rtss_close_on_exit"):
             # Never while the game runs (closing RTSS under Star Citizen crashed / froze it - see RtssManager.stop).
@@ -822,12 +826,12 @@ class Companion:
             raw = changes["ship_layouts"] if isinstance(changes["ship_layouts"], dict) else {}
             changes["ship_layouts"] = {k: [a for a in v if isinstance(a, str) and NAME_RE.fullmatch(a)][:30]
                                        for k, v in raw.items() if k in SHIP_LAYOUTS and isinstance(v, list)}
-        for k in ("fight_clips", "fight_gunfire", "fight_markers", "tm_notices", "tm_notice_sound"):
+        for k in ("fight_clips", "fight_gunfire", "fight_markers", "tm_notices", "tm_notice_sound", "tm_record"):
             if k in changes:
                 changes[k] = bool(changes[k])
         for k, lo, hi in (("clip_seconds", 10, 600), ("clip_delay", 5, 30), ("fight_foot_dmg", 2, 80),
                           ("fight_ship_hull", 1, 80), ("fight_ship_shields", 5, 100), ("fight_quiet_foot", 5, 90),
-                          ("fight_quiet_ship", 5, 90), ("fight_gap", 0, 30)):
+                          ("fight_quiet_ship", 5, 90), ("fight_gap", 0, 30), ("tm_record_keep_mb", 100, 20000)):
             if k in changes:
                 try:
                     changes[k] = max(lo, min(hi, int(changes[k])))
@@ -926,6 +930,52 @@ class Companion:
         r = launch_obs(self.settings.get("obs_path"))
         self._mark_dirty()
         return r
+
+    # -------------------------------------------------------------- flight recorder (recorder.py, local only)
+    def flights_list(self) -> dict:
+        """GET /api/flights: the recordings, newest first."""
+        return {"ok": True, "on": bool(self.settings.get("tm_record")), "recording": self.recorder.recording,
+                "flights": self.recorder.list(), "folder": str(self.recorder.folder)}
+
+    def flight(self, rid: str) -> dict:
+        """GET /api/flight?id=: one recording as a replay, plus the OBS clips that overlap it."""
+        try:
+            s = self.recorder.series(rid, {k: self.settings.get(k) for k in FIGHT_KEYS})
+        except Exception as e:  # noqa: BLE001 - a damaged file must not break the page
+            log.exception("flight replay")
+            return {"ok": False, "error": f"couldn't read it ({e.__class__.__name__})"}
+        if s is None:
+            return {"ok": False, "error": "no such recording"}
+        clips = []
+        if s.get("start_ms"):
+            t0, t1 = s["start_ms"] / 1000, s["start_ms"] / 1000 + (s.get("duration") or 0)
+            length = float(self.settings.get("clip_seconds") or 60)
+            for c in list_videos(self.clips.folder(), limit=200):
+                try:
+                    end = datetime.fromisoformat(c["mtime"]).timestamp()
+                except (KeyError, ValueError):
+                    continue
+                if end >= t0 and end - length <= t1:
+                    clips.append({"name": c["name"], "title": c["title"], "playable": c["playable"],
+                                  "start": round(end - length - t0, 1), "end": round(end - t0, 1)})
+        return {"ok": True, "flight": s, "clips": clips}
+
+    def flight_action(self, action: str, rid: str = "") -> dict:
+        """POST /api/flights: delete one recording, or open the folder."""
+        if action == "delete":
+            return {"ok": self.recorder.delete(rid)}
+        if action == "open":
+            p = self.recorder.path(rid) if rid else None
+            self.recorder.folder.mkdir(parents=True, exist_ok=True)
+            try:
+                if p and IS_WINDOWS:
+                    subprocess.Popen(["explorer", "/select,", str(p)])
+                else:
+                    open_path(str(self.recorder.folder))
+                return {"ok": True}
+            except OSError as e:
+                return {"ok": False, "error": str(e)}
+        return {"ok": False, "error": "unknown action"}
 
     def clips_list(self) -> dict:
         """GET /api/clips_list: the newest videos in OBS's recording folder (the Clips tab's browser)."""
