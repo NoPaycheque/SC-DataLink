@@ -330,6 +330,15 @@ details > summary { cursor: pointer; padding: 2px 0; }
 .ship-faces .ico { grid-area: c; display: flex; align-items: center; justify-content: center; color: var(--text-2); font-size: 28px; }
 .ship-faces .f { grid-area: f; } .ship-faces .b { grid-area: b; } .ship-faces .l { grid-area: l; } .ship-faces .r { grid-area: r; }
 .ship-faces .bubble { grid-area: f / l / b / r; }
+.ship-faces .face.hitface { box-shadow: 0 0 0 3px var(--bad), 0 0 18px var(--bad); }
+.ship-alert small { display: block; font-size: 0.42em; letter-spacing: 2px; opacity: 0.85; }
+.death-card { border: 2px solid var(--bad); border-radius: 12px; padding: 12px 14px; margin: 0 0 12px; background: var(--surface); }
+.death-card .dc-head { display: flex; align-items: center; gap: 10px; }
+.death-card .dc-head b { color: var(--bad); letter-spacing: 3px; font-size: 18px; }
+.death-card .dc-head button { margin-left: auto; }
+.death-card .dc-log { font-weight: 600; margin-top: 6px; }
+.death-card .dc-clues { margin: 6px 0; padding-left: 20px; }
+.death-card .dc-svg { width: 100%; max-width: 520px; height: 70px; display: block; }
 .ship-tiles .tile .value { font-size: clamp(20px, 2.2vw, 30px); }
 #tab-ship:fullscreen { background: var(--page); padding: 20px 24px; overflow: auto; }
 @media (prefers-reduced-motion: reduce) { .ship-alert.blink, .ship-gauge.hit { animation: none; } }

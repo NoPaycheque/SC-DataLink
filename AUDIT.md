@@ -44,6 +44,7 @@ action." and "Do not automate gameplay, use bots or prohibited macros".
 | Telemetry never presses anything | `app/telemetry.py::TelemetryClient`, `app/fights.py::FightWatcher`, `app/core.py::Companion._telemetry_frame` | These only update the screen, or tell OBS to save a clip. None of them imports or calls `GameActions` |
 | "Is it me or the server?" is display only | `app/perfdiag.py::PerfDoctor` | Reads the game's debug numbers and returns text. No network or file access |
 | Game notices and the contract countdown are display only | `app/static/app.js::tmNotices` | Compares telemetry values and shows a pop-up; it never posts anything |
+| Hit reading and the death card are display only | `app/hits.py::HitReader`, `app/hits.py::death_clues`, `app/static/app.js::deathCard` | Read the player's own hull, shields and vitals and show text; no network, file or game access |
 | Ground warning, fuel time left and spoken callouts are display only | `app/static/app.js::tmCallouts`, `app/static/app.js::gpws`, `app/telemetry.py::FuelBurn` | Work out a warning from the player's own values and show or say it in the browser; they never post anything |
 | Mode layouts only change which buttons show | `app/game_actions.py` (`SHIP_LAYOUTS`), `app/static/app.js::renderShipControls` | The page switches the button set by ship mode; it never presses a button |
 

@@ -50,6 +50,7 @@ touches the game, the telemetry or the network.**
 | **Flight recorder** (Replay tab): keeps the player's own telemetry on disk to replay fights | CIG: "Keep telemetry on the player's device". The files stay in the app's data folder; nothing uploads or shares them, and the phone can't reach them. See [telemetry.md](telemetry.md) |
 | The Ship tab's **MFD** and **vitals** views | Display only, of the player's own ship and character, from documented telemetry fields |
 | **Ground warning, fuel time left, spoken callouts** (0.29.0) | Display and sound only, on the player's own screen: worked out from the player's own radar altitude, sink rate and fuel. The voice is the browser's own speech. Nothing is sent to the game or anywhere else, and nothing presses a button |
+| **Ballistic / energy fire, hit side, death card** (0.29.0) | Display only, from the player's own ship's hull, shield and vitals values and the player's own death in the log. Nothing about other players: the log's killer is shown only where the game's own death screen names them |
 | **Save a copy to share** of a flight recording (0.29.0) | Only when the player clicks it. The copy leaves out the handle, aUEC balance, contract ids and server, and stays in the data folder; whether to share it is the player's choice |
 | Uses community data: the Star Citizen Wiki for mining spawns, the exec hangar cycle | It's public data that doesn't come from the game |
 

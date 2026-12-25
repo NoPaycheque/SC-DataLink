@@ -30,6 +30,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .fights import FightWatcher
+from .hits import HitReader
 
 log = logging.getLogger(__name__)
 
@@ -37,7 +38,7 @@ RATE_HZ = 5                 # frames written per second at most (events always)
 FLUSH_EVERY_S = 10.0        # a recording being written stays readable up to this far back
 SUFFIX = ".sctm.gz"
 ID_RE = re.compile(r"\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}")
-SERIES_VERSION = 1
+SERIES_VERSION = 2          # 2: hits (ballistic / energy fire and its side)
 SHARE_DIR = "shareable"
 _ENTITY_ID = re.compile(r"_\d{6,}$")     # the game appends entity ids to seat, ship and weapon names
 
@@ -302,8 +303,10 @@ def _fight_cfg_key(settings: dict) -> list:
 
 def build_series(messages, fight_settings: dict) -> dict:
     """Raw frames -> {start, duration, points: [[t, hull, shields, health, speed, warn]], events: [[t, kind]],
-    ships: [[t, name]], places: [[t, place]], fights: [{start, end, kind, reason}]}. `t` is seconds from the first
-    frame, by the game's own clock (FrameHeader.game_time_unix_ms). warn: "m" missile, "h" taking hits."""
+    ships: [[t, name]], places: [[t, place]], fights: [{start, end, kind, reason, fire, side}],
+    hits: [[t, kind or None, side or None]]}. `t` is seconds from the first frame, by the game's own clock
+    (FrameHeader.game_time_unix_ms). warn: "m" missile, "h" taking hits. fire / side: the kind of fire (hits.py) and the
+    shield face hit most during the fight."""
     from .telemetry import fight_sample, frame_view, load_schema
     _, api, types = load_schema()
     clock = {"t": 0.0}
@@ -331,7 +334,8 @@ def build_series(messages, fight_settings: dict) -> dict:
     contract: dict = {}
     t0 = None
     start_ms = None
-    points, events, ships, places = [], [], [], []
+    points, events, ships, places, hits = [], [], [], [], []
+    reader, last_hit = HitReader(), (None, None)
     last_sec = None
     last_ship = last_place = None
     synth = 0.0
@@ -358,6 +362,12 @@ def build_series(messages, fight_settings: dict) -> dict:
         if name != last_ship:
             ships.append([round(t, 1), name])
             last_ship = name
+            reader.reset()
+        h = reader.feed(t, sh.get("health"), sh.get("shields"), sh.get("faces")) if sh else None
+        now_hit = (h["kind"], h["from"]) if h else (None, None)
+        if now_hit != last_hit:
+            hits.append([round(t, 1), *now_hit])
+            last_hit = now_hit
         where = (me.get("where") or [None])[-1]
         if where and where != last_place:
             places.append([round(t, 1), where])
@@ -372,9 +382,25 @@ def build_series(messages, fight_settings: dict) -> dict:
         fights[-1]["end"] = clock["t"]
     for x in fights:
         x.pop("trim", None)
+        x["fire"], x["side"] = _fight_fire(hits, x["start"], x["end"])
     duration = round(clock["t"], 1)
     names = sorted({n for _, n in ships if n})
     return {"v": SERIES_VERSION, "cfg": _fight_cfg_key(fight_settings), "start_ms": start_ms, "duration": duration,
             "points": points, "events": events, "ships": ships, "places": places,
             "fights": [dict(x, start=round(x["start"], 1), end=round(x["end"], 1)) for x in fights],
-            "fights_n": len(fights), "names": names}
+            "fights_n": len(fights), "names": names, "hits": hits}
+
+
+def _fight_fire(hits: list, start: float, end: float) -> tuple:
+    """The kind of fire and the side hit for longest during [start, end] (None, None when no hits were read)."""
+    kinds: dict = {}
+    sides: dict = {}
+    for i, (t, kind, side) in enumerate(hits):
+        t2 = hits[i + 1][0] if i + 1 < len(hits) else end
+        span = min(t2, end) - max(t, start)
+        if span <= 0 or not kind:
+            continue
+        kinds[kind] = kinds.get(kind, 0) + span
+        if side:
+            sides[side] = sides.get(side, 0) + span
+    return (max(kinds, key=kinds.get) if kinds else None, max(sides, key=sides.get) if sides else None)

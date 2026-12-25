@@ -275,6 +275,12 @@ function tmCallouts(T) {
     fuelSaid = t; notice(`About ${m} minute${m === 1 ? "" : "s"} of hydrogen left at this burn`, "warn"); break;
   }
 }
+// What's hitting you and from where (hits.py): ballistic rounds hurt the hull through the shields, energy fire drains
+// the shields first, and with the shields down everything lands on the hull.
+const HIT_NAME = { ballistic: "BALLISTIC FIRE", energy: "ENERGY FIRE", hull: "HULL HITS" };
+const HIT_TIP = { ballistic: "the hull is hit with the shields up: ballistic rounds (or a collision); shields won't stop it",
+  energy: "the shields are draining and holding the hull", hull: "the shields are down: every hit lands on the hull" };
+const hitText = (h) => (h ? `${HIT_NAME[h.kind].toLowerCase()}${h.from ? ` from the ${h.from}` : ""}` : "");
 const fuelLeft = (sh) => (sh && sh.fuel_h_min != null ? `~${sh.fuel_h_min} min at this burn` : "");
 function tmNotices(T) {
   const v = T && T.live ? T.view : null, me = v && v.me;
@@ -333,6 +339,35 @@ setInterval(() => {
 // A tile whose subtitle holds markup the caller already escaped (tile() escapes its own).
 const tileHtml = (label, value, subHtml) => `<div class="tile"><div class="label">${esc(label)}</div><div class="value">${value}</div><div class="sub">${subHtml}</div></div>`;
 
+// Death card: the clues from your own last 30 s (hits.py death_clues) plus the log's cause when it has one (an
+// on-foot death is only written at respawn). Shown on Overview and the Ship tab until dismissed or 30 minutes old.
+const DC_KEY = "scdl-death-dismissed";
+function logDeathFor(t) {
+  const list = (S.combat && S.combat.deaths) || [];
+  return list.find((d) => d.kind === "death" && d.ts && Date.parse(d.ts) >= t - 60000 && Date.parse(d.ts) <= t + 900000) || null;
+}
+function deathCard(T) {
+  const D = T && T.death;
+  if (!D || Date.now() - D.t > 1800000 || String(D.t) === localStorage.getItem(DC_KEY)) return "";
+  const log = PHONE ? null : logDeathFor(D.t), P = D.trail || [];
+  const W = 300, H = 60, x = (t) => ((t + 30) / 30) * W, y = (v) => H - 4 - (v / 100) * (H - 8);
+  const line = (k, cls) => { let d = "", pen = false;
+    for (const p of P) { if (p[k] == null) { pen = false; continue; } d += `${pen ? "L" : "M"}${x(p.t).toFixed(1)},${y(p[k]).toFixed(1)}`; pen = true; }
+    return d ? `<path class="fr-l ${cls}" d="${d}"></path>` : ""; };
+  const when = new Date(D.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return `<div class="death-card"><div class="dc-head"><b>YOU DIED</b> <span class="muted small">${esc(when)}</span>
+      <button class="small-btn ghost" data-dc="${D.t}" title="Hide this card">Dismiss</button></div>
+    ${log ? `<div class="dc-log">${esc(log.how)}${log.killer ? ` <span class="muted small">(the game's log)</span>` : ""}</div>` : ""}
+    <ul class="dc-clues">${(D.clues || []).map((c) => `<li>${esc(c)}</li>`).join("")}</ul>
+    ${P.length > 1 ? `<svg viewBox="0 0 ${W} ${H}" class="dc-svg" preserveAspectRatio="none">${line("hull", "hull")}${line("shld", "shld")}${line("hp", "hp")}</svg>
+      <div class="small muted"><span class="fr-key hull"></span>hull <span class="fr-key shld"></span>shields <span class="fr-key hp"></span>your health · the last 30 s</div>` : ""}</div>`;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-dc]");
+  if (!b) return;
+  localStorage.setItem(DC_KEY, b.dataset.dc);
+  html("#tm-death", ""); html("#sh-death", "");
+});
 function renderTelemetry() {
   const T = S.telemetry, st = S.settings || {};
   const pill = $("#tm-pill");
@@ -345,10 +380,11 @@ function renderTelemetry() {
     return;
   }
   pill.textContent = "live"; pill.className = "pill good";
+  html("#tm-death", deathCard(T));
   const v = T.view, me = v.me || {}, sh = v.ship, p = v.perf, c = v.contract, tiles = [];
   if (sh) {
     tiles.push(tile(sh.name || "Ship", sh.health == null ? "-" : esc(pct(sh.health)),
-      `hull${sh.shields != null ? ` · shields ${sh.shields}%${sh.faces && sh.faces.length > 1 ? ` (${sh.faces.join(" / ")})` : ""}` : ""}${sh.mode ? ` · ${tmWord(sh.mode)}` : ""}`));
+      `hull${sh.shields != null ? ` · shields ${sh.shields}%${sh.faces && sh.faces.length > 1 ? ` (${sh.faces.join(" / ")})` : ""}` : ""}${sh.mode ? ` · ${tmWord(sh.mode)}` : ""}${sh.hits ? ` · ${hitText(sh.hits)}` : ""}`));
     if (sh.qt && sh.qt.state && sh.qt.state !== "off")
       tiles.push(tile("Quantum", esc(tmWord(sh.qt.state)),
         [sh.qt.dest, sh.qt.eta != null ? `ETA ${fmtEta(sh.qt.eta)}` : "", sh.qt.km != null ? `${fmtN(sh.qt.km)} km` : ""].filter(Boolean).join(" · ")));
@@ -424,6 +460,7 @@ function shGauge(k, v, gaugeId) {
 }
 function renderShip() {
   const T = S.telemetry, st = S.settings || {}, v = T && T.live && T.view, sh = v && v.ship;
+  html("#sh-death", deathCard(T));
   const pill = $("#sh-pill");
   pill.textContent = v ? "live" : "telemetry off"; pill.className = "pill " + (v ? "good" : "");
   $("#sh-mfd").hidden = shipView !== "mfd";
@@ -471,13 +508,16 @@ function renderShip() {
   });
   const off = (sh.power_off || []).filter((p) => p.startsWith("shield"));
   if (off.length && !warn.shld) alerts.push(`<div class="ship-alert">SHIELDS POWERED OFF</div>`);
+  const Hh = sh.hits;
+  if (Hh) alerts.unshift(`<div class="ship-alert ${Hh.kind === "energy" ? "" : "bad"}" title="${esc(HIT_TIP[Hh.kind])}">${HIT_NAME[Hh.kind]}${Hh.from ? ` · ${Hh.from.toUpperCase()}` : ""}${Hh.kind === "ballistic" ? `<small>through your shields</small>` : Hh.kind === "hull" ? `<small>shields down</small>` : ""}</div>`);
   const G = st.tm_gpws === false ? 0 : gpws(sh);
   if (G) alerts.unshift(`<div class="ship-alert bad ${G === 2 ? "blink" : ""}">${G === 2 ? "PULL UP" : "TERRAIN"}</div>`);
   html("#sh-alerts", alerts.join(""));
   shGauge("hull", sh.health, "#sh-hull-g");
   shGauge("shld", sh.shields, "#sh-shld-g");
   // shield faces in the game's order: front, back, left, right (1 = bubble, 2 = front/back, 4 = quadrants)
-  const F = sh.faces || [], face = (cls, name, x) => `<div class="face ${cls} ${lv(x)}">${x == null ? "-" : x + "%"}<small>${name}</small></div>`;
+  const hitFace = sh.hits && sh.hits.from;
+  const F = sh.faces || [], face = (cls, name, x) => `<div class="face ${cls} ${lv(x)} ${hitFace && hitFace === name.toLowerCase() ? "hitface" : ""}">${x == null ? "-" : x + "%"}<small>${name}${hitFace && hitFace === name.toLowerCase() ? " · HIT" : ""}</small></div>`;
   html("#sh-faces", `<div class="lab">SHIELD FACES</div>` + (sh.shields == null ? `<div class="bubble muted face">no shields</div>`
     : F.length <= 1 ? face("bubble", "bubble", F.length ? F[0] : sh.shields)
     : face("f", "FRONT", F[0]) + face("b", "BACK", F[1]) + (F.length >= 4 ? face("l", "LEFT", F[2]) + face("r", "RIGHT", F[3]) : "")
@@ -615,6 +655,7 @@ const MFD_RENDER = {
     const F = sh.faces || [], P = sh.power || {}, names = F.length >= 4 ? ["Front", "Back", "Left", "Right"] : F.length === 2 ? ["Front", "Back"] : ["Bubble"];
     return `<div class="mfd-rows"><div class="k">Hull</div><div class="v mfd-big ${lv(sh.health)}">${pct(sh.health)}</div>
         <div class="k">Shields</div><div class="v mfd-big ${lv(sh.shields)}">${sh.shields == null ? "none" : pct(sh.shields)}</div></div>`
+      + (sh.hits ? `<div class="mfd-h">TAKING</div><div class="${sh.hits.kind === "energy" ? "lv-warn" : "lv-bad"}">${esc(hitText(sh.hits))}</div><div class="small muted">${esc(HIT_TIP[sh.hits.kind])}</div>` : "")
       + (sh.shields == null ? "" : `<div class="mfd-h">FACES</div>` + names.map((n, i) => { const x = F.length ? F[i] : sh.shields;
         return `<div class="mfd-rows"><div class="k">${n}</div><div class="v ${lv(x)}">${pct(x)}</div></div>${mfdBar(x)}`; }).join(""))
       + (sh.power ? `<div class="mfd-h">POWER</div>` + rows([["Generators", onOff(P.shield_generators)], ["Emitters", onOff(P.shield_emitters)]]) : "");
@@ -2121,11 +2162,12 @@ function renderFlight() {
     <span class="fr-key fight"></span>fight <span class="fr-key clip"></span>OBS clip
     ${frZoom ? `<button class="small-btn" data-fr="all">Whole flight</button>` : ""}${F.live ? `<button class="small-btn" data-fr="reload">Refresh</button>` : ""}</span>`);
   frInfo();
-  table("#fr-fights", ["Fight", "When", "Length", "Hull#", "Shields (lowest)#", "Your health#", ""], F.fights.map((f, i) => {
+  table("#fr-fights", ["Fight", "When", "Length", "Fire", "Hull#", "Shields (lowest)#", "Your health#", ""], F.fights.map((f, i) => {
     const s = frFightStats(f), clip = (frCur.clips || []).findIndex((c) => c.start <= f.end && c.end >= f.start);
     const lost = (a) => (a ? (a[0] - a[2] > 0 ? `<span class="lv-bad">-${a[0] - a[2]}%</span>` : "no loss") : "-");
     return `<tr><td>${esc(f.reason || (s.died ? "Fight (you died)" : "Fight"))}${s.downed ? ' <span class="tag bad">downed</span>' : ""}${s.died ? ' <span class="tag bad">died</span>' : ""}</td>
-      <td>${clockAt(f.start)}</td><td>${durTxt(f.end - f.start)}</td><td class="num">${lost(s.hull)}</td>
+      <td>${clockAt(f.start)}</td><td>${durTxt(f.end - f.start)}</td>
+      <td class="small" title="${f.fire ? esc(HIT_TIP[f.fire]) : ""}">${f.fire ? esc(hitText({ kind: f.fire, from: f.side })) : `<span class="muted">-</span>`}</td><td class="num">${lost(s.hull)}</td>
       <td class="num">${s.shld ? `${s.shld[1]}%` : "-"}</td><td class="num">${lost(s.hp)}</td>
       <td><button class="small-btn" data-fr="zoom" data-fi="${i}">Zoom in</button>${clip >= 0 && frCur.clips[clip].playable ? ` <button class="small-btn primary" data-fr="clip" data-ci="${clip}" data-t="${f.start}">Play clip</button>` : ""}</td></tr>`;
   }), "No fights in this recording (by your Fight clip thresholds on the Clips tab).");

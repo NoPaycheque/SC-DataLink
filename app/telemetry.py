@@ -25,6 +25,7 @@ import re
 import threading
 import time
 
+from .hits import HitReader, Trail, death_clues
 from .perfdiag import PerfDoctor
 
 log = logging.getLogger(__name__)
@@ -318,6 +319,11 @@ class TelemetryClient(threading.Thread):
         self._contract: dict = {}
         self._memo: dict = {}
         self._fuel = FuelBurn()
+        self._hits = HitReader()           # ballistic / energy fire and from which side (hits.py)
+        self._hit_ship = None
+        self._trail = Trail()              # the last 30 s, for the death card
+        self._downed_at = 0.0
+        self.death: dict | None = None     # the death card: the latest death's clues and trail (until the next one)
         self._pushed = 0.0
         self._pushed_view = None
         self._bal_cand: tuple | None = None    # (value, since)
@@ -359,7 +365,7 @@ class TelemetryClient(threading.Thread):
         if status == "live" and not live:
             status = "connected - no data right now (loading, or the game is paused)"
         return {"status": status, "live": live, "view": self.view if live else None,
-                "diag": self.doctor.report() if live else None}
+                "diag": self.doctor.report() if live else None, "death": self.death}
 
     # ------------------------------------------------------------ thread
     def run(self):
@@ -456,6 +462,23 @@ class TelemetryClient(threading.Thread):
                 sh["fuel_h_min"] = left
         else:
             self._fuel.reset()
+        if sh is not None:
+            if sh.get("class") != self._hit_ship:
+                self._hits.reset()
+                self._hit_ship = sh.get("class")
+            hits = self._hits.feed(now, sh.get("health"), sh.get("shields"), sh.get("faces"))
+            if hits:
+                sh["hits"] = hits
+        else:
+            self._hit_ship = None
+        self._trail.feed(now, v, sh.get("hits") if sh else None)
+        if "actor_downed" in v["events"]:
+            self._downed_at = now
+        if "actor_dead" in v["events"]:
+            pts = self._trail.points
+            self.death = {"t": int(now * 1000), "clues": death_clues(pts, downed=now - self._downed_at < 300),
+                          "trail": [dict(p, t=round(p["t"] - now, 1)) for p in pts]}
+            self._pushed_view, self._pushed = None, 0.0     # show the card straight away
         if self.recorder is not None:
             try:
                 self.recorder.feed(frame, v["game"]["state"] == "in_game", bool(v["events"]))
