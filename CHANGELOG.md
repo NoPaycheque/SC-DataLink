@@ -4,6 +4,11 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.28.1] - 2026-12-25
+### Changed
+- **Updating internal documents on how releases and updates are handled in the future.** Each version now gets its GitHub release before work on the next version starts, so no release is ever published ahead of an unpublished one. `tools/release.py` refuses to publish if a newer version in this changelog has no release yet. The rule is in `docs/releasing.md`. Nothing in the app itself changed.
+- **Why:** 0.28.0 went out before 0.27.0 had a release page. Keeping the rule in the repository means it comes along to any computer the project is worked on.
+
 ## [0.28.0] - 2026-12-24
 ### Added
 - **"Is it me or the server?"** (Settings > Performance, and a line under Game FPS on Overview). Turn on *Game Telemetry Debug Info* in the game, and SC DataLink reads the game's own numbers over the last 20 seconds and says plainly what's holding the game back:
