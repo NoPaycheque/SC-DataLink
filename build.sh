@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
-# Builds dist/SCDataLink-x86_64.AppImage (one file that runs on most Linux distros). See docs/linux.md.
+# UNSUPPORTED: an experimental native Linux build, for people who want to try. See docs/linux.md.
+#
+# Star Citizen itself isn't a Linux game: it runs inside a Wine / Proton prefix. SC DataLink publishes no Linux build
+# and doesn't install anything into your prefix. This script builds dist/SCDataLink-x86_64.AppImage from the source
+# code; nobody checks that it still builds, so it may not.
+#
+#   ./build.sh
 #
 # Needs: python3 (3.10+) with venv and tkinter (Debian/Ubuntu: sudo apt install python3-venv python3-tk),
 #        curl, and either FUSE or APPIMAGE_EXTRACT_AND_RUN=1 for appimagetool.
-# GitHub builds this on every release (.github/workflows/linux.yml), so most people never need to.
 set -euo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")"
 ROOT="$(pwd)"
 PY="${PYTHON:-python3}"
 VERSION="$("$PY" -c 'import re; print(re.search(r"__version__ = \"([^\"]+)\"", open("app/__init__.py").read()).group(1))')"

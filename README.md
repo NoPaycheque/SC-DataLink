@@ -2,7 +2,7 @@
 
 # SC DataLink
 
-A companion app for **Star Citizen** on Windows, and now on Linux too (see below). It reads the game's `Game.log` while you play and shows what it finds on a live dashboard in your browser:
+A companion app for **Star Citizen** on Windows. It reads the game's `Game.log` while you play and shows what it finds on a live dashboard in your browser:
 - kills and deaths;
 - the players the game shows you (party, friends, crew, the fights you're in), and a **datalink with your group**: who
   destroyed a member's ship, a member's kills, deaths and downs, mining hauls - what you'd otherwise say over voice;
@@ -54,12 +54,10 @@ Full details: **[docs/terms-of-service.md](docs/terms-of-service.md)** and **[do
 The app updates itself. Each update is signed, and an update is only installed if its signature checks out.
 
 ### Linux
-Playing through Wine / Proton (LUG Helper, Lutris, Steam)? Build it yourself: clone the repository and run
-`./packaging/linux/run_from_source.sh`, or build an AppImage with `./packaging/linux/build_appimage.sh`. Releases only
-carry the Windows exe, but every change is built and started on Ubuntu automatically, so the Linux build is checked
-to work. It finds the game inside your Wine prefix. The FPS counter and screen reading are Windows-only for
-now (use MangoHud for FPS). Details and building it yourself: **[docs/linux.md](docs/linux.md)**. It's new, so
-reports from Linux players are very welcome.
+**Not supported.** Star Citizen isn't a Linux game: it runs inside a Wine / Proton prefix, and SC DataLink is a Windows
+app like the game. Releases carry only the Windows exe, and SC DataLink never installs itself into your prefix. If you
+want to experiment, you can run the exe in your own prefix, or try the unsupported `./build.sh`, which builds a native
+AppImage. Neither is tested. See **[docs/linux.md](docs/linux.md)**.
 
 ## What's inside
 | Tab | What it shows |

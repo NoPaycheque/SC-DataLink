@@ -21,7 +21,7 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
   - The banner's tagline says "group telemetry" instead of "squadron telemetry", so it doesn't echo CIG's *Squadron 42* name.
   - The exe's Windows file properties now say "unofficial companion app for Star Citizen" and carry the trademark line.
   - Fixed: the data docs said group intel is kept 30 days; it's been one day since 0.19.4.
-- **Linux: releases no longer carry an AppImage.** Linux players build it themselves (run from source, or `packaging/linux/build_appimage.sh`). GitHub still builds the AppImage and starts it on Ubuntu for **every** change (it used to be only for releases), so the Linux build is checked to work. **Why:** the Linux build is new and lightly tested, so it's offered as something to build, with a guarantee that it builds and starts, rather than as a published download.
+- **Linux is no longer supported.** Releases no longer carry an AppImage, and the Linux build on GitHub is turned off. There is one unsupported `build.sh` left in the repository for people who want to try a native build; `packaging/linux/run_from_source.sh` is gone. **Why:** Star Citizen isn't built for Linux. It runs inside a Wine / Proton prefix, so a companion app belongs in that same Windows world, and SC DataLink won't push itself into a player's prefix. See docs/linux.md.
 
 ## [0.27.0] - 2026-12-24
 ### Added

@@ -24,7 +24,7 @@ These docs are for whoever works on the code next, a person or an LLM. They expl
 | [pc-advisor.md](pc-advisor.md) | Settings → PC advisor: the on-request PC scan, every check and why it matters |
 | [telemetry.md](telemetry.md) | Star Citizen 5.0's official game telemetry: the protocol, what the app uses it for, and CIG's terms for it (local only; game actions only one per click) |
 | [clips.md](clips.md) | game clips through OBS's replay buffer: setup, automatic clips, the OBS WebSocket protocol |
-| [linux.md](linux.md) | running on Linux: the AppImage, running from source, what's Windows-only, the Linux CI |
+| [linux.md](linux.md) | Linux: not supported; the Wine prefix, the unsupported `build.sh` |
 | [releasing.md](releasing.md) | building, signing and publishing a release, and the antivirus-safe build |
 | [settings-and-data.md](settings-and-data.md) | adding a setting, or looking for where something is stored |
 | [testing.md](testing.md) | running and writing tests, replaying logs, testing safely next to the user's running app |

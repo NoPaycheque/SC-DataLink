@@ -86,7 +86,7 @@ class Updater:
     # ---------------------------------------------------------------- helpers
     @property
     def frozen(self) -> bool:
-        """A Windows exe that can install updates itself. On Linux (built by the player) it only says a new version
+        """A Windows exe that can install updates itself. On Linux (the unsupported build.sh) it only says a new version
         is out; nothing for Linux is in the signed manifest."""
         return bool(getattr(sys, "frozen", False)) and IS_WINDOWS
 
