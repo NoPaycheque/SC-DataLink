@@ -139,6 +139,17 @@ class StateTests(unittest.TestCase):
         self.assertIsNone(release.changelog_section("1.2.4", text))      # publish refuses without an entry
         self.assertIsNone(release.changelog_section("1.2", text))        # no prefix matches
 
+    def test_release_refuses_to_jump_past_an_unpublished_version(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("release", Path(__file__).resolve().parent.parent / "tools" / "release.py")
+        release = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(release)
+        text = "## [0.3.0] - x\n- c\n## [0.2.1] - x\n- b\n## [0.2.0] - x\n- a\n## [0.1.0] - x\n- old\n"
+        self.assertEqual(release.unpublished_between(["v0.2.0"], "0.3.0", text), ["0.2.1"])
+        self.assertEqual(release.unpublished_between(["v0.2.1", "v0.2.0"], "0.3.0", text), [])
+        self.assertEqual(release.unpublished_between(["v0.1.0", "v0.2.1"], "0.3.0", text), [])  # old gaps ignored
+        self.assertEqual(release.unpublished_between([], "0.1.0", text), [])
+
     def test_perf_samples_do_not_trigger_full_state_pushes(self):
         # Samples (every 2 s) travel as their own small event; resending all 1800 of them inside every
         # state push made the dashboard slower and slower over the first hour.

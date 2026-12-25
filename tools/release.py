@@ -81,6 +81,21 @@ def changelog_section(ver: str, text: str | None = None) -> str | None:
     return body or None
 
 
+def _vkey(v: str) -> tuple:
+    return tuple(int(x) for x in re.findall(r"\d+", v))
+
+
+def unpublished_between(published: list[str], ver: str, text: str | None = None) -> list[str]:
+    """CHANGELOG versions newer than the newest published release and older than `ver`: each one should have been
+    published before moving on (owner's rule, docs/releasing.md). Versions before the newest release are ignored."""
+    if text is None:
+        text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    pub = [_vkey(t) for t in published if re.fullmatch(r"v?\d+(\.\d+)*", t)]
+    newest = max(pub, default=())
+    return sorted({v for v in re.findall(r"^## \[(\d+(?:\.\d+)*)\]", text, re.M)
+                   if newest < _vkey(v) < _vkey(ver)}, key=_vkey)
+
+
 def sign_file(exe: Path, ver: str, notes: str, min_version: str | None = None, app: str = "SCDataLink",
               out_name: str = "manifest.json") -> Path:
     data = exe.read_bytes()
@@ -107,6 +122,12 @@ def publish(notes: str, skip_build: bool, required: bool = False):
         notes = changelog_section(ver)
         if not notes:
             sys.exit(f"CHANGELOG.md has no '## [{ver}] - <date>' section. Add what changed and why, then publish again.")
+    tags = subprocess.run(["gh", "release", "list", "--repo", repo, "--limit", "200", "--json", "tagName",
+                           "-q", ".[].tagName"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+    gap = unpublished_between(tags, ver)
+    if gap:
+        sys.exit(f"Not published yet: {', '.join(gap)}. Publish each version before moving on to the next "
+                 f"(docs/releasing.md), so no release jumps ahead of an unpublished one.")
     if not skip_build:
         run(["cmd", "/c", str(ROOT / "build.bat")])  # full path: bare names aren't searched in the cwd everywhere
     exe = ROOT / "dist" / "SCDataLink.exe"

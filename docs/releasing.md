@@ -6,7 +6,7 @@
 
 ## Every release
 1. **Make the change and add tests.** Run `.venv\Scripts\python.exe -m unittest discover -s tests -q`.
-2. **Bump `__version__`** in `app/__init__.py`.
+2. **Bump `__version__`** in `app/__init__.py`. **Only once the current version is published.** Never start a new version while the last one has no GitHub release, or a release ends up several versions ahead of an unpublished one. `release.py publish` refuses if a CHANGELOG version newer than the newest release has none.
 3. **Add a CHANGELOG.md entry** at the top. If there's an `## [Unreleased]` section, rename it to the new version:
    ```
    ## [0.15.1] - 2026-12-20
