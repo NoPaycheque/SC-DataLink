@@ -33,7 +33,8 @@ COOKIE = "scdl_phone"
 # What a phone may read and do (server.make_phone_handler). Everything else answers 403.
 PHONE_GET = ("/", "/index.html", "/favicon.ico", "/events", "/api/bootstrap")
 PHONE_POST = ("/api/game_action", "/api/game_actions")
-PHONE_SETTINGS = ("telemetry_on", "telemetry_passphrase_set", "ship_controls", "ship_layouts", "tm_notices", "tm_notice_sound")
+PHONE_SETTINGS = ("telemetry_on", "telemetry_passphrase_set", "ship_controls", "ship_layouts", "tm_notices", "tm_notice_sound",
+                  "tm_voice", "tm_gpws")
 
 
 HOME_NETWORKS = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))

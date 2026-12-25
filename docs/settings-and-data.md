@@ -23,6 +23,7 @@
 | `sessions\<start time>\*.jsonl` | `SessionStore.write` | This run's events by category: `combat`, `economy`, `mining`, `perf`, `servers` and `session`. Only the newest `keep_sessions` folders are kept |
 | `sessions\<start time>\captures\*.png` | `ScreenWatcher` | Death and injury screenshots |
 | `flights\<start>.sctm.gz` | `FlightRecorder` (recorder.py) | The flight recorder: the game's telemetry frames (5 a second, plus every frame with an event, only in game) in the Star Citizen SDK's capture format, gzip-compressed; one file per game run. The oldest go above `tm_record_keep_mb`. Never shared |
+| `flights\shareable\<start>-shareable.sctm.gz` | `FlightRecorder.export_shareable` | A copy of a recording made with **Save a copy to share**: no handle, aUEC balance, contract ids or server. Only made on a click, never deleted by the size limit; delete them yourself |
 | `flights\<start>.json` | `FlightRecorder.series` | The replay of a finished recording (one point a second, events, fights), so it opens at once next time. Safe to delete |
 | `identity.json` | `party.Identity` | This install's Ed25519 signing key for shared sightings. **Never sent anywhere** |
 | `party_peers.json` | `party.Pins` | Group members' public keys (trust on first use) |
@@ -65,6 +66,8 @@
 | `phone_access` | false | The Ship tab on paired phones over the home network (phone.py) |
 | `tm_notices` | true | Pop-ups for contract, objective, CrimeStat, location and armistice changes (telemetry) |
 | `tm_notice_sound` | false | ...with a short chime |
+| `tm_voice` | false | Say pop-ups, fuel and ground warnings out loud (the browser's speech) |
+| `tm_gpws` | true | Ground warning: TERRAIN / PULL UP from radar altitude and sink rate |
 | `tm_record` | false | The flight recorder (Replay tab). Opt-in: CIG's terms say to process only what the player chose |
 | `tm_record_keep_mb` | 1000 | The flight recorder's size limit (100-20000 MB) |
 | `phone_devices` | [] | Paired phones: `{id, hash, name, added, seen}`. Only a hash of each phone's key. Never sent to any page; only pairing adds one |

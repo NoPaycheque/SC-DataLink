@@ -103,6 +103,7 @@ function connect() {
     S.telemetry = JSON.parse(e.data);
     shipTrack();
     tmNotices(S.telemetry);
+    tmCallouts(S.telemetry);
     if (!visible()) return;
     if (activeTab === "overview") renderTelemetry();
     else if (activeTab === "ship") renderShip();
@@ -239,8 +240,42 @@ function chime(good) {
 }
 function notice(text, sev = "info") {
   if (!S || S.settings.tm_notices === false) return;
-  toast(text, sev); chime(sev !== "bad" && sev !== "warn");
+  toast(text, sev);
+  if (S.settings.tm_voice) say(text); else chime(sev !== "bad" && sev !== "warn");
 }
+// Spoken callouts: the browser's own speech, on this PC or the paired phone. Nothing leaves the device, and nothing
+// here sends anything to the game (advisory only, like the pop-ups).
+function say(text) {
+  if (!S || !S.settings.tm_voice || !window.speechSynthesis) return;
+  try { const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u); } catch (_) { /* no voices */ }
+}
+// Ground proximity, like an aircraft's GPWS: time to impact = height above the ground / sink rate. 2 = PULL UP,
+// 1 = TERRAIN, 0 = clear. Quiet when landed, in quantum, with no ground reading, or on a gear-down landing approach.
+function gpws(sh) {
+  if (!sh || sh.landed || sh.ralt == null || sh.vsi == null || sh.vsi >= -2) return 0;
+  if (sh.qt && ["aligning", "traveling"].includes(sh.qt.state)) return 0;
+  const gear = sh.gear === "deployed" || sh.gear === "deploying", tti = sh.ralt / -sh.vsi;
+  if (gear && sh.vsi > -15) return 0;
+  if (tti < 4 && sh.ralt < 600) return 2;
+  if (tti < 8 && sh.ralt < 1200) return 1;
+  return 0;
+}
+let gpwsLvl = 0, gpwsSaid = 0, fuelSaid = null;
+function tmCallouts(T) {
+  const v = T && T.live ? T.view : null, sh = v && v.ship;
+  const L = S.settings.tm_gpws === false ? 0 : gpws(sh), now = Date.now();
+  if (L === 2 && now - gpwsSaid > 2500) { say("Pull up"); gpwsSaid = now; }
+  else if (L === 1 && gpwsLvl === 0) say("Terrain");
+  gpwsLvl = L;
+  // hydrogen at this burn: one callout at 10 and one at 5 minutes, once the tank is half empty
+  const m = sh ? sh.fuel_h_min : null;
+  if (!sh || (m != null && m > 15)) fuelSaid = null;
+  if (m == null || sh.fuel_h > 50) return;
+  for (const t of [5, 10]) if (m <= t && (fuelSaid == null || fuelSaid > t)) {
+    fuelSaid = t; notice(`About ${m} minute${m === 1 ? "" : "s"} of hydrogen left at this burn`, "warn"); break;
+  }
+}
+const fuelLeft = (sh) => (sh && sh.fuel_h_min != null ? `~${sh.fuel_h_min} min at this burn` : "");
 function tmNotices(T) {
   const v = T && T.live ? T.view : null, me = v && v.me;
   if (!me) { tmN = null; return; }         // menu, loading, disconnected: start over without announcing
@@ -317,10 +352,10 @@ function renderTelemetry() {
     if (sh.qt && sh.qt.state && sh.qt.state !== "off")
       tiles.push(tile("Quantum", esc(tmWord(sh.qt.state)),
         [sh.qt.dest, sh.qt.eta != null ? `ETA ${fmtEta(sh.qt.eta)}` : "", sh.qt.km != null ? `${fmtN(sh.qt.km)} km` : ""].filter(Boolean).join(" · ")));
-    tiles.push(tile("Fuel", esc(pct(sh.fuel_h)), `hydrogen${sh.fuel_q != null ? ` · quantum ${sh.fuel_q}%` : ""}${sh.speed != null ? ` · ${fmtN(sh.speed)} m/s` : ""}`));
+    tiles.push(tile("Fuel", esc(pct(sh.fuel_h)), `hydrogen${fuelLeft(sh) ? ` ${fuelLeft(sh)}` : ""}${sh.fuel_q != null ? ` · quantum ${sh.fuel_q}%` : ""}${sh.speed != null ? ` · ${fmtN(sh.speed)} m/s` : ""}`));
   }
   if (v.me) {
-    tiles.push(tile("You", esc(pct(me.health)), [`oxygen ${pct(me.oxygen)}`, me.bpm ? `${me.bpm} bpm` : "",
+    tiles.push(tile("You", esc(pct(me.health)), [capTxt(me), `oxygen ${pct(me.oxygen)}`, me.bpm ? `${me.bpm} bpm` : "",
       tmWord(me.on), me.role && me.role !== "pilot" ? tmWord(me.role) : ""].filter(Boolean).join(" · ")));
     const where = (me.where || []);
     tiles.push(tile("Where", esc(where.length ? where[where.length - 1] : "-"),
@@ -342,6 +377,8 @@ function renderTmSettings() {
   $("#set-tm-on").checked = !!st.telemetry_on;
   $("#set-tm-notices").checked = st.tm_notices !== false;
   $("#set-tm-sound").checked = !!st.tm_notice_sound;
+  $("#set-tm-voice").checked = !!st.tm_voice;
+  $("#set-tm-gpws").checked = st.tm_gpws !== false;
   if (document.activeElement !== $("#set-tm-port")) $("#set-tm-port").value = st.telemetry_port || 2942;
   $("#set-tm-pass").placeholder = st.telemetry_passphrase_set ? "saved - paste a new one to change it" : "paste from the game";
   $("#tm-set-status").textContent = T ? T.status : "";
@@ -434,6 +471,8 @@ function renderShip() {
   });
   const off = (sh.power_off || []).filter((p) => p.startsWith("shield"));
   if (off.length && !warn.shld) alerts.push(`<div class="ship-alert">SHIELDS POWERED OFF</div>`);
+  const G = st.tm_gpws === false ? 0 : gpws(sh);
+  if (G) alerts.unshift(`<div class="ship-alert bad ${G === 2 ? "blink" : ""}">${G === 2 ? "PULL UP" : "TERRAIN"}</div>`);
   html("#sh-alerts", alerts.join(""));
   shGauge("hull", sh.health, "#sh-hull-g");
   shGauge("shld", sh.shields, "#sh-shld-g");
@@ -448,7 +487,7 @@ function renderShip() {
   if (sh.guns && sh.guns[1]) tiles.push(tile("Guns ready", `<span class="${sh.guns[0] < sh.guns[1] ? "lv-warn" : ""}">${sh.guns[0]}/${sh.guns[1]}</span>`, sh.preset || ""));
   if (sh.boost != null) tiles.push(tile("Boost", `<span class="${sh.boost_low ? "lv-bad" : lv(sh.boost)}">${sh.boost}%</span>`, sh.boost_low ? "too low to boost" : "afterburner reserve"));
   if (sh.speed != null) tiles.push(tile("Speed", `${fmtN(sh.speed)}`, `m/s${sh.g != null ? ` · ${sh.g} G` : ""}`));
-  tiles.push(tile("Fuel", `<span class="${lv(sh.fuel_h)}">${pct(sh.fuel_h)}</span>`, `hydrogen${sh.fuel_q != null ? ` · quantum ${sh.fuel_q}%` : ""}`));
+  tiles.push(tile("Fuel", `<span class="${lv(sh.fuel_h)}">${pct(sh.fuel_h)}</span>`, `hydrogen${fuelLeft(sh) ? ` ${fuelLeft(sh)}` : ""}${sh.fuel_q != null ? ` · quantum ${sh.fuel_q}%` : ""}`));
   if (sh.qt && sh.qt.state && !["off", "idle"].includes(sh.qt.state))
     tiles.push(tile("Quantum", esc(tmWord(sh.qt.state)), [sh.qt.dest, sh.qt.eta != null ? `ETA ${fmtEta(sh.qt.eta)}` : ""].filter(Boolean).join(" · ")));
   if ((sh.power_off || []).length) tiles.push(tile("Switched off", `<span class="lv-warn">${sh.power_off.length}</span>`, sh.power_off.map((p) => POWER_NAME[p] || p).join(", ")));
@@ -484,6 +523,7 @@ function meAlerts(me) {
   if (me.hunger != null && me.hunger < 20) add("HUNGRY");
   return a.join("");
 }
+const capTxt = (me) => (me.health_cap != null ? `max ${me.health_cap}% until treated` : "");
 const meGauge = (label, v, sub = "", k = "health") => `<div class="ship-gauge"><div class="label">${label}</div><div class="big ${cigLv(k, v)}">${v == null ? "-" : v + "%"}</div>
   <div class="bar"><i class="${cigLv(k, v)}" style="width:${v ?? 0}%"></i></div><div class="delta muted">${sub}</div></div>`;
 function meTiles(me) {
@@ -504,7 +544,7 @@ function renderSelf(v) {
   $("#sh-name").textContent = me.on === "eva" ? "EVA" : me.on === "seated" ? "Seated" : "On foot";
   html("#sh-sub", esc([(me.where || []).slice(-1)[0], me.armistice ? "armistice" : "", me.law].filter(Boolean).join(" · ")));
   html("#me-alerts", meAlerts(me));
-  html("#me-gauges", meGauge("HEALTH", me.health) + meGauge("BLOOD OXYGEN", me.oxygen, me.breathable === false ? "the air here isn't breathable" : "", "oxygen"));
+  html("#me-gauges", meGauge("HEALTH", me.health, capTxt(me)) + meGauge("BLOOD OXYGEN", me.oxygen, me.breathable === false ? "the air here isn't breathable" : "", "oxygen"));
   const c = v.contract;
   html("#me-tiles", meTiles(me) + (c ? tileHtml("Contract", esc(c.total ? `${c.done}/${c.total}` : "tracked"),
     [esc(c.title), esc(c.objective), c.ends ? `ends in ${cdSpan(c.ends)}` : ""].filter(Boolean).join(" · ")) : ""));
@@ -586,7 +626,7 @@ const MFD_RENDER = {
         q.eta != null && ["Arrival in", fmtEta(q.eta)], q.km != null && ["Distance", `${fmtN(q.km)} km`]])
         + (q.state === "aligning" ? `<div class="small muted">Spool ${q.spool}% · calibration ${q.cal}%</div>${mfdBar(Math.min(q.spool, q.cal))}` : "")
         : `<div class="muted">No quantum drive.</div>`)
-      + `<div class="mfd-h">FUEL</div>` + rows([["Hydrogen", `<span class="${cigLv("fuel", sh.fuel_h)}">${pct(sh.fuel_h)}</span>`], sh.fuel_q != null && ["Quantum", `<span class="${cigLv("fuel", sh.fuel_q)}">${pct(sh.fuel_q)}</span>`]])
+      + `<div class="mfd-h">FUEL</div>` + rows([["Hydrogen", `<span class="${cigLv("fuel", sh.fuel_h)}">${pct(sh.fuel_h)}</span>`], fuelLeft(sh) && ["Time left", esc(fuelLeft(sh))], sh.fuel_q != null && ["Quantum", `<span class="${cigLv("fuel", sh.fuel_q)}">${pct(sh.fuel_q)}</span>`]])
       + mfdBar(sh.fuel_h)
       + `<div class="mfd-h">SHIP</div>` + rows([["Mode", esc(sh.mode ? tmWord(sh.mode) + (sh.spooled === false ? " (spooling)" : "") : "-")],
         ["Landed", sh.landed ? "yes" : "no"], ["Lights", onOff(sh.lights)],
@@ -596,6 +636,7 @@ const MFD_RENDER = {
     const me = v.me;
     if (!me) return null;
     return `<div class="mfd-rows"><div class="k">Health</div><div class="v mfd-big ${cigLv("health", me.health)}">${pct(me.health)}</div></div>` + rows([
+      me.health_cap != null && ["Health max", `<span class="lv-warn">${me.health_cap}%</span> <span class="muted">until treated</span>`],
       ["Blood oxygen", `<span class="${cigLv("oxygen", me.oxygen)}">${pct(me.oxygen)}</span>`], ["Hydration", `<span class="${lv(me.thirst)}">${pct(me.thirst)}</span>`],
       ["Food", `<span class="${lv(me.hunger)}">${pct(me.hunger)}</span>`], me.temp != null && ["Body temperature", `<span class="${bodyLv(me.temp)}">${me.temp}&deg;C</span>`],
       me.bpm ? ["Heart rate", `${fmtN(me.bpm)} bpm`] : null, me.ext_temp != null && ["Outside", `${me.ext_temp}&deg;C`],
@@ -1825,6 +1866,8 @@ $("#set-wallet").onchange = (e) => saveSettings({ wallet_ocr: e.target.checked }
 $("#set-tm-on").onchange = (e) => saveSettings({ telemetry_on: e.target.checked });
 $("#set-tm-notices").onchange = (e) => saveSettings({ tm_notices: e.target.checked });
 $("#set-tm-sound").onchange = (e) => saveSettings({ tm_notice_sound: e.target.checked });
+$("#set-tm-voice").onchange = (e) => { saveSettings({ tm_voice: e.target.checked }); if (e.target.checked) { S.settings.tm_voice = true; say("Voice callouts on"); } };
+$("#set-tm-gpws").onchange = (e) => saveSettings({ tm_gpws: e.target.checked });
 // --- Phone or tablet (phone.py): pair a phone with a one-time QR code; it then gets the Ship tab only.
 let phoneSt = null, phoneQr = null, phoneAsked = false;
 async function phoneCall(action, id = "") {
@@ -2036,6 +2079,7 @@ function renderReplay() {
      <td class="num">${f.fights_n ?? ""}</td><td class="num small">${f.size < 1048576 ? Math.max(1, Math.round(f.size / 1024)) + "&nbsp;KB" : (f.size / 1048576).toFixed(1) + "&nbsp;MB"}</td>
      <td><button class="small-btn primary" data-fr="view" data-id="${esc(f.id)}">Replay</button>
        <button class="small-btn ghost" data-fr="show" data-id="${esc(f.id)}">Show in folder</button>
+       ${f.live ? "" : `<button class="small-btn ghost" data-fr="share" data-id="${esc(f.id)}" title="A copy without your handle, aUEC balance, contract ids or server, for sharing a fight">Save a copy to share</button>`}
        ${f.live ? "" : `<button class="small-btn ghost" data-fr="delete" data-id="${esc(f.id)}">Delete</button>`}</td></tr>`),
     frList.on ? "No recordings yet. Fly with the game's telemetry on, and your flights show up here." : "The flight recorder is off. Tick \"record my flights\" above to keep your flights for replays.");
 }
@@ -2115,6 +2159,8 @@ $("#tab-replay").addEventListener("click", async (e) => {
   if (!b) return;
   const id = b.dataset.id, a = b.dataset.fr;
   if (a === "view") openFlight(id);
+  else if (a === "share") { const r = await post("/api/flights", { action: "share", id });
+    if (r && r.ok) toast(`Saved ${r.file} without your handle, balance, contract ids or server`, "good"); else if (r) toast(r.error, "bad"); }
   else if (a === "show") { const r = await post("/api/flights", { action: "open", id }); if (r && r.ok === false) toast(r.error, "bad"); }
   else if (a === "delete") { if (!confirm("Delete this recording? This can't be undone.")) return;
     await post("/api/flights", { action: "delete", id }); if (frCur && frCur.flight.id === id) { frCur = null; $("#fr-view").hidden = true; } loadFlights(); }

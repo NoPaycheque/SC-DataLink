@@ -44,6 +44,7 @@ action." and "Do not automate gameplay, use bots or prohibited macros".
 | Telemetry never presses anything | `app/telemetry.py::TelemetryClient`, `app/fights.py::FightWatcher`, `app/core.py::Companion._telemetry_frame` | These only update the screen, or tell OBS to save a clip. None of them imports or calls `GameActions` |
 | "Is it me or the server?" is display only | `app/perfdiag.py::PerfDoctor` | Reads the game's debug numbers and returns text. No network or file access |
 | Game notices and the contract countdown are display only | `app/static/app.js::tmNotices` | Compares telemetry values and shows a pop-up; it never posts anything |
+| Ground warning, fuel time left and spoken callouts are display only | `app/static/app.js::tmCallouts`, `app/static/app.js::gpws`, `app/telemetry.py::FuelBurn` | Work out a warning from the player's own values and show or say it in the browser; they never post anything |
 | Mode layouts only change which buttons show | `app/game_actions.py` (`SHIP_LAYOUTS`), `app/static/app.js::renderShipControls` | The page switches the button set by ship mode; it never presses a button |
 
 **Tests:** `tests/test_tos_compliance.py::GameTelemetryTerms.test_game_actions_only_from_a_click` checks all of this
@@ -69,6 +70,7 @@ CIG: "Keep telemetry on the player's device and connected local peripherals… D
 |---|---|---|
 | Group code never sees telemetry | `app/party.py`, `app/nostr.py`, `app/state.py`, `app/intel.py`, `app/mining.py`, `app/servers.py`, `app/players.py` | None of these files mention telemetry, except the dashboard's local display hook `telemetry_info` in `state.py` |
 | Flight recordings stay on the PC | `app/recorder.py::FlightRecorder`, `app/core.py::Companion.flights_list`, `app/core.py::Companion.flight` | Written only to `flights/` in the data folder; read back only by the PC's dashboard. No network code in `recorder.py`. `/api/flights` isn't a phone route (`tests/test_phone.py`) |
+| A copy to share leaves out who the player is | `app/recorder.py::redact_frame`, `app/recorder.py::FlightRecorder.export_shareable` | Only on the player's click; handle, balance, contract ids, server and entity ids removed; written to `flights/shareable/`, never uploaded (`tests/test_recorder.py`) |
 | What telemetry is used for | `app/core.py::Companion._telemetry_view`, `app/core.py::Companion._telemetry_event`, `app/core.py::Companion._telemetry_frame`, `app/core.py::Companion._telemetry_balance` | The dashboard (`tm` message), death clips, fight clips, and the local wallet ledger. Nothing is put in the outbox |
 | The passphrase is a secret | `app/config.py::Settings.public` | Secrets are blanked and replaced by `*_set` before settings go to the dashboard |
 

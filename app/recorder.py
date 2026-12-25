@@ -13,7 +13,9 @@
   events, and the fights (found by running fights.FightWatcher over the frames again). The dashboard draws it.
 
 Everything stays in the app's data folder on this PC: nothing is shared or uploaded (CIG's terms, docs/telemetry.md).
-Reading a recording isn't a game action.
+Reading a recording isn't a game action. A recording holds the player's handle, aUEC balance and server, so **Save a
+copy to share** (`export_shareable`) writes `flights/shareable/<id>-shareable.sctm.gz` with those taken out; what the
+player does with that file is up to them.
 """
 from __future__ import annotations
 
@@ -36,6 +38,8 @@ FLUSH_EVERY_S = 10.0        # a recording being written stays readable up to thi
 SUFFIX = ".sctm.gz"
 ID_RE = re.compile(r"\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}")
 SERIES_VERSION = 1
+SHARE_DIR = "shareable"
+_ENTITY_ID = re.compile(r"_\d{6,}$")     # the game appends entity ids to seat, ship and weapon names
 
 
 def _varint(n: int) -> bytes:
@@ -97,6 +101,25 @@ def iter_messages(path: Path):
                 pos = 0
             if eof:
                 return
+
+
+def redact_frame(f) -> None:
+    """Takes what points to the player out of one TelemetryStreamResponse, in place: their handle, aUEC balance,
+    contract id, the server (shard) and the entity ids on names. Fights, vitals, places and the ship stay."""
+    if f.HasField("actor") and f.actor.HasField("state"):
+        st = f.actor.state
+        st.player_name, st.uec_balance = "", 0
+        st.seat_name = _ENTITY_ID.sub("", st.seat_name)
+        if st.HasField("tracked_contract") and st.tracked_contract.HasField("details"):
+            st.tracked_contract.details.contract_id = ""
+    if f.HasField("game") and f.game.HasField("debug"):
+        f.game.debug.ClearField("shard_id")
+        f.game.debug.ClearField("shard_name")
+    if f.HasField("vehicle") and f.vehicle.HasField("state"):
+        f.vehicle.state.name = _ENTITY_ID.sub("", f.vehicle.state.name)
+    if f.HasField("weapons"):
+        for w in f.weapons.weapons:
+            w.name = _ENTITY_ID.sub("", w.name)
 
 
 class FlightRecorder:
@@ -219,6 +242,31 @@ class FlightRecorder:
         p.unlink(missing_ok=True)
         p.with_name(rid + ".json").unlink(missing_ok=True)
         return True
+
+    def export_shareable(self, rid: str) -> Path | None:
+        """A copy of a recording without the player's handle, balance, contract ids or server (redact_frame), in
+        flights/shareable/. The same capture format, so it still replays here and in CIG's SDK tools."""
+        src = self.path(rid)
+        if not src:
+            return None
+        from .telemetry import load_schema  # noqa: PLC0415 - gRPC / protobuf are optional at import time
+        _, api, _ = load_schema()
+        out_dir = self.folder / SHARE_DIR
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out = out_dir / f"{rid}-shareable{SUFFIX}"
+        tmp = out.with_name(out.name + ".part")
+        with gzip.open(tmp, "wb", compresslevel=6) as fh:
+            for raw in iter_messages(src):
+                f = api.TelemetryStreamResponse()
+                try:
+                    f.ParseFromString(raw)
+                except Exception:  # noqa: BLE001 - a damaged message is left out rather than copied as it is
+                    continue
+                redact_frame(f)
+                data = f.SerializeToString()
+                fh.write(_varint(len(data)) + data)
+        tmp.replace(out)
+        return out
 
     def series(self, rid: str, fight_settings: dict) -> dict | None:
         """The replay of one recording (see build_series). Cached next to it once the recording is finished."""

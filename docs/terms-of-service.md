@@ -49,6 +49,8 @@ touches the game, the telemetry or the network.**
 | **Fight clips** and death clips (off by default): when the telemetry shows a fight or a death, ask **OBS** to save its replay buffer, and add a chapter marker to a running OBS recording | Saving a video is not a game action and touches nothing in the game; the telemetry stays on the PC. See [clips.md](clips.md) |
 | **Flight recorder** (Replay tab): keeps the player's own telemetry on disk to replay fights | CIG: "Keep telemetry on the player's device". The files stay in the app's data folder; nothing uploads or shares them, and the phone can't reach them. See [telemetry.md](telemetry.md) |
 | The Ship tab's **MFD** and **vitals** views | Display only, of the player's own ship and character, from documented telemetry fields |
+| **Ground warning, fuel time left, spoken callouts** (0.29.0) | Display and sound only, on the player's own screen: worked out from the player's own radar altitude, sink rate and fuel. The voice is the browser's own speech. Nothing is sent to the game or anywhere else, and nothing presses a button |
+| **Save a copy to share** of a flight recording (0.29.0) | Only when the player clicks it. The copy leaves out the handle, aUEC balance, contract ids and server, and stays in the data folder; whether to share it is the player's choice |
 | Uses community data: the Star Citizen Wiki for mining spawns, the exec hangar cycle | It's public data that doesn't come from the game |
 
 ## What SC DataLink does NOT do (removed in 0.19.4)

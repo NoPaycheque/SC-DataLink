@@ -826,7 +826,8 @@ class Companion:
             raw = changes["ship_layouts"] if isinstance(changes["ship_layouts"], dict) else {}
             changes["ship_layouts"] = {k: [a for a in v if isinstance(a, str) and NAME_RE.fullmatch(a)][:30]
                                        for k, v in raw.items() if k in SHIP_LAYOUTS and isinstance(v, list)}
-        for k in ("fight_clips", "fight_gunfire", "fight_markers", "tm_notices", "tm_notice_sound", "tm_record"):
+        for k in ("fight_clips", "fight_gunfire", "fight_markers", "tm_notices", "tm_notice_sound", "tm_voice", "tm_gpws",
+                  "tm_record"):
             if k in changes:
                 changes[k] = bool(changes[k])
         for k, lo, hi in (("clip_seconds", 10, 600), ("clip_delay", 5, 30), ("fight_foot_dmg", 2, 80),
@@ -961,9 +962,24 @@ class Companion:
         return {"ok": True, "flight": s, "clips": clips}
 
     def flight_action(self, action: str, rid: str = "") -> dict:
-        """POST /api/flights: delete one recording, or open the folder."""
+        """POST /api/flights: delete one recording, save a copy to share, or open the folder."""
         if action == "delete":
             return {"ok": self.recorder.delete(rid)}
+        if action == "share":   # a copy without the handle, balance, contract ids or server, shown in the folder
+            try:
+                p = self.recorder.export_shareable(rid)
+            except (OSError, ImportError) as e:
+                return {"ok": False, "error": str(e)}
+            if not p:
+                return {"ok": False, "error": "no such recording"}
+            try:
+                if IS_WINDOWS:
+                    subprocess.Popen(["explorer", "/select,", str(p)])
+                else:
+                    open_path(str(p.parent))
+            except OSError:
+                pass
+            return {"ok": True, "file": p.name}
         if action == "open":
             p = self.recorder.path(rid) if rid else None
             self.recorder.folder.mkdir(parents=True, exist_ok=True)

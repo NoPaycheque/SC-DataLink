@@ -67,6 +67,8 @@ DEFAULT_SETTINGS = {
     "telemetry_port": 2942,     # the game's local services port (grpc.client.server.port)
     "tm_notices": True,         # pop-ups for contract / objective / CrimeStat / location / armistice changes (dashboard only)
     "tm_notice_sound": False,   # ...with a short chime
+    "tm_voice": False,          # say pop-ups, fuel and ground warnings out loud (the browser's speech; dashboard only)
+    "tm_gpws": True,            # ground warning (TERRAIN / PULL UP) from radar altitude and sink rate (dashboard only)
     "tm_record": False,         # flight recorder: keep the telemetry on disk for replays (recorder.py; this PC only;
                                 # opt-in: CIG's terms say to process only what the player chose)
     "tm_record_keep_mb": 1000,  # ...the oldest recordings go above this size

@@ -20,6 +20,7 @@ CIG's terms decide what this module may do:
 from __future__ import annotations
 
 import logging
+import math
 import re
 import threading
 import time
@@ -36,6 +37,12 @@ PUSH_EVERY_SHIP = 0.25             # s - in a ship: hull / shields on the Ship t
 STALE_S = 5.0                      # s without a frame while connected: the stream is frozen (game loading / paused)
 BALANCE_STABLE_S = 3.0             # s a new balance must hold before it's recorded (see TelemetryClient._balance)
 _SEAT_ID = re.compile(r"_\d{6,}$")
+# Readings the game sends when it has none (seen in players' captures; community field notes, docs/telemetry.md):
+NO_READING = 1e30                  # radar altitude reads 3.4e38 (the largest float) with no ground under it
+ABSOLUTE_ZERO_C = -273.0           # outside temperature reads -273.15 in vacuum and for the first frames after spawning
+FUEL_WINDOW_S = 60.0               # fuel time left: the burn over the last minute...
+FUEL_MIN_S = 15.0                  # ...once it covers this long...
+FUEL_MIN_DROP = 0.003              # ...and the tank fell by at least 0.3 % in it (else: not burning, no estimate)
 
 
 def load_schema():
@@ -66,14 +73,22 @@ def _r(v, n: int = 0):
     return int(v) if n == 0 else v
 
 
+def _reading(v, n: int = 0):
+    """A rounded value, or None for the game's "no reading" (float max, NaN, infinity)."""
+    v = float(v)
+    return None if not math.isfinite(v) or abs(v) >= NO_READING else _r(v, n)
+
+
 def _name(loc) -> str:
     return loc.display_name or loc.id
 
 
-def frame_view(f, types, contract: dict) -> dict:
+def frame_view(f, types, contract: dict, memo: dict | None = None) -> dict:
     """One TelemetryStreamResponse -> the small dict the dashboard shows. `contract` keeps the tracked contract's
-    details between frames (the game sends them once per revision); it's updated in place."""
+    details between frames (the game sends them once per revision); it's updated in place. `memo` keeps the rest that
+    needs past frames (the healthy health maximum)."""
     v: dict = {}
+    memo = {} if memo is None else memo
     g = f.game
     v["game"] = {"state": _enum(types.GameState, g.state, "GAME_STATE_"), "menu": g.menu_open, "mode": g.game_mode or None}
     if g.HasField("debug"):
@@ -105,10 +120,21 @@ def frame_view(f, types, contract: dict) -> dict:
               "seat": _SEAT_ID.sub("", st.seat_name) or None, "crime": st.crime_stat,
               # the balance before the server sent the player is a placeholder 0
               "balance": int(st.uec_balance) if st.player_name else None,
-              "ext_temp": _r(a.environment.external_temperature), "breathable": a.environment.breathable_atmosphere,
+              # -273.15 means vacuum or no reading yet, not a temperature to warn about
+              "ext_temp": (None if a.environment.external_temperature <= ABSOLUTE_ZERO_C
+                           else _reading(a.environment.external_temperature)),
+              "breathable": a.environment.breathable_atmosphere,
               # on-foot vitals panel: local gravity (G), air pressure (atm) and radiation where you stand
               "gravity": _r(vit.gravity, 2), "pressure": _r(vit.pressure, 2),
               "rad": _r(a.environment.ambient_radiation_rate, 3)}
+        # An injury can lower the health maximum: "health" stays current / max (as CIG's viewer), and "health_cap" says
+        # how much of a healthy maximum is left (the highest maximum seen), shown as "MAX 80%" until healed.
+        hmax = vit.health.max
+        if hmax > 0:
+            memo["health_max"] = top = max(memo.get("health_max", 0.0), hmax)
+            cap = round(100 * hmax / top)
+            if cap < 99:
+                me["health_cap"] = cap
         if st.HasField("operator_mode"):
             me["mode"] = _enum(types.ActorOperatorMode, st.operator_mode, "ACTOR_OPERATOR_MODE_")
         if st.HasField("location"):
@@ -183,8 +209,8 @@ def frame_view(f, types, contract: dict) -> dict:
                                      "VEHICLE_COMPONENT_DEPLOYMENT_STATE_")
             # MFD pages (Ship tab): flight instruments and each flight assist
             if ins.HasField("altitude"):
-                ship["alt"] = _r(ins.altitude)
-            ship["ralt"], ship["vsi"] = _r(ins.radar_altitude), _r(ins.vertical_speed_indicator, 1)
+                ship["alt"] = _reading(ins.altitude)
+            ship["ralt"], ship["vsi"] = _reading(ins.radar_altitude), _reading(ins.vertical_speed_indicator, 1)
             ship["heading"], ship["atmo"] = _r(ins.heading) % 360, _r(ins.atmospheric_density, 2)
             # {assist: True on / False off}; assists the ship doesn't have are left out
             ship["ifcs"] = {fld.name[5:]: getattr(fl.settings, fld.name).active
@@ -229,6 +255,28 @@ def frame_view(f, types, contract: dict) -> dict:
     return v
 
 
+class FuelBurn:
+    """Minutes of hydrogen left at the current burn, from how fast the tank fell over the last minute. None while the
+    tank isn't falling (landed, coasting), just after refuelling or a ship change, or before there's enough to go by."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self._ship, self._s = None, []
+
+    def feed(self, t: float, ship, fuel: float) -> int | None:
+        if ship != self._ship or (self._s and fuel > self._s[-1][1] + 0.001):    # another ship, or refuelled
+            self._ship, self._s = ship, []
+        self._s.append((t, fuel))
+        while self._s and t - self._s[0][0] > FUEL_WINDOW_S:
+            self._s.pop(0)
+        t0, f0 = self._s[0]
+        if t - t0 < FUEL_MIN_S or f0 - fuel < FUEL_MIN_DROP:
+            return None
+        return max(0, round(fuel / ((f0 - fuel) / (t - t0)) / 60))
+
+
 # ------------------------------------------------------------------ client
 def fight_sample(v: dict, frame) -> dict:
     """What fights.FightWatcher needs from one frame: live (fight clips) and when replaying a recording (recorder.py)."""
@@ -268,6 +316,8 @@ class TelemetryClient(threading.Thread):
         self._lock = threading.Lock()
         self._bad_key = None          # (passphrase, port) the game refused: not retried until it changes
         self._contract: dict = {}
+        self._memo: dict = {}
+        self._fuel = FuelBurn()
         self._pushed = 0.0
         self._pushed_view = None
         self._bal_cand: tuple | None = None    # (value, since)
@@ -398,7 +448,14 @@ class TelemetryClient(threading.Thread):
         self.status = "live"
         self.last_frame = now
         self.frames += 1
-        v = frame_view(frame, types, self._contract)
+        v = frame_view(frame, types, self._contract, self._memo)
+        sh = v.get("ship")
+        if sh is not None and frame.vehicle.state.HasField("flight"):
+            left = self._fuel.feed(now, sh.get("class"), frame.vehicle.state.flight.instruments.hydrogen_fuel)
+            if left is not None:
+                sh["fuel_h_min"] = left
+        else:
+            self._fuel.reset()
         if self.recorder is not None:
             try:
                 self.recorder.feed(frame, v["game"]["state"] == "in_game", bool(v["events"]))

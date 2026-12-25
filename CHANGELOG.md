@@ -4,6 +4,17 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
+## [0.29.0] - 2026-12-25
+### Added
+- **Ground warning** (on by default; Settings > General): *TERRAIN*, then a blinking **PULL UP** on the Ship tab when you're descending fast close to the ground. It's worked out from your height above the ground and how fast you're sinking. Quiet when landed, in quantum, or landing with the gear down.
+- **Spoken callouts** (off by default): pop-ups, fuel and ground warnings said out loud in your browser's own voice, on the PC or your paired phone.
+- **Fuel time left:** "~12 min at this burn" under Fuel and on the MFD, from how fast your hydrogen fell over the last minute, with a pop-up at 10 and 5 minutes once the tank is half empty.
+- **Lost health maximum:** when an injury lowers your maximum health, the health gauge, the MFD and Overview say "max 80% until treated".
+- **Save a copy to share** (Replay tab): a copy of a recording without your handle, aUEC balance, contract ids or server, so you can share a fight without sharing who you are. It goes in `flights\shareable\` and is only made when you click.
+### Fixed
+- **Readings the game sends when it has none.** Radar altitude reads 3.4e38 with no ground below, and outside temperature reads -273.15 °C in space and just after spawning. They now show as no reading, so there's no absurd "above ground" figure and no cold warning on the Outside tile in space.
+- **Why:** we haven't been able to play-test since the holidays, so these come from what other open-source telemetry projects found in real sessions. No code was copied; they're credited in THIRD-PARTY-NOTICES.md.
+
 ## [0.28.1] - 2026-12-25
 ### Changed
 - **Updating internal documents on how releases and updates are handled in the future.** Each version now gets its GitHub release before work on the next version starts, so no release is ever published ahead of an unpublished one. `tools/release.py` refuses to publish if a newer version in this changelog has no release yet. The rule is in `docs/releasing.md`. Nothing in the app itself changed.

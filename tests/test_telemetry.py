@@ -108,6 +108,36 @@ def make_frame(seq=1, balance=12345, player="Test_Pilot", events=(), contract_re
 
 
 class FrameViewTests(unittest.TestCase):
+    def test_no_reading_values_are_left_out(self):
+        # seen in players' captures: float max for radar altitude with no ground, -273.15 C in vacuum / at spawn
+        f = make_frame()
+        f.vehicle.state.flight.instruments.radar_altitude = 3.4028234663852886e38
+        f.actor.environment.external_temperature = -273.15
+        v = frame_view(f, T, {})
+        self.assertIsNone(v["ship"]["ralt"])
+        self.assertIsNone(v["me"]["ext_temp"])
+        self.assertEqual(frame_view(make_frame(), T, {})["ship"]["ralt"], 310)
+
+    def test_an_injury_lowering_the_health_maximum(self):
+        memo = {}
+        frame_view(make_frame(), T, {}, memo)                       # healthy: max 100
+        self.assertNotIn("health_cap", frame_view(make_frame(), T, {}, memo)["me"])
+        f = make_frame()
+        f.actor.vitals.health.current, f.actor.vitals.health.max = 80, 80
+        me = frame_view(f, T, {}, memo)["me"]
+        self.assertEqual((me["health"], me["health_cap"]), (100, 80))  # full of what's left; 80 % of a healthy max
+
+    def test_fuel_time_left_at_this_burn(self):
+        fb = telemetry.FuelBurn()
+        self.assertIsNone(fb.feed(0, "ship", 0.50))
+        self.assertIsNone(fb.feed(10, "ship", 0.49))                # not long enough to go by yet
+        self.assertEqual(fb.feed(20, "ship", 0.48), 8)              # 1 % per 10 s: 48 % lasts 480 s
+        self.assertIsNone(fb.feed(25, "ship", 0.90))                # refuelled: start over
+        self.assertIsNone(fb.feed(25, "other", 0.40))               # another ship: start over
+        for t in range(26, 100):
+            left = fb.feed(t, "other", 0.40)                        # not burning: no estimate
+        self.assertIsNone(left)
+
     def test_full_frame(self):
         v = frame_view(make_frame(contract_rev=1), T, {})
         self.assertEqual(v["game"], {"state": "in_game", "menu": False, "mode": "SC_Default"})

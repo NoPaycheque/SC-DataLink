@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from app.recorder import SUFFIX, FlightRecorder, build_series, iter_messages
+from app.recorder import SHARE_DIR, SUFFIX, FlightRecorder, build_series, iter_messages
 from app.sctelemetry import api_pb2
 from app.sctelemetry import types_pb2 as T
 from tests.test_telemetry import make_frame
@@ -59,6 +59,33 @@ class RecorderTests(unittest.TestCase):
         first = api_pb2.TelemetryStreamResponse.FromString(msgs[0])
         self.assertEqual(first.vehicle.state.name, "Drake Cutlass Black")
         self.assertEqual(raw[0], len(msgs[0]) & 0x7F | (0x80 if len(msgs[0]) > 127 else 0))   # length-delimited
+
+    def test_a_copy_to_share_leaves_out_the_handle_balance_and_server(self):
+        def tagged():
+            for f in frames(20):
+                f.vehicle.state.name = "Drake Cutlass Black_1234567890"
+                f.actor.state.tracked_contract.revision = 1
+                f.actor.state.tracked_contract.details.contract_id = "c-42"
+                f.actor.state.tracked_contract.details.title = "Deliver cargo"
+                yield f
+        self.feed(tagged())
+        rid = self.rec.recording
+        self.rec.end()
+        out = self.rec.export_shareable(rid)
+        self.assertEqual(out.parent.name, SHARE_DIR)
+        msgs = [api_pb2.TelemetryStreamResponse.FromString(m) for m in iter_messages(out)]
+        self.assertEqual(len(msgs), len(list(iter_messages(self.rec.path(rid)))))
+        for f in msgs:
+            self.assertEqual((f.actor.state.player_name, f.actor.state.uec_balance), ("", 0))
+            self.assertEqual(f.actor.state.tracked_contract.details.contract_id, "")
+            self.assertEqual(f.actor.state.tracked_contract.details.title, "Deliver cargo")
+            self.assertFalse(f.game.debug.HasField("shard_id") or f.game.debug.HasField("shard_name"))
+            self.assertEqual(f.vehicle.state.name, "Drake Cutlass Black")
+            self.assertEqual(f.actor.state.seat_name, "Seat_Pilot")
+        raw = out.read_bytes()
+        self.assertNotIn(b"Test_Pilot", gzip.decompress(raw))
+        self.assertEqual([x["id"] for x in self.rec.list()], [rid])   # the copy isn't listed as another flight
+        self.assertIsNone(self.rec.export_shareable("../nope"))
 
     def test_events_are_always_kept(self):
         self.feed(frames(4, events=lambda i: (T.GameEvent.GAME_EVENT_TYPE_ACTOR_DOWNED,) if i == 2 else ()))
