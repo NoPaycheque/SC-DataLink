@@ -69,6 +69,7 @@ AppImage. Neither is tested. See **[docs/linux.md](docs/linux.md)**.
 | Economy | Where your money goes: purchases, your balance (read off the mobiGlas), claims, repairs and refuels, other income, what each of your ships has cost you in losses and claims, contracts |
 | Blueprints | Every blueprint you've received, kept across sessions |
 | Performance | Game CPU and RAM, FPS per level, system info, switches for the FPS counter and live charts |
+| Shipyard | A ship builder: pick a ship, swap guns, missiles and components, and see DPS, alpha, shields, power and quantum speed change against stock. Only parts that fit are offered, with the cheapest shop for each. Save builds on your PC or copy a build code for Discord. Community data from the Star Citizen Wiki, never the game's files |
 | Mining | Signature decoding, the group mining tally, what spawns where and the ore finder |
 | Clips | OBS replay buffer, automatic clips and a browser for your recent clips |
 | Ask | Optional, experimental: a small AI on your own graphics card that answers from the app's help, its mining data and your session. An 880 MB download only if you want it; nothing you ask leaves your PC |
@@ -127,7 +128,7 @@ Everything stays on your PC, in `%LOCALAPPDATA%\SCDataLink\`. That's your settin
 The app only goes online for these (it never contacts RSI's website or game services):
 - group messages, which are encrypted;
 - update checks with GitHub;
-- fresh mining spawn data from this repository on GitHub;
+- fresh mining spawn data and Shipyard ship data from this repository on GitHub;
 - RivaTuner installs, only if you agree.
 
 ## Build from source

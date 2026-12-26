@@ -36,6 +36,7 @@ from .servers import LOG_SCOPES, ServerHistory
 from .game_actions import NAME_RE, SHIP_LAYOUTS, GameActions
 from .telemetry import DEFAULT_PORT as TELEMETRY_PORT, TelemetryClient
 from .ai import AiPack, build_brief
+from .shipyard import ShipBuilds, ShipData
 from .fights import FightWatcher
 from .recorder import FIGHT_KEYS, FlightRecorder
 from .phone import PHONE_SETTINGS, PhoneAccess
@@ -136,6 +137,9 @@ class Companion:
         self.state.mining_view = self.mining_info
         # The optional AI helper (Ask tab, ai.py): model files downloaded only on a click, served to this PC's browser.
         self.ai = AiPack(self.root / "ai")
+        # The Ships tab (shipyard.py): community ship data (refreshed from GitHub daily) and the player's own builds.
+        self.ship_data = ShipData(self.root / "ship_data.json")
+        self.ship_builds = ShipBuilds(self.root / "ship_builds.json", self.ship_data)
         self.state.mining_remote = self.mining_remote
         self.intel = IntelLedger(self.root / "intel.json")
         self.state.intel = self.intel
@@ -1014,6 +1018,23 @@ class Companion:
                             short=short)
         brief["engine"] = self.ai.engine_config(model) if model else None
         return {"ok": True, **brief}
+
+    def ships_info(self) -> dict:
+        """GET /api/ships_info: the data's version, the ship you're flying (to pick it first) and your builds.
+        Also asks for a fresher data file from GitHub (at most once a day, in the background)."""
+        self.ship_data.refresh_later()
+        cur = self._current_ship_class() or ""
+        ships = self.ship_data.data.get("ships", {})
+        match = cur if cur in ships else next((c for c in ships if c.lower() == cur.lower()), None)
+        return {**self.ship_data.info(), "current": match, "builds": self.ship_builds.list()}
+
+    def ship_build_action(self, action: str, build=None, bid: str = "") -> dict:
+        """POST /api/ship_builds: save / delete one of your builds. They stay in the data folder."""
+        if action == "save":
+            return self.ship_builds.save(build or {})
+        if action == "delete":
+            return self.ship_builds.delete(bid)
+        return {"ok": True, "builds": self.ship_builds.list()}
 
     def clips_list(self) -> dict:
         """GET /api/clips_list: the newest videos in OBS's recording folder (the Clips tab's browser)."""

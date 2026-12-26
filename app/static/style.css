@@ -460,3 +460,20 @@ details > summary { cursor: pointer; padding: 2px 0; }
 .ai-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 13px; }
 .bad-text { color: var(--bad, #e5534b); }
 .good-text { color: var(--good, #3fb950); }
+
+/* Shipyard tab */
+.sy-layout { display: grid; grid-template-columns: 290px 1fr; gap: 14px; align-items: start; }
+@media (max-width: 900px) { .sy-layout { grid-template-columns: 1fr; } }
+.sy-picker { width: 100%; margin-top: 8px; height: 360px; }
+#sy-search { width: 100%; box-sizing: border-box; }
+.sy-slots select { max-width: 340px; width: 100%; }
+.sy-slots tr.sy-changed td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.sy-split { display: flex; height: 18px; border-radius: 6px; overflow: hidden; margin: 0 0 10px; font-size: 11px; }
+.sy-dmg { display: flex; align-items: center; padding: 0 6px; white-space: nowrap; overflow: hidden; color: #fff; background: var(--text-2); }
+.sy-physical { background: #b7791f; } .sy-energy { background: #2b6cb0; } .sy-distortion { background: #6b46c1; }
+.sy-actions { margin: 4px 0 8px; } #sy-name { width: 200px; }
+.sy-shops { display: flex; gap: 30px; margin-top: 6px; flex-wrap: wrap; }
+.sy-slots td:nth-child(3) { min-width: 330px; }
+.sy-slots select { max-width: none; }
+#sy-builds a { color: var(--accent); text-decoration: none; font-weight: 500; }
+#sy-builds a:hover { text-decoration: underline; }

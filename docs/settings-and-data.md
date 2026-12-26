@@ -15,6 +15,8 @@
 | `usercfg_backups/` | `UserCfg.save` (usercfg.py) | A copy of the game's USER.cfg before each change from Settings → Game settings (the newest 20) |
 | `mining.json` | `MiningLedger` (mining.py) | Rocks you scanned `{scans: [...]}` (newest 2000), and the group mining log `{group: [...]}` (yours and your group's found / mined records, newest 5000). Not in any log: keep it |
 | `intel.json` | `IntelLedger` (intel.py) | Group intel `{records: [...]}`: whose ships were hit by whom, yours and your group's, one day (`intel.KEEP_S`; newest 4000). See [intel.md](intel.md) |
+| `ship_data.json` | `ShipData.refresh` | The latest Shipyard data from GitHub (`app/data/ships.json`), at most a day old. Used when newer than the bundled copy; safe to delete |
+| `ship_builds.json` | `ShipBuilds` | Your saved Shipyard builds (at most 300): name, ship, the parts you changed. Not in any log: keep it |
 | `mining_data.json` | `MiningData.refresh` | The latest spawn data from GitHub (`app/data/mining.json`), at most a day old. Used when newer than the bundled copy; safe to delete |
 | `wallet.json` | `WalletLedger` (wallet.py) | Balance readings off the mobiGlas `[{ts, value, opened, first}]` and screens seen `[{ts, last, kind: claim_screen / claim_done / expedite / landing, vehicle, fee, location, prices}]`. Not in any log, so never rebuilt: keep it |
 | `server_history.json` | `ServerHistory.save` | Per-`LogBackups`-file results: visits, errors, players, ships, prices. Dropped when `CACHE_VERSION` or the app version changes |

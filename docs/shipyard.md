@@ -1,0 +1,62 @@
+# Shipyard (app/shipyard.py, app/static/shipyard.js)
+
+> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
+> (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
+
+A ship builder: pick a ship, swap its guns, missiles and components, and see what that does to its DPS, shields,
+power and quantum speed. It works like the community loadout sites, but on SC DataLink's own copy of the data, so it
+works offline and keeps your builds on your PC.
+
+## For players
+- **Shipyard tab.** The ship you're flying (from the log) is picked first. Search by name, maker or role.
+- **Each slot** shows its size and what's fitted; the drop-down lists only parts that fit there (size, type, and
+  ship-only parts only on their own ship), strongest first. Changed slots are highlighted, and each total shows the
+  difference from the stock loadout.
+- **Totals:** pilot DPS and alpha (one shot of every pilot gun), turret DPS, missiles and their damage, shield HP and
+  regen, hull, speed, quantum speed, power, and the pilot guns' damage split (physical / energy / distortion).
+- **Power** is the draw of the parts listed against what the power plants make. Other systems (thrusters, life
+  support) draw too, so treat it as a guide, not the game's own power screen.
+- **Where to buy:** the cheapest shop for each part, and where to buy or rent the ship, from UEX Corp's prices.
+- **Builds:** *Save build* keeps it in your data folder. *Copy build code* gives a short code (`SCDL1:...`) to paste
+  in Discord; *Paste a build code* opens one. Nothing is shared any other way.
+- **The numbers are community data,** so a new patch can change things before the data catches up. The tab says which
+  game version the data is from.
+
+## Where the data comes from, and why not the game files
+- **The Star Citizen Wiki's game data** (api.star-citizen.wiki): every vehicle's hardpoints with sizes and stock
+  parts, and every ship component's numbers. The wiki asks to be credited and allows non-commercial use; SC DataLink
+  is free, and the tab credits it. Shop prices are **UEX Corp**'s (uexcorp.space), as the wiki relays them.
+- **SC DataLink never reads the game's files** (`Data.p4k`), even though the data would stay on the PC. The EULA
+  forbids software that "collects information from or through the Game"; keeping it local doesn't change that, and
+  [terms-of-service.md](terms-of-service.md) rules out game files. Community sites do that extraction themselves; we
+  use their published result, like the mining data.
+- We don't copy other loadout sites' data either (no API, their own terms).
+
+## Updating the data each patch
+- `tools/update_ship_data.py` reads the wiki's item lists (guns, missiles, racks, shields, power plants, coolers,
+  quantum drives, radars) and every vehicle's page (~320 requests, one at a time with a pause) and writes
+  `app/data/ships.json`. `--cache DIR` keeps the raw answers while working on the tool; `--only NAME ...` for a few
+  ships.
+- **Per patch:** run it, check the diff, commit and push to `main`. Players get it without a new release: the app
+  fetches `app/data/ships.json` from GitHub (raw.githubusercontent.com) **at most once a day**, when the Shipyard tab
+  is opened, and uses it if its `game_version` is newer. The copy is kept as `ship_data.json` in the data folder.
+
+## For developers
+- `app/data/ships.json`: `{game_version, built, source, prices, ships: {class: ship}, items: {class: item}}`.
+  - ship: `n` name, `m` maker, `role`, `career`, `size`, `ground`, `crew`, `hp`, `shp` (stock shields), `scm`, `max`,
+    `boost`, `pitch`/`yaw`/`roll`, `cargo`, `hfuel`, `qfuel`, `pgen`, `dps` (the wiki's stock totals), `pt` (port
+    tags), `buy`/`rent` (`[shop, system, aUEC]`), `slots`.
+  - slot: `id` (the wiki's port path), `g` group (Pilot, a turret, Missiles, Components), `l` label, `k` kind (gun,
+    rack, shield, power, cooler, qd, radar), `s` [min, max] size, `i` stock part, `lock` (can't be changed), `pf` (a turret
+    the pilot can slave: counted in pilot DPS, as on the wiki), `pt` (port tags); racks also `mi` stock missile, `mc` count, `ms` missile size.
+  - item: `k`, `n`, `s` size, `m` maker, `g` grade, `c` class, `tags` (only fits ports with these tags), `pw` power
+    draw, `buy`; guns `wt`, `dmg` per type, `alpha`, `dps`, `rpm`, `rng`, `spd`, `ammo`; missiles `dmg`, `sig`,
+    `lock`, `spd`, `rng`; racks `mc`, `ms`; shields `hp`, `regen`, `delay`, `down`; power `gen`; coolers `cool`;
+    quantum drives `qspd` (Mm/s), `spool`, `cd`, `fuel`.
+- `ShipData`: loads the bundled file or the newer cached one; `refresh()` / `refresh_later()`.
+- `ShipBuilds`: `ship_builds.json`, at most 300 builds; `save()` keeps only a known ship and slot / part names that
+  look like class names.
+- Routes: `GET /api/ships_data` (the file as is), `GET /api/ships_info` (version, the ship you're flying, your
+  builds), `POST /api/ship_builds` (`save` / `delete` / `list`). Not on the phone.
+- `tests/test_shipyard.py`.

@@ -301,6 +301,17 @@ def make_handler(app: "Companion"):
                 return self._json(app.advisor_last())
             if path == "/api/mining_places":
                 return self._json(app.mining_places())
+            if path == "/api/ships_data":                  # the Ships tab's data file (community data, not the game)
+                data = app.ship_data.raw
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(data)
+                return None
+            if path == "/api/ships_info":
+                return self._json(app.ships_info())
             if path == "/api/mining_find":                 # ?ore=Quantainium (Raw)&group=Ship Mining
                 q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
                 return self._json(app.mining_find(q.get("ore", ""), q.get("group", "")))
@@ -345,6 +356,9 @@ def make_handler(app: "Companion"):
             if path == "/api/ai_brief":                    # the notes for one question (nothing goes online)
                 return self._json(app.ai_brief(str(body.get("q") or ""), str(body.get("model") or ""),
                                                bool(body.get("short"))))
+            if path == "/api/ship_builds":                 # save / delete a build (kept on this PC)
+                return self._json(app.ship_build_action(str(body.get("action", "")), body.get("build"),
+                                                        str(body.get("id") or "")))
             if path == "/api/flights":
                 return self._json(app.flight_action(str(body.get("action", "")), str(body.get("id") or "")))
             if path == "/api/exec_sync":

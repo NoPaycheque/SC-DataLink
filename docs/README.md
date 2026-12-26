@@ -19,6 +19,7 @@ These docs are for whoever works on the code next, a person or an LLM. They expl
 | [../AUDIT.md](../AUDIT.md) | auditing the app, or adding a feature that touches the game, telemetry or network: where each Terms of Service rule lives in the code, and its test |
 | [terms-of-service.md](terms-of-service.md) | **read before adding a feature**: what the app may read, share and never do (Star Citizen EULA / ToS) |
 | [intel.md](intel.md) | group intel: who hit a member today and the threat board (Group tab), and how those records are shared |
+| [shipyard.md](shipyard.md) | the Shipyard tab: the ship builder, where its data comes from (and updating it each patch) |
 | [mining.md](mining.md) | the Mining tab: signature decoding, spawn data per location (and updating it each patch), reading the mining HUD |
 | [usercfg.md](usercfg.md) | the game's USER.cfg settings on Settings → Performance: what the game accepts, how "applied / ignored" is read from Game.log |
 | [pc-advisor.md](pc-advisor.md) | Settings → PC advisor: the on-request PC scan, every check and why it matters |

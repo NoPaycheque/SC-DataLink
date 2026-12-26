@@ -53,7 +53,8 @@ touches the game, the telemetry or the network.**
 | **Ground warning, fuel time left, spoken callouts** (0.29.0) | Display and sound only, on the player's own screen: worked out from the player's own radar altitude, sink rate and fuel. The voice is the browser's own speech. Nothing is sent to the game or anywhere else, and nothing presses a button |
 | **Ballistic / energy fire, hit side, death card** (0.29.0) | Display only, from the player's own ship's hull, shield and vitals values and the player's own death in the log. Nothing about other players: the log's killer is shown only where the game's own death screen names them |
 | **Save a copy to share** of a flight recording (0.29.0) | Only when the player clicks it. The copy leaves out the handle, aUEC balance, contract ids and server, and stays in the data folder; whether to share it is the player's choice |
-| Uses community data: the Star Citizen Wiki for mining spawns, the exec hangar cycle | It's public data that doesn't come from the game |
+| **Shipyard** (0.29.0): a ship builder showing DPS, shields, power and shop prices for the parts you pick | Community data (the Star Citizen Wiki's published game data, UEX Corp's prices), never the game's files: the EULA's "collects information from or through the Game" doesn't depend on whether the data is shared, so `Data.p4k` stays untouched. Display only; builds stay on the PC unless the player copies a code. See [shipyard.md](shipyard.md) |
+| Uses community data: the Star Citizen Wiki for mining spawns and ships, the exec hangar cycle | It's public data that doesn't come from the game |
 
 ## What SC DataLink does NOT do (removed in 0.19.4)
 - **Log lines naming players or ships the game doesn't show you:** elevator riders, entity clean-up, animation and

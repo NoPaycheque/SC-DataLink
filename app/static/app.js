@@ -172,7 +172,7 @@ function render() {
      perf: renderPerf, mining: renderMining, raw: renderRaw, general: renderSettings, history: renderSettings,
      gamecfg: () => { if (ucfg === null) loadUcfg(); },
      advisor: () => { if (adv === undefined) loadAdvisor(); },
-     clips: () => renderClips(S.settings), replay: renderReplay, ask: renderAsk }[view()] || (() => {}))();
+     clips: () => renderClips(S.settings), replay: renderReplay, ask: renderAsk, shipyard: renderShipyard }[view()] || (() => {}))();
 }
 
 // The Ask tab's AI helper (ai.js, WebLLM) is a separate module, loaded the first time the tab is opened: its library
@@ -184,6 +184,16 @@ function renderAsk() {
     askMod = import("/static/ai.js").then((m) => { m.init({ $, html, esc, post, toast }); return m; })
       .catch((e) => { html("#ai-setup", `<p class="bad-text">The AI helper couldn't start: ${esc(e.message)}</p>`); askMod = null; });
   } else askMod.then((m) => m && m.show());
+}
+
+// The Shipyard tab (shipyard.js) is loaded the first time it's opened: its data file is a few MB.
+let yardMod = null;
+function renderShipyard() {
+  if (PHONE) return;
+  if (!yardMod) {
+    yardMod = import("/static/shipyard.js").then((m) => { m.init({ $, html, esc, post, toast }); return m; })
+      .catch((e) => { html("#sy-main", `<p class="bad-text">The shipyard couldn't start: ${esc(e.message)}</p>`); yardMod = null; });
+  }
 }
 
 function renderStatus() {

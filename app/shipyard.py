@@ -1,0 +1,177 @@
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
+"""The Ships tab's data: every ship's hardpoints and stock loadout, and every ship component's numbers (docs/ships.md).
+
+It comes from the Star Citizen Wiki's public game data (api.star-citizen.wiki), packed into app/data/ships.json by
+tools/update_ship_data.py once per patch; shop prices are UEX Corp's, as the wiki relays them. **Nothing is read
+from the game.** Like the mining data, the app refreshes the file from this project's GitHub at most once a day, so
+a new patch's numbers arrive without a new release.
+
+The player's own builds are kept in the data folder (ship_builds.json). They never leave the PC: a build is shared
+only by the player copying its code by hand.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import sys
+import threading
+import time
+import urllib.request
+from pathlib import Path
+
+log = logging.getLogger(__name__)
+
+DATA_URL = "https://raw.githubusercontent.com/NoPaycheque/SC-DataLink/main/app/data/ships.json"
+REFRESH_S = 24 * 3600
+MAX_BUILDS = 300
+MAX_SLOTS = 400
+_ID = re.compile(r"^[\w.\-]{1,120}$")
+
+
+def _bundled_path() -> Path:
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+    return base / "app" / "data" / "ships.json"
+
+
+class ShipData:
+    """app/data/ships.json, or the newer copy fetched from GitHub (kept in the app's data folder)."""
+
+    def __init__(self, cache: Path, bundled: Path | None = None, opener=None):
+        self.cache = cache
+        self._open = opener or urllib.request.urlopen
+        self._lock = threading.Lock()
+        self._refreshing = False
+        self.raw, self.data = self._load(bundled or _bundled_path())
+        raw, newer = self._load(cache)
+        if newer and self._key(newer) > self._key(self.data):
+            self.raw, self.data = raw, newer
+
+    @staticmethod
+    def _load(p: Path) -> tuple[bytes, dict]:
+        try:
+            raw = p.read_bytes()
+            d = json.loads(raw.decode("utf-8"))
+            if isinstance(d.get("ships"), dict) and isinstance(d.get("items"), dict):
+                return raw, d
+        except (OSError, ValueError, AttributeError):
+            pass
+        return b'{"ships":{},"items":{}}', {"ships": {}, "items": {}}
+
+    @staticmethod
+    def _key(d: dict) -> tuple:
+        return (str(d.get("game_version") or ""), str(d.get("built") or ""))
+
+    @property
+    def version(self) -> str:
+        return str(self.data.get("game_version") or "?")
+
+    def info(self) -> dict:
+        d = self.data
+        return {"game_version": self.version, "built": d.get("built"), "ships": len(d.get("ships", {})),
+                "items": len(d.get("items", {}))}
+
+    def has_ship(self, cls: str) -> bool:
+        return cls in self.data.get("ships", {})
+
+    def refresh(self) -> bool:
+        """Fetch the latest file from GitHub, at most once a day. True if a newer one was taken."""
+        try:
+            if self.cache.exists() and time.time() - self.cache.stat().st_mtime < REFRESH_S:
+                return False
+            req = urllib.request.Request(DATA_URL, headers={"User-Agent": "SC-DataLink"})
+            with self._open(req, timeout=30) as r:
+                raw = r.read()
+            d = json.loads(raw.decode("utf-8"))
+            if not (isinstance(d.get("ships"), dict) and isinstance(d.get("items"), dict)):
+                return False
+            self.cache.parent.mkdir(parents=True, exist_ok=True)
+            self.cache.write_bytes(raw)
+            with self._lock:
+                if self._key(d) > self._key(self.data):
+                    self.raw, self.data = raw, d
+                    log.info("ship data updated to %s", self.version)
+                    return True
+        except Exception as e:  # noqa: BLE001 - offline etc.: the bundled data still works
+            log.info("ship data refresh failed: %s", e)
+        return False
+
+    def refresh_later(self):
+        """Refresh in the background (the Ships tab asks when it opens); one at a time."""
+        with self._lock:
+            if self._refreshing:
+                return
+            self._refreshing = True
+
+        def run():
+            try:
+                self.refresh()
+            finally:
+                self._refreshing = False
+        threading.Thread(target=run, name="ship-data", daemon=True).start()
+
+
+def _clean_build(b: dict, data: ShipData) -> dict | None:
+    """A build from the dashboard: only a known ship, short strings, item names that look like class names."""
+    if not isinstance(b, dict):
+        return None
+    ship = str(b.get("ship") or "")
+    if not data.has_ship(ship):
+        return None
+    name = re.sub(r"\s+", " ", str(b.get("name") or "")).strip()[:60] or "Build"
+    slots = {}
+    for k, v in list((b.get("slots") or {}).items())[:MAX_SLOTS]:
+        k, v = str(k), str(v or "")
+        if _ID.match(k) and (v == "" or _ID.match(v)):
+            slots[k] = v
+    bid = str(b.get("id") or "")
+    if not re.match(r"^[a-z0-9]{6,20}$", bid):
+        bid = os.urandom(5).hex()
+    return {"id": bid, "name": name, "ship": ship, "slots": slots,
+            "notes": str(b.get("notes") or "")[:500], "saved": time.strftime("%Y-%m-%d %H:%M")}
+
+
+class ShipBuilds:
+    """The player's saved builds (ship_builds.json in the data folder). Local only."""
+
+    def __init__(self, path: Path, data: ShipData):
+        self.path = path
+        self.data = data
+        self._lock = threading.Lock()
+        try:
+            v = json.loads(path.read_text(encoding="utf-8"))
+            self.builds = [b for b in v if isinstance(b, dict) and b.get("id")] if isinstance(v, list) else []
+        except (OSError, ValueError):
+            self.builds = []
+
+    def _save(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.builds, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, self.path)
+
+    def list(self) -> list[dict]:
+        with self._lock:
+            return list(self.builds)
+
+    def save(self, b: dict) -> dict:
+        rec = _clean_build(b, self.data)
+        if not rec:
+            return {"ok": False, "error": "That build isn't for a ship in the data."}
+        with self._lock:
+            rest = [x for x in self.builds if x.get("id") != rec["id"]]
+            if len(rest) >= MAX_BUILDS:
+                return {"ok": False, "error": f"There are already {MAX_BUILDS} builds: delete some first."}
+            self.builds = [rec] + rest
+            self._save()
+        return {"ok": True, "build": rec}
+
+    def delete(self, bid: str) -> dict:
+        with self._lock:
+            n = len(self.builds)
+            self.builds = [x for x in self.builds if x.get("id") != bid]
+            if len(self.builds) != n:
+                self._save()
+        return {"ok": True}

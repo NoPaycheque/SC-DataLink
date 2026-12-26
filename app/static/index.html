@@ -31,6 +31,7 @@
 <nav class="tabs" id="tabs">
   <button data-tab="overview" class="active">Overview</button>
   <button data-tab="ship">Ship</button>
+  <button data-tab="shipyard">Shipyard</button>
   <button data-tab="replay">Replay</button>
   <button data-tab="combat">Combat</button>
   <button data-tab="mining">Mining</button>
@@ -122,6 +123,28 @@
   </section>
 
   <!-- COMBAT -->
+  <!-- SHIPYARD: ship builder on community data (shipyard.js, app/shipyard.py) -->
+  <section id="tab-shipyard" class="tab">
+    <div class="sy-layout">
+      <div>
+        <div class="card">
+          <div class="card-head"><h2>Ships <span class="count" id="sy-count"></span></h2></div>
+          <input id="sy-search" type="search" placeholder="Search ships, makers, roles...">
+          <select id="sy-picker" size="14" class="sy-picker"></select>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Your builds</h2></div>
+          <div id="sy-builds"></div>
+          <p class="muted small">Kept on this PC only.</p>
+        </div>
+      </div>
+      <div>
+        <div id="sy-main"></div>
+        <p class="muted small" id="sy-src"></p>
+      </div>
+    </div>
+  </section>
+
   <section id="tab-replay" class="tab">
     <div class="card">
       <div class="card-head"><h2>Flight recorder</h2><span class="small muted" id="fr-status"></span></div>
