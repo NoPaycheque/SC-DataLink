@@ -217,10 +217,20 @@ def _chunks(body: str) -> list[str]:
         if cur and len(cur) + len(p) > CHUNK_CHARS:
             out.append(cur)
             cur = ""
-        cur = (cur + "\n" + p).strip()
-        while len(cur) > CHUNK_CHARS:
-            out.append(cur[:CHUNK_CHARS])
-            cur = cur[CHUNK_CHARS:]
+        if len(p) <= CHUNK_CHARS:
+            cur = (cur + "\n" + p).strip()
+            continue
+        # A long bullet with sub-points: split at lines, and start every piece with the bullet's first line, which
+        # usually says what it is and where ("Fight clips (Clips tab > Fight clips, off by default...)").
+        lines = p.split("\n")
+        head = lines[0][:200]
+        piece = head
+        for line in lines[1:]:
+            if len(piece) + len(line) > CHUNK_CHARS and piece != head:
+                out.append(piece)
+                piece = head + " (continued)"
+            piece += "\n" + line[:CHUNK_CHARS]
+        cur = piece
     if cur:
         out.append(cur)
     return out
@@ -377,23 +387,31 @@ SYSTEM = ("You are the helper inside SC DataLink, an unofficial companion app fo
           "numbers.")
 
 
+BRIEF_CHARS_SHORT = 1800    # on a slow graphics chip (e.g. the one built into the CPU): reading the notes is most of
+                            # the wait, so give it about a third as much
+SESSION_Q = re.compile(r"\b(session|tonight|today|me|my|i|died|die|death|killed|downed|money|earn\w*|aUEC|contract\w*|"
+                       r"ship|hull|shield\w*|fuel|health|oxygen|doing|going)\b", re.I)
+
+
 def build_brief(q: str, snap: dict, tele: dict | None = None, sections: list | None = None,
-                mining_data=None) -> dict:
+                mining_data=None, short: bool = False) -> dict:
     """{"system", "notes", "sources": [{"page","title"}]} for one question. The browser sends the notes in the same
-    turn as the question (a small model follows notes there better than in the system prompt)."""
-    facts = session_facts(snap, tele)
-    ore = mining_facts(q, mining_data)
-    hits = search_help(q, 3, sections)
+    turn as the question (a small model follows notes there better than in the system prompt).
+    short: shorter notes for a slow graphics chip (two help pieces; the session only when the question is about it)."""
+    facts = session_facts(snap, tele) if not short or SESSION_Q.search(q) else []
+    ore = mining_facts(q, mining_data, 3 if short else 5)
+    hits = search_help(q, 2 if short else 3, sections)
+    budget, cap = (BRIEF_CHARS_SHORT, 900) if short else (BRIEF_CHARS, 2000)
     parts, used, size = [], [], 0
     if ore:
-        parts.append(("SC DataLink's mining data (from the game's spawn tables):\n- " + "\n- ".join(ore))[:2000])
+        parts.append(("SC DataLink's mining data (from the game's spawn tables):\n- " + "\n- ".join(ore))[:cap])
         used.append({"page": "mining data", "title": "Mining tab, ore finder"})
     if facts:
-        parts.append(("The player's session so far:\n- " + "\n- ".join(facts))[:2000])
+        parts.append(("The player's session so far:\n- " + "\n- ".join(facts))[:cap])
     size = sum(len(x) for x in parts)
     for s in hits:
         block = f"From the help page {s['page']}, \"{s['title']}\":\n{s['text']}"
-        if size + len(block) > BRIEF_CHARS:
+        if size + len(block) > budget:
             break
         parts.append(block)
         size += len(block)

@@ -1006,11 +1006,12 @@ class Companion:
             return self.ai.remove(model)
         return {"ok": True, **self.ai.status()}
 
-    def ai_brief(self, question: str, model: str = "") -> dict:
+    def ai_brief(self, question: str, model: str = "", short: bool = False) -> dict:
         """POST /api/ai_brief: the notes for one question (help sections, mining data, this session's own facts)
         and the model record for WebLLM. The question and answer stay in the browser; nothing here goes online."""
         q = (question or "")[:500]
-        brief = build_brief(q, self.state.snapshot(), self.telemetry.info(), mining_data=self.mining_data)
+        brief = build_brief(q, self.state.snapshot(), self.telemetry.info(), mining_data=self.mining_data,
+                            short=short)
         brief["engine"] = self.ai.engine_config(model) if model else None
         return {"ok": True, **brief}
 

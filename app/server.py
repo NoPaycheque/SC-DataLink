@@ -343,7 +343,8 @@ def make_handler(app: "Companion"):
             if path == "/api/ai":                          # the AI helper: download / cancel / remove / status
                 return self._json(app.ai_action(str(body.get("action", "")), str(body.get("model") or "")))
             if path == "/api/ai_brief":                    # the notes for one question (nothing goes online)
-                return self._json(app.ai_brief(str(body.get("q") or ""), str(body.get("model") or "")))
+                return self._json(app.ai_brief(str(body.get("q") or ""), str(body.get("model") or ""),
+                                               bool(body.get("short"))))
             if path == "/api/flights":
                 return self._json(app.flight_action(str(body.get("action", "")), str(body.get("id") or "")))
             if path == "/api/exec_sync":

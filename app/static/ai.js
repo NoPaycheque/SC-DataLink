@@ -135,7 +135,7 @@ async function ask(q) {
   log = log.slice(-12);
   drawLog();
   try {
-    const brief = await U.post("/api/ai_brief", { q, model: cur.id });
+    const brief = await U.post("/api/ai_brief", { q, model: cur.id, short: slowGpu });
     if (!brief || !brief.engine) throw new Error("the model's files aren't all there: download it again");
     entry.sources = brief.sources || [];
     const eng = await load(cur.id, brief.engine);
@@ -167,6 +167,7 @@ async function ask(q) {
 // browser's own adapter (often Windows' first one: on a PC with graphics in the CPU too, that can be the small one).
 // That's the player's choice to change, in Windows' settings: we only say where.
 let gpuName = null;
+let slowGpu = localStorage.getItem("scdl-ai-slow") === "1";   // measured on the last answer: shorter notes next time
 async function showSpeed(eng, cur) {
   if (gpuName === null) {
     const a = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
@@ -175,8 +176,14 @@ async function showSpeed(eng, cur) {
   }
   const stats = await eng.runtimeStatsText();             // "prefill: 30.1 tokens/sec, decoding: 11.4 tokens/sec"
   const m = /decoding:\s*([\d.]+)/.exec(stats), dec = m ? parseFloat(m[1]) : 0;
-  setStatus(`Loaded: ${cur.label} · graphics: ${gpuName} · writing ${dec.toFixed(0)} words/s`);
-  U.$("#ai-slow").hidden = !(dec && dec < 20);
+  const p = /prefill:\s*([\d.]+)/.exec(stats), pre = p ? parseFloat(p[1]) : 0;
+  if (pre) {          // reading the notes is most of the wait on a slow chip: shorter notes from the next question on
+    slowGpu = pre < 200;
+    localStorage.setItem("scdl-ai-slow", slowGpu ? "1" : "0");
+  }
+  setStatus(`Loaded: ${cur.label} · graphics: ${gpuName} · writing ${dec.toFixed(0)} words/s` +
+            (slowGpu ? " · short notes (slow graphics chip)" : ""));
+  U.$("#ai-slow").hidden = !slowGpu;
 }
 
 // A small model sometimes loops ("...In the X tab, ... In the X tab, ..."): stop it when a line comes back.
