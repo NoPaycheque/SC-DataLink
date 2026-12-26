@@ -24,6 +24,7 @@
 | `sessions\<start time>\captures\*.png` | `ScreenWatcher` | Death and injury screenshots |
 | `flights\<start>.sctm.gz` | `FlightRecorder` (recorder.py) | The flight recorder: the game's telemetry frames (5 a second, plus every frame with an event, only in game) in the Star Citizen SDK's capture format, gzip-compressed; one file per game run. The oldest go above `tm_record_keep_mb`. Never shared |
 | `flights\shareable\<start>-shareable.sctm.gz` | `FlightRecorder.export_shareable` | A copy of a recording made with **Save a copy to share**: no handle, aUEC balance, contract ids or server. Only made on a click, never deleted by the size limit; delete them yourself |
+| `ai\<model>\` | `AiPack` (ai.py) | The Ask tab's AI model (about 880 MB), only after you click Download; Remove on the Ask tab deletes it. The browser also keeps a copy in its own storage, which Remove clears too |
 | `flights\<start>.json` | `FlightRecorder.series` | The replay of a finished recording (one point a second, events, fights), so it opens at once next time. Safe to delete |
 | `identity.json` | `party.Identity` | This install's Ed25519 signing key for shared sightings. **Never sent anywhere** |
 | `party_peers.json` | `party.Pins` | Group members' public keys (trust on first use) |

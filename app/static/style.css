@@ -444,3 +444,19 @@ details > summary { cursor: pointer; padding: 2px 0; }
 .diag-bars i { display: block; height: 5px; border-radius: 3px; background: var(--accent); grid-column: 1 / -1; grid-row: 2; min-width: 2px; }
 .diag-bars i.hot { background: var(--bad); }
 .diag-bars em { font-style: normal; color: var(--text-2); text-align: right; }
+
+/* Ask tab (AI helper) */
+.ai-model { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); }
+.ai-model > span:nth-child(2) { flex: 1; }
+.ai-state { white-space: nowrap; }
+.ai-bar { display: inline-block; width: 120px; height: 8px; border-radius: 4px; background: #8884; vertical-align: middle; overflow: hidden; }
+.ai-bar > span { display: block; height: 100%; background: var(--accent, #4aa3ff); }
+.ai-log { max-height: 55vh; overflow-y: auto; margin: 10px 0; }
+.ai-q { font-weight: 600; margin-top: 12px; }
+.ai-a { margin: 4px 0 0 0; padding: 8px 10px; border-left: 3px solid var(--accent, #4aa3ff); line-height: 1.45; }
+.ai-src { font-size: 12px; opacity: .7; margin-top: 6px; }
+.ai-form { display: flex; gap: 8px; }
+.ai-form input { flex: 1; }
+.ai-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 13px; }
+.bad-text { color: var(--bad, #e5534b); }
+.good-text { color: var(--good, #3fb950); }

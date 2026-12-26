@@ -35,6 +35,7 @@ from .clips import Clips, Hotkey, find_obs_installs, launch_obs, list_videos, pa
 from .servers import LOG_SCOPES, ServerHistory
 from .game_actions import NAME_RE, SHIP_LAYOUTS, GameActions
 from .telemetry import DEFAULT_PORT as TELEMETRY_PORT, TelemetryClient
+from .ai import AiPack, build_brief
 from .fights import FightWatcher
 from .recorder import FIGHT_KEYS, FlightRecorder
 from .phone import PHONE_SETTINGS, PhoneAccess
@@ -133,6 +134,8 @@ class Companion:
                                    player=lambda: self.state.me.get("name"), share=self.state.share_mining,
                                    ship=self._current_ship_class)
         self.state.mining_view = self.mining_info
+        # The optional AI helper (Ask tab, ai.py): model files downloaded only on a click, served to this PC's browser.
+        self.ai = AiPack(self.root / "ai")
         self.state.mining_remote = self.mining_remote
         self.intel = IntelLedger(self.root / "intel.json")
         self.state.intel = self.intel
@@ -992,6 +995,24 @@ class Companion:
             except OSError as e:
                 return {"ok": False, "error": str(e)}
         return {"ok": False, "error": "unknown action"}
+
+    def ai_action(self, action: str, model: str = "") -> dict:
+        """POST /api/ai: download / cancel / remove the AI helper's model, or its status."""
+        if action == "download":
+            return self.ai.download(model)
+        if action == "cancel":
+            return self.ai.cancel()
+        if action == "remove":
+            return self.ai.remove(model)
+        return {"ok": True, **self.ai.status()}
+
+    def ai_brief(self, question: str, model: str = "") -> dict:
+        """POST /api/ai_brief: the notes for one question (help sections, mining data, this session's own facts)
+        and the model record for WebLLM. The question and answer stay in the browser; nothing here goes online."""
+        q = (question or "")[:500]
+        brief = build_brief(q, self.state.snapshot(), self.telemetry.info(), mining_data=self.mining_data)
+        brief["engine"] = self.ai.engine_config(model) if model else None
+        return {"ok": True, **brief}
 
     def clips_list(self) -> dict:
         """GET /api/clips_list: the newest videos in OBS's recording folder (the Clips tab's browser)."""

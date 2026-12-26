@@ -44,6 +44,7 @@ action." and "Do not automate gameplay, use bots or prohibited macros".
 | Telemetry never presses anything | `app/telemetry.py::TelemetryClient`, `app/fights.py::FightWatcher`, `app/core.py::Companion._telemetry_frame` | These only update the screen, or tell OBS to save a clip. None of them imports or calls `GameActions` |
 | "Is it me or the server?" is display only | `app/perfdiag.py::PerfDoctor` | Reads the game's debug numbers and returns text. No network or file access |
 | Game notices and the contract countdown are display only | `app/static/app.js::tmNotices` | Compares telemetry values and shows a pop-up; it never posts anything |
+| The Ask tab's AI stays on the PC and only writes text | `app/ai.py::build_brief`, `app/ai.py::session_facts`, `app/static/ai.js`, `app/server.py::phone_request_allowed` | The model runs in the browser from files this app serves (`/ai/...`); the brief holds only the player's own facts (never the deaths' `nearby` list or the group); `ai.js` calls only `/api/ai` and `/api/ai_brief`, no outside address, no game actions; a phone can't reach it. Tests: `tests/test_ai.py` |
 | Hit reading and the death card are display only | `app/hits.py::HitReader`, `app/hits.py::death_clues`, `app/static/app.js::deathCard` | Read the player's own hull, shields and vitals and show text; no network, file or game access |
 | Ground warning, fuel time left and spoken callouts are display only | `app/static/app.js::tmCallouts`, `app/static/app.js::gpws`, `app/telemetry.py::FuelBurn` | Work out a warning from the player's own values and show or say it in the browser; they never post anything |
 | Mode layouts only change which buttons show | `app/game_actions.py` (`SHIP_LAYOUTS`), `app/static/app.js::renderShipControls` | The page switches the button set by ship mode; it never presses a button |
@@ -150,6 +151,7 @@ Every outgoing connection in `app/` (search `urlopen`, `create_connection`, `soc
 | `app/update.py` | `api.github.com` (this repository's releases) | Update checks. An update is installed only if its Ed25519 signature checks out (`app/update.py::verify_manifest`) |
 | `app/mining.py` | `raw.githubusercontent.com` (this repository) | Fresh mining spawn data |
 | `app/rtss_setup.py` | Microsoft's winget | Installs RivaTuner, only if you agree |
+| `app/ai.py::AiPack` | `huggingface.co/mlc-ai/...` and `raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/...` | The Ask tab's optional AI model, only when you click Download. Exact pinned revisions; every file's SHA-256 is checked (`app/data/ai_models.json`; `app/ai.py::AiPack` refuses any other address). Nothing is uploaded |
 | `app/clips.py`, `app/telemetry.py`, `app/game_actions.py`, `app/control_window.py` | `127.0.0.1` only | OBS, the game's telemetry, and the app's own dashboard |
 | `app/phone.py::lan_address` | Nothing is sent | A UDP "connect" to a reserved test address only asks Windows which local address it would use |
 

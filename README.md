@@ -71,6 +71,7 @@ AppImage. Neither is tested. See **[docs/linux.md](docs/linux.md)**.
 | Performance | Game CPU and RAM, FPS per level, system info, switches for the FPS counter and live charts |
 | Mining | Signature decoding, the group mining tally, what spawns where and the ore finder |
 | Clips | OBS replay buffer, automatic clips and a browser for your recent clips |
+| Ask | Optional, experimental: a small AI on your own graphics card that answers from the app's help, its mining data and your session. An 880 MB download only if you want it; nothing you ask leaves your PC |
 | Raw log | The `Game.log` lines as they arrive |
 | Group | Create or join a group, members online, relay connections, and the threat board (a member's ship destroyed in the last 30 minutes) |
 | Settings | Options, saved contacts, and **History**: load any date range of your old logs into the stats |

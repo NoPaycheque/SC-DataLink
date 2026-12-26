@@ -172,7 +172,18 @@ function render() {
      perf: renderPerf, mining: renderMining, raw: renderRaw, general: renderSettings, history: renderSettings,
      gamecfg: () => { if (ucfg === null) loadUcfg(); },
      advisor: () => { if (adv === undefined) loadAdvisor(); },
-     clips: () => renderClips(S.settings), replay: renderReplay }[view()] || (() => {}))();
+     clips: () => renderClips(S.settings), replay: renderReplay, ask: renderAsk }[view()] || (() => {}))();
+}
+
+// The Ask tab's AI helper (ai.js, WebLLM) is a separate module, loaded the first time the tab is opened: its library
+// is large and most people never open it. Not on a phone (no WebGPU over plain http, and the phone gets the Ship tab).
+let askMod = null;
+function renderAsk() {
+  if (PHONE) return;
+  if (!askMod) {
+    askMod = import("/static/ai.js").then((m) => { m.init({ $, html, esc, post, toast }); return m; })
+      .catch((e) => { html("#ai-setup", `<p class="bad-text">The AI helper couldn't start: ${esc(e.message)}</p>`); askMod = null; });
+  } else askMod.then((m) => m && m.show());
 }
 
 function renderStatus() {

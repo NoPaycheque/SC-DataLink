@@ -24,6 +24,8 @@ REM Don't let pip replace it with the stock wheel: only install PyInstaller if i
   --add-data "LICENSE;." ^
   --add-data "NOTICE;." ^
   --add-data "THIRD-PARTY-NOTICES.md;." ^
+  --add-data "README.md;." ^
+  --add-data "docs;docs" ^
   --uac-admin ^
   --hidden-import psutil ^
   --hidden-import mss ^

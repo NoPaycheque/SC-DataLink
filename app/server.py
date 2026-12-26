@@ -147,6 +147,8 @@ def make_handler(app: "Companion"):
                 return self.send_error(404)
             body = path.read_bytes()
             ctype = mimetypes.guess_type(str(path))[0] or "application/octet-stream"
+            if path.suffix == ".js":       # module scripts (the Ask tab) need exactly this; Windows' registry can say otherwise
+                ctype = "text/javascript"
             if ctype.startswith("text/") or ctype.endswith("javascript"):
                 ctype += "; charset=utf-8"
             self.send_response(200)
@@ -155,6 +157,24 @@ def make_handler(app: "Companion"):
             self.send_header("Cache-Control", "no-cache")
             self.end_headers()
             self.wfile.write(body)
+
+        def _ai_file(self, path: str):
+            """/ai/<model>/resolve/main/<file>: a file of a downloaded model, streamed (only names the pinned
+            list knows; WebLLM checks the config, library and tokenizer against their hashes again)."""
+            m = re.fullmatch(r"/ai/([\w.\-]+)/resolve/main/([\w.\-]+)", path)
+            f = app.ai.file(m.group(1), m.group(2)) if m else None
+            if not f:
+                return self.send_error(404)
+            ctype = ("application/wasm" if f.suffix == ".wasm" else "application/json" if f.suffix == ".json"
+                     else "application/octet-stream")
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(f.stat().st_size))
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            with open(f, "rb") as fh:
+                while chunk := fh.read(1 << 20):
+                    self.wfile.write(chunk)
 
         def _license(self, name: str):
             parts = LICENSE_FILES.get(name)
@@ -247,6 +267,8 @@ def make_handler(app: "Companion"):
                 return self._capture(path[len("/captures/"):])
             if path.startswith("/licenses/"):
                 return self._license(path[len("/licenses/"):])
+            if path.startswith("/ai/"):                     # the AI helper's model files (ai.py), PC only
+                return self._ai_file(path)
             if path.startswith("/clipfile/"):
                 return self._clipfile(path[len("/clipfile/"):])
             if path == "/api/clips_list":
@@ -318,6 +340,10 @@ def make_handler(app: "Companion"):
                 return self._json(app.clip_save())
             if path == "/api/clips_open":
                 return self._json(app.clips_open(str(body.get("name") or "")))
+            if path == "/api/ai":                          # the AI helper: download / cancel / remove / status
+                return self._json(app.ai_action(str(body.get("action", "")), str(body.get("model") or "")))
+            if path == "/api/ai_brief":                    # the notes for one question (nothing goes online)
+                return self._json(app.ai_brief(str(body.get("q") or ""), str(body.get("model") or "")))
             if path == "/api/flights":
                 return self._json(app.flight_action(str(body.get("action", "")), str(body.get("id") or "")))
             if path == "/api/exec_sync":
