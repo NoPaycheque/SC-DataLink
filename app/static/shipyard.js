@@ -2,18 +2,23 @@
 // - The numbers are the Star Citizen Wiki's community data (/api/ships_data, app/shipyard.py), not read from the game.
 // - Builds are saved on this PC (/api/ship_builds). A build leaves the PC only if the player copies its code.
 // - Loaded only when the tab is opened; everything here is display: nothing is sent to the game.
+//
+// Layout: a ship finder and the saved builds on top; the ship's header; a summary bar that stays in view while
+// scrolling; weapons on the left (pilot guns, each turret, missiles), components on the right. Each part is a card;
+// clicking it opens a list of what else fits there, with each option's number and the change it makes.
 
 let U = null;                 // the dashboard's helpers: { $, html, esc, post, toast }
 let D = null;                 // { ships: {class: ship}, items: {class: item}, game_version, built, ... }
 let info = null;              // /api/ships_info: current ship, builds
 let ship = null, shipCls = null, fit = {}, buildId = null, buildName = "";
-let filter = "", openSlot = null;
+let openKey = null, pickFilter = "", listSel = 0;
 
-const KIND = { gun: "Gun", rack: "Missile rack", missile: "Missile", shield: "Shield", power: "Power plant",
-               cooler: "Cooler", qd: "Quantum drive", radar: "Radar" };
+const MISSILE = ".missile";   // a rack's missiles are kept as "<rack slot id>.missile"
+const COMP_ORDER = ["shield", "power", "cooler", "qd", "radar"];
+const COMP_TITLE = { shield: "Shields", power: "Power plants", cooler: "Coolers", qd: "Quantum drive", radar: "Radar" };
 const n0 = (v) => (v == null || isNaN(v) ? "-" : Math.round(v).toLocaleString());
 const n1 = (v) => (v == null || isNaN(v) ? "-" : (Math.round(v * 10) / 10).toLocaleString());
-const MISSILE = ".missile";   // a rack's missiles are kept as "<rack slot id>.missile"
+const esc = (s) => U.esc(s == null ? "" : String(s));
 
 export async function init(helpers) {
   U = helpers;
@@ -22,17 +27,28 @@ export async function init(helpers) {
     const [d, i] = await Promise.all([fetch("/api/ships_data").then((r) => r.json()), fetch("/api/ships_info").then((r) => r.json())]);
     D = d; info = i;
   } catch (e) {
-    U.html("#sy-main", `<p class="bad-text">The ship data couldn't load: ${U.esc(e.message)}</p>`);
+    U.html("#sy-main", `<p class="bad-text">The ship data couldn't load: ${esc(e.message)}</p>`);
     return;
   }
-  U.$("#sy-search").addEventListener("input", (e) => { filter = e.target.value.toLowerCase(); drawPicker(); });
-  U.$("#sy-picker").addEventListener("change", (e) => pickShip(e.target.value));
-  U.$("#sy-main").addEventListener("click", onClick);
-  U.$("#sy-main").addEventListener("change", onChange);
-  U.$("#sy-builds").addEventListener("click", onBuildsClick);
-  const last = localStorage.getItem("scdl-sy-ship");
-  drawPicker();
+  const s = U.$("#sy-search");
+  s.addEventListener("input", () => { listSel = 0; drawList(); });
+  s.addEventListener("focus", () => { s.select(); drawList(); });
+  s.addEventListener("keydown", onSearchKey);
+  s.addEventListener("blur", () => setTimeout(() => { U.$("#sy-list").hidden = true; if (ship) s.value = ship.n; }, 150));
+  U.$("#sy-list").addEventListener("mousedown", (e) => {
+    const b = e.target.closest("[data-ship]");
+    if (b) { e.preventDefault(); pickShip(b.dataset.ship); s.blur(); }
+  });
+  document.addEventListener("mousedown", (e) => { if (!e.target.closest(".sy-find")) U.$("#sy-list").hidden = true; });
+  U.$("#sy-builds").addEventListener("change", onBuildPick);
+  const main = U.$("#sy-main");
+  main.addEventListener("click", onClick);
+  main.addEventListener("input", (e) => { if (e.target.id === "sy-pick-q") { pickFilter = e.target.value.toLowerCase(); drawPickRows(); } });
+  main.addEventListener("keydown", (e) => { if (e.key === "Escape" && openKey) { openKey = null; draw(); } });
+  U.$("#sy-src").textContent = `Data: Star Citizen Wiki (api.star-citizen.wiki), game ${D.game_version || "?"}, built ${D.built || "?"}. ` +
+    `Shop prices: UEX Corp (uexcorp.space). Community data, so it can be off after a patch.`;
   drawBuilds();
+  const last = localStorage.getItem("scdl-sy-ship");
   pickShip((info.current && D.ships[info.current] && info.current) || (D.ships[last] && last) || firstShip());
 }
 
@@ -42,24 +58,42 @@ function firstShip() {
   return Object.keys(D.ships).sort((a, b) => D.ships[a].n.localeCompare(D.ships[b].n))[0] || null;
 }
 
-function drawPicker() {
-  const { esc } = U;
-  const byMaker = {};
-  for (const [cls, s] of Object.entries(D.ships)) {
-    if (filter && !`${s.n} ${s.m} ${s.role} ${s.career}`.toLowerCase().includes(filter)) continue;
-    (byMaker[s.m || "Other"] ||= []).push([cls, s]);
-  }
-  const groups = Object.keys(byMaker).sort().map((m) => `<optgroup label="${esc(m)}">` +
-    byMaker[m].sort((a, b) => a[1].n.localeCompare(b[1].n)).map(([cls, s]) =>
-      `<option value="${esc(cls)}" ${cls === shipCls ? "selected" : ""}>${esc(s.n)}${cls === info.current ? " (flying now)" : ""}</option>`).join("") +
-    `</optgroup>`).join("");
-  U.html("#sy-picker", groups || `<option value="">No ship matches</option>`);
-  const cnt = Object.values(byMaker).reduce((a, b) => a + b.length, 0);
-  U.html("#sy-count", `${cnt} of ${Object.keys(D.ships).length}`);
-  U.$("#sy-src").textContent = `Data: Star Citizen Wiki (api.star-citizen.wiki), game ${D.game_version || "?"}, built ${D.built || "?"}. ` +
-    `Shop prices: UEX Corp (uexcorp.space). Community data, so it can be off after a patch.`;
+// ------------------------------------------------------------ ship finder
+function matches() {
+  const q = (U.$("#sy-search").value || "").toLowerCase().trim();
+  const all = Object.entries(D.ships);
+  const hit = q && !(ship && q === ship.n.toLowerCase())
+    ? all.filter(([, s]) => `${s.n} ${s.m} ${s.role || ""} ${s.career || ""}`.toLowerCase().includes(q))
+    : all;
+  return hit.sort((a, b) => (a[0] === info.current ? -1 : b[0] === info.current ? 1 : 0)
+    || a[1].m.localeCompare(b[1].m) || a[1].n.localeCompare(b[1].n));
 }
 
+function drawList() {
+  const list = matches();
+  const shown = list.slice(0, 80);
+  let lastMaker = null;
+  const rows = shown.map(([cls, s], i) => {
+    const head = s.m !== lastMaker ? `<div class="sy-list-maker">${esc(s.m || "Other")}</div>` : "";
+    lastMaker = s.m;
+    return head + `<div class="sy-list-row ${i === listSel ? "sel" : ""} ${cls === shipCls ? "cur" : ""}" data-ship="${esc(cls)}">
+      <span>${esc(s.n)}${cls === info.current ? ` <span class="pill good">flying now</span>` : ""}</span>
+      <span class="muted small">${esc([s.size ? `S${s.size}` : "", s.role].filter(Boolean).join(" · "))}</span></div>`;
+  }).join("");
+  U.html("#sy-list", (rows || `<div class="muted sy-list-row">No ship matches.</div>`) +
+    (list.length > shown.length ? `<div class="muted small sy-list-more">${list.length - shown.length} more: type to narrow it down</div>` : ""));
+  U.$("#sy-list").hidden = false;
+}
+
+function onSearchKey(e) {
+  const list = matches();
+  if (e.key === "ArrowDown") { listSel = Math.min(listSel + 1, Math.min(list.length, 80) - 1); drawList(); e.preventDefault(); }
+  else if (e.key === "ArrowUp") { listSel = Math.max(listSel - 1, 0); drawList(); e.preventDefault(); }
+  else if (e.key === "Enter") { if (list[listSel]) { pickShip(list[listSel][0]); e.target.blur(); } e.preventDefault(); }
+  else if (e.key === "Escape") e.target.blur();
+}
+
+// ------------------------------------------------------------ picking a ship / build
 function stockFit(s) {
   const f = {};
   for (const sl of s.slots || []) {
@@ -79,19 +113,21 @@ function pickShip(cls, build) {
     for (const [k, v] of Object.entries(build.slots || {})) if (k in fit) fit[k] = v;
     buildId = build.id || null; buildName = build.name || "";
   }
-  openSlot = null;
-  U.$("#sy-picker").value = cls;
+  openKey = null;
+  U.$("#sy-list").hidden = true;
+  U.$("#sy-search").value = ship.n;
+  drawBuilds();
   draw();
 }
 
 // ------------------------------------------------------------ what fits where
-function shipTags() { return new Set(ship.pt || []); }
 function tagsOk(it, sl) {
   if (!it.tags) return true;
-  const have = shipTags();
+  const have = new Set(ship.pt || []);
   for (const t of sl.pt || []) have.add(t);
   return it.tags.every((t) => have.has(t));
 }
+
 function options(sl, missileOf) {
   const out = [];
   if (missileOf) {                                    // missiles for a rack: the rack's missile size
@@ -106,30 +142,61 @@ function options(sl, missileOf) {
   }
   const stock = missileOf ? missileOf.mi : sl.i;
   if (stock && !out.includes(stock) && D.items[stock]) out.push(stock);
-  const score = (c) => { const it = D.items[c]; return it.dps || it.dmg || it.hp || it.gen || it.cool || it.qspd || it.mc || 0; };
-  return out.sort((a, b) => (typeof score(b) === "number" ? score(b) : 0) - (typeof score(a) === "number" ? score(a) : 0));
+  return out.sort((a, b) => headNum(D.items[b]) - headNum(D.items[a]) || D.items[a].n.localeCompare(D.items[b].n));
+}
+
+// The one number a part is judged by, as on its card.
+function headNum(it) {
+  if (!it) return 0;
+  return { gun: it.dps, missile: it.dmg, rack: (it.mc || 0) * 100 + (it.ms || 0), shield: it.hp, power: it.gen,
+           cooler: it.cool, qd: it.qspd, radar: -(it.pw || 0) }[it.k] || 0;
+}
+function head(it) {
+  if (!it) return ["-", ""];
+  switch (it.k) {
+    case "gun": return [n0(it.dps), "DPS"];
+    case "missile": return [n0(it.dmg), "damage"];
+    case "rack": return [`${it.mc}×`, `S${it.ms} missiles`];
+    case "shield": return [n0(it.hp), "shield HP"];
+    case "power": return [n1(it.gen), "power"];
+    case "cooler": return [n1(it.cool), "cooling"];
+    case "qd": return [n1(it.qspd), "Mm/s"];
+    default: return [it.pw ? n1(it.pw) : "-", it.pw ? "power draw" : ""];
+  }
+}
+function statLine(it) {
+  const b = [];
+  if (it.k === "gun") b.push(`alpha ${n1(it.alpha)}`, `${n0(it.rpm)} rpm`, `${n0(it.rng)} m`, it.spd ? `${n0(it.spd)} m/s` : "", it.ammo ? `ammo ${n0(it.ammo)}` : "");
+  else if (it.k === "missile") b.push(it.sig || "", it.lock ? `lock ${n1(it.lock)} s` : "", `${n0(it.rng)} m`, it.spd ? `${n0(it.spd)} m/s` : "");
+  else if (it.k === "shield") b.push(`regen ${n0(it.regen)}/s`, it.delay ? `delay ${n1(it.delay)} s` : "", it.down ? `down ${n1(it.down)} s` : "");
+  else if (it.k === "qd") b.push(it.spool ? `spool ${n1(it.spool)} s` : "", it.cd ? `cooldown ${n1(it.cd)} s` : "");
+  if (it.pw && it.k !== "radar") b.push(`draws ${n1(it.pw)}`);
+  return b.filter(Boolean).join(" · ");
+}
+function dmgTags(it) {
+  if (it.k !== "gun") return "";
+  return Object.keys(it.dmg || {}).map((k) => `<span class="sy-tag sy-${esc(k)}">${esc(k.slice(0, 4))}</span>`).join("");
 }
 
 // ------------------------------------------------------------ totals
 function totals(f) {
   const t = { pilot: 0, pilotA: 0, turret: 0, turretA: 0, dmg: {}, missiles: 0, mcount: 0, shield: 0, regen: 0,
-              gen: 0, cool: 0, draw: 0, qspd: null, guns: 0 };
+              gen: 0, cool: 0, draw: 0, qspd: null };
   for (const sl of ship.slots || []) {
     const it = D.items[f[sl.id]];
     if (!it) continue;
     t.draw += it.pw || 0;
     if (sl.k === "gun") {
-      t.guns++;
       const pilot = sl.g === "Pilot" || sl.pf;   // a turret the pilot can slave counts as the pilot's, as on the wiki
       t[pilot ? "pilot" : "turret"] += it.dps || 0;
       t[pilot ? "pilotA" : "turretA"] += it.alpha || 0;
-      if (pilot) for (const [k, v] of Object.entries(it.dmg || {})) {
-        const share = it.alpha ? (v / (Object.values(it.dmg).reduce((a, b) => a + b, 0) || 1)) * (it.dps || 0) : 0;
-        t.dmg[k] = (t.dmg[k] || 0) + share;
+      if (pilot) {
+        const sum = Object.values(it.dmg || {}).reduce((a, b) => a + b, 0) || 1;
+        for (const [k, v] of Object.entries(it.dmg || {})) t.dmg[k] = (t.dmg[k] || 0) + (v / sum) * (it.dps || 0);
       }
     } else if (sl.k === "rack") {
-      const m = D.items[f[sl.id + MISSILE]];
-      if (m) { t.missiles += (m.dmg || 0) * (it.mc || sl.mc || 0); t.mcount += it.mc || sl.mc || 0; }
+      const m = D.items[f[sl.id + MISSILE]], n = it.mc || sl.mc || 0;
+      if (m) { t.missiles += (m.dmg || 0) * n; t.mcount += n; }
     } else if (sl.k === "shield") { t.shield += it.hp || 0; t.regen += it.regen || 0; }
     else if (sl.k === "power") t.gen += it.gen || 0;
     else if (sl.k === "cooler") t.cool += it.cool || 0;
@@ -139,124 +206,179 @@ function totals(f) {
 }
 
 function delta(now, was, digits = 0) {
-  const d = now - was;
-  if (!was && !now) return "";
+  const d = (now || 0) - (was || 0);
   if (Math.abs(d) < (digits ? 0.05 : 0.5)) return "";
-  const pct = was ? ` (${d > 0 ? "+" : ""}${Math.round((100 * d) / was)}%)` : "";
-  return `<span class="${d > 0 ? "good-text" : "bad-text"}">${d > 0 ? "+" : ""}${digits ? n1(d) : n0(d)}${pct}</span>`;
+  return `<span class="sy-delta ${d > 0 ? "good-text" : "bad-text"}">${d > 0 ? "+" : ""}${digits ? n1(d) : n0(d)}</span>`;
 }
 
 // ------------------------------------------------------------ drawing
-function tile(label, value, sub) {
-  return `<div class="tile"><div class="label">${U.esc(label)}</div><div class="value">${value}</div><div class="sub">${sub || ""}</div></div>`;
+function stat(value, label, d, cls = "") {
+  return `<div class="sy-stat ${cls}"><b>${value}</b>${d || ""}<small>${esc(label)}</small></div>`;
 }
 
 function draw() {
-  const { esc } = U;
+  if (!ship) return;
   const t = totals(fit), s0 = totals(stockFit(ship));
   const changed = Object.entries(stockFit(ship)).some(([k, v]) => fit[k] !== v);
+  const hasTurrets = (ship.slots || []).some((x) => x.k === "gun" && x.g !== "Pilot" && !x.pf);
+  const chips = [ship.size ? `S${ship.size}` : "", ship.career, ship.role, ship.crew ? `${ship.crew} crew` : "", ship.ground ? "ground vehicle" : ""]
+    .filter(Boolean).map((c) => `<span class="sy-chip">${esc(c)}</span>`).join("");
+  const shop = (rows) => (rows || []).slice(0, 5).map((r) => `<div>${esc(r[0])}${r[1] ? ` <span class="muted">(${esc(r[1])})</span>` : ""} <b>${n0(r[2])}</b></div>`).join("");
   const dmgSum = Object.values(t.dmg).reduce((a, b) => a + b, 0) || 1;
   const split = Object.entries(t.dmg).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1])
     .map(([k, v]) => `<span class="sy-dmg sy-${esc(k)}" style="flex:${v}">${esc(k)} ${Math.round((100 * v) / dmgSum)}%</span>`).join("");
-  const buy = (rows) => (rows || []).slice(0, 4).map((r) => `${esc(r[0])}${r[1] ? ` (${esc(r[1])})` : ""}: ${n0(r[2])} aUEC`).join("<br>");
-  const head = `<div class="card">
-    <div class="card-head"><h2>${esc(ship.n)} <span class="count">${esc(ship.m)}</span></h2>
-      <span class="row">${changed ? `<span class="pill warn">changed from stock</span>` : `<span class="pill">stock loadout</span>`}
-      ${buildName ? `<span class="pill good">${esc(buildName)}</span>` : ""}</span></div>
-    <p class="muted small">${esc([ship.career, ship.role].filter(Boolean).join(" · "))}${ship.size ? ` · size ${ship.size}` : ""}${ship.crew ? ` · crew ${ship.crew}` : ""}${ship.ground ? " · ground vehicle" : ""}</p>
-    <div class="tiles">
-      ${tile("Pilot DPS", n0(t.pilot), `${delta(t.pilot, s0.pilot)} alpha ${n0(t.pilotA)}`)}
-      ${(ship.slots || []).some((x) => x.k === "gun" && x.g !== "Pilot" && !x.pf) ? tile("Turret DPS", n0(t.turret), `${delta(t.turret, s0.turret)} alpha ${n0(t.turretA)}`) : ""}
-      ${t.mcount ? tile("Missiles", `${t.mcount}`, `${n0(t.missiles)} damage in all ${delta(t.missiles, s0.missiles)}`) : ""}
-      ${tile("Shields", n0(t.shield || ship.shp), `${delta(t.shield, s0.shield)} regen ${n0(t.regen)}/s`)}
-      ${tile("Hull", n0(ship.hp), "")}
-      ${tile("Speed", `${n0(ship.scm)} / ${n0(ship.max)}`, "m/s SCM / max")}
-      ${t.qspd ? tile("Quantum", `${n1(t.qspd)} Mm/s`, delta(t.qspd, s0.qspd || 0, 1)) : ""}
-      ${tile("Power", `${n1(t.draw)} / ${n1(t.gen)}`, `the parts below draw / power plants make ${t.draw > t.gen ? `<span class="bad-text">over</span>` : ""}`)}
-      ${ship.cargo ? tile("Cargo", `${n0(ship.cargo)} SCU`, "") : ""}
+
+  const header = `<div class="card sy-ship">
+    <div class="sy-ship-l">
+      <div class="muted small">${esc(ship.m)}</div>
+      <h2 class="sy-ship-name">${esc(ship.n)}</h2>
+      <div class="sy-chips">${chips}${changed ? `<span class="sy-chip warn">changed from stock</span>` : ""}${buildName ? `<span class="sy-chip good">${esc(buildName)}</span>` : ""}</div>
     </div>
+    <div class="sy-ship-r">
+      ${stat(n0(ship.hp), "hull HP")}
+      ${stat(`${n0(ship.scm)}<span class="muted"> / ${n0(ship.max)}</span>`, "m/s SCM / max")}
+      ${ship.cargo ? stat(n0(ship.cargo), "SCU cargo") : ""}
+      ${ship.hfuel ? stat(n1(ship.hfuel), "hydrogen fuel") : ""}
+      ${ship.qfuel ? stat(n1(ship.qfuel), "quantum fuel") : ""}
+    </div>
+    ${ship.buy || ship.rent ? `<details class="sy-buy"><summary>Where to buy or rent it</summary><div class="sy-shops">
+      ${ship.buy ? `<div><div class="muted small">BUY (aUEC)</div>${shop(ship.buy)}</div>` : ""}
+      ${ship.rent ? `<div><div class="muted small">RENT PER DAY (aUEC)</div>${shop(ship.rent)}</div>` : ""}</div></details>` : ""}
+  </div>`;
+
+  const bar = `<div class="sy-bar">
+    <div class="sy-bar-g">${stat(n0(t.pilotA), "alpha")}${stat(n0(t.pilot), "pilot DPS", delta(t.pilot, s0.pilot), "hi")}
+      ${hasTurrets ? stat(n0(t.turret), "turret DPS", delta(t.turret, s0.turret)) : ""}</div>
+    ${t.mcount ? `<div class="sy-bar-g">${stat(`${t.mcount}×`, "missiles")}${stat(n0(t.missiles), "missile damage", delta(t.missiles, s0.missiles))}</div>` : ""}
+    <div class="sy-bar-g">${stat(n0(t.shield || ship.shp), "shield HP", delta(t.shield, s0.shield), "hi")}${stat(n0(t.regen), "regen /s", delta(t.regen, s0.regen))}</div>
+    <div class="sy-bar-g">${stat(`${n1(t.draw)}<span class="muted"> / ${n1(t.gen)}</span>`, "power draw / output", "", t.draw > t.gen ? "over" : "")}
+      ${t.qspd ? stat(n1(t.qspd), "Mm/s quantum", delta(t.qspd, s0.qspd, 1)) : ""}</div>
     ${split ? `<div class="sy-split" title="Pilot damage by type">${split}</div>` : ""}
-    <div class="row sy-actions">
-      <input id="sy-name" type="text" maxlength="60" placeholder="Build name" value="${esc(buildName)}">
-      <button class="small-btn primary" data-sy="save">${buildId ? "Save changes" : "Save build"}</button>
-      ${buildId ? `<button class="small-btn" data-sy="saveas">Save as new</button>` : ""}
+  </div>`;
+
+  const actions = `<div class="sy-actions">
+    <input id="sy-name" type="text" maxlength="60" placeholder="Name this build" value="${esc(buildName)}">
+    <button class="small-btn primary" data-sy="save">${buildId ? "Save changes" : "Save build"}</button>
+    ${buildId ? `<button class="small-btn" data-sy="saveas">Save as new</button><button class="small-btn ghost" data-sy="delete">Delete</button>` : ""}
+    <span class="sy-actions-r">
       <button class="small-btn ghost" data-sy="stock" ${changed ? "" : "disabled"}>Back to stock</button>
       <button class="small-btn ghost" data-sy="copy" title="A short code for this build, to paste in Discord or into another SC DataLink">Copy build code</button>
-      <button class="small-btn ghost" data-sy="paste">Paste a build code</button>
-    </div>
-    ${ship.buy || ship.rent ? `<details class="muted small"><summary>Where to buy or rent this ship</summary>
-      <div class="sy-shops">${ship.buy ? `<div><b>Buy</b><br>${buy(ship.buy)}</div>` : ""}${ship.rent ? `<div><b>Rent (per day)</b><br>${buy(ship.rent)}</div>` : ""}</div></details>` : ""}
+      <button class="small-btn ghost" data-sy="paste">Paste a code</button></span>
   </div>`;
+
+  // Weapons: pilot guns, then each turret, then missiles. Components by kind on the right.
+  const slots = ship.slots || [];
   const groups = {};
-  for (const sl of ship.slots || []) (groups[sl.g] ||= []).push(sl);
-  const order = Object.keys(groups).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
-  const body = order.map((g) => `<div class="card"><div class="card-head"><h2>${esc(g)}</h2></div>
-    <table class="tbl sy-slots"><thead><tr><th>Slot</th><th class="num">Size</th><th>Fitted</th><th>Numbers</th><th>Cheapest shop</th></tr></thead><tbody>
-    ${groups[g].map((sl) => slotRows(sl)).join("")}</tbody></table></div>`).join("");
-  U.html("#sy-main", head + (body || `<div class="card muted">This vehicle has no parts you can change in the data.</div>`));
+  for (const sl of slots) if (sl.k === "gun") (groups[sl.g] ||= []).push(sl);
+  const gnames = Object.keys(groups).sort((a, b) => (a === "Pilot" ? -1 : b === "Pilot" ? 1 : a.localeCompare(b, undefined, { numeric: true })));
+  const left = gnames.map((g) => {
+    const dps = groups[g].reduce((a, sl) => a + ((D.items[fit[sl.id]] || {}).dps || 0), 0);
+    return section(g === "Pilot" ? "Pilot guns" : g, `${n0(dps)} DPS`, groups[g].map((sl) => card(sl, null)).join(""));
+  });
+  const racks = slots.filter((sl) => sl.k === "rack");
+  if (racks.length) {
+    const dmg = racks.reduce((a, sl) => a + ((D.items[fit[sl.id + MISSILE]] || {}).dmg || 0) * ((D.items[fit[sl.id]] || {}).mc || sl.mc || 0), 0);
+    left.push(section("Missiles", `${n0(dmg)} damage`, racks.map((sl) => card(sl, null)).join(""), "sy-racks"));
+  }
+  const right = COMP_ORDER.filter((k) => slots.some((sl) => sl.k === k)).map((k) => {
+    const list = slots.filter((sl) => sl.k === k);
+    const sum = { shield: t.shield, power: t.gen, cooler: t.cool }[k];
+    const unit = { shield: "HP", power: "power", cooler: "cooling" }[k];
+    return section(COMP_TITLE[k], sum ? `${n0(sum)} ${unit}` : "", list.map((sl) => card(sl, null)).join(""), "sy-one");
+  });
+  const body = slots.length ? `<div class="sy-cols"><div>${left.join("") || ""}</div><div>${right.join("")}</div></div>`
+    : `<div class="card muted">This vehicle has no parts you can change in the data.</div>`;
+  U.html("#sy-main", header + bar + actions + body);
+  if (openKey) {
+    drawPickRows();
+    const q = U.$("#sy-pick-q");
+    if (q) { q.value = pickFilter; q.focus(); }
+  }
 }
 
-function rank(g) { return g === "Pilot" ? 0 : g === "Missiles" ? 2 : g === "Components" ? 3 : 1; }
-
-function slotRows(sl) {
-  const row = slotRow(sl, null);
-  return sl.k === "rack" ? row + slotRow(sl, sl) : row;
+function section(title, sub, inner, cls = "") {
+  return `<div class="card sy-sec"><div class="sy-sec-h"><h3>${esc(title)}</h3><span class="muted small">${sub}</span></div>
+    <div class="sy-grid ${cls}">${inner}</div></div>`;
 }
 
-function slotRow(sl, missileOf) {
-  const { esc } = U;
+function card(sl, missileOf) {
   const key = missileOf ? sl.id + MISSILE : sl.id;
   const cur = fit[key], it = D.items[cur];
   const stock = missileOf ? sl.mi : sl.i;
-  const size = missileOf ? `S${(D.items[fit[sl.id]] || {}).ms || sl.ms}` : (sl.s[0] === sl.s[1] ? `S${sl.s[0]}` : `S${sl.s[0]}-${sl.s[1]}`);
-  const label = missileOf ? `<span class="muted">&nbsp;&nbsp;missiles ×${(D.items[fit[sl.id]] || {}).mc || sl.mc}</span>` : esc(sl.l);
-  let pick;
-  if (sl.lock && !missileOf) pick = `${esc(it ? it.n : cur || "empty")} <span class="muted small">(can't be changed)</span>`;
-  else {
-    const opts = options(sl, missileOf);
-    const nodata = cur && !it ? `<option value="${esc(cur)}" selected>${esc(cur)} (no numbers in the data)</option>` : "";
-    pick = `<select data-slot="${esc(key)}"><option value="">(empty)</option>${nodata}${opts.map((c) => {
-      const o = D.items[c];
-      return `<option value="${esc(c)}" ${c === cur ? "selected" : ""}>${esc(o.n)} · S${o.s}${o.g ? ` ${esc(String(o.g))}` : ""}${optHint(o)}${c === stock ? " (stock)" : ""}</option>`;
-    }).join("")}</select>`;
-  }
-  const shop = it && it.buy && it.buy[0] ? `${esc(it.buy[0][0])}: ${n0(it.buy[0][2])}` : `<span class="muted">-</span>`;
-  return `<tr class="${cur !== stock ? "sy-changed" : ""}"><td>${label}</td><td class="num">${size}</td><td>${pick}</td>
-    <td class="small">${it ? numbers(it) : ""}</td><td class="small">${shop}</td></tr>`;
+  const rack = D.items[fit[sl.id]] || {};
+  const size = missileOf ? (rack.ms || sl.ms) : (sl.s[0] === sl.s[1] ? sl.s[0] : `${sl.s[0]}-${sl.s[1]}`);
+  const locked = sl.lock && !missileOf;
+  if (missileOf && !rack.k && !cur) return "";
+  const [hv, hl] = head(it);
+  const where = esc(sl.l);
+  const name = it ? esc(it.n) : cur ? `${esc(cur)} <span class="muted small">(no numbers in the data)</span>` : `<span class="muted">Empty</span>`;
+  const meta = it ? [it.m, it.wt || it.c].filter(Boolean).map(esc).join(" · ") : "";
+  const cheapest = it && it.buy && it.buy[0] ? `<span title="Cheapest shop (UEX Corp prices)">${esc(it.buy[0][0])} · ${n0(it.buy[0][2])} aUEC</span>` : "";
+  const open = openKey === key || (!missileOf && sl.k === "rack" && openKey === key + MISSILE);
+  const sub = !missileOf && sl.k === "rack" ? missileRow(sl) : "";
+  return `<div class="sy-card ${cur !== stock ? "changed" : ""} ${locked ? "locked" : ""} ${open ? "open" : ""} ${missileOf ? "missile" : ""}"
+      ${locked ? "" : `data-open="${esc(key)}" title="Click to change"`}>
+    <div class="sy-card-top">
+      <span class="sy-size">S${esc(size)}</span>${it && it.g ? `<span class="sy-grade">${esc(it.g)}</span>` : ""}
+      <div class="sy-card-name"><div>${name}${dmgTags(it || {})}</div><small class="muted">${meta}</small></div>
+      <div class="sy-card-head"><b>${hv}</b><small>${esc(hl)}</small></div>
+    </div>
+    ${it && statLine(it) ? `<div class="sy-card-stats">${statLine(it)}</div>` : ""}
+    ${sub}
+    <div class="sy-card-foot"><span class="sy-where">${where}${cur !== stock ? ` <span class="sy-mod">changed</span>` : ""}${locked ? ` <span class="muted">· fixed on this ship</span>` : ""}</span>${cheapest}</div>
+  </div>${open ? picker(sl, missileOf) : ""}`;
 }
 
-function optHint(o) {
-  if (o.k === "gun") return ` · ${n0(o.dps)} DPS`;
-  if (o.k === "missile") return ` · ${n0(o.dmg)} dmg`;
-  if (o.k === "shield") return ` · ${n0(o.hp)} HP`;
-  if (o.k === "rack") return ` · ${o.mc}× S${o.ms}`;
-  return "";
+// The missiles inside a rack card: their own click target, so the rack and its missiles change separately.
+function missileRow(sl) {
+  const key = sl.id + MISSILE, cur = fit[key], it = D.items[cur], rack = D.items[fit[sl.id]] || {};
+  if (!rack.k && !cur) return "";
+  const n = rack.mc || sl.mc || 0;
+  return `<div class="sy-sub ${cur !== sl.mi ? "changed" : ""} ${openKey === key ? "open" : ""}" data-open="${esc(key)}" title="Click to change the missiles">
+    <span class="sy-count">${n}×</span><span class="sy-size">S${esc(rack.ms || sl.ms)}</span>
+    <div class="sy-card-name"><div>${it ? esc(it.n) : `<span class="muted">No missiles</span>`}</div>
+      <small class="muted">${it ? esc([it.m, it.sig].filter(Boolean).join(" · ")) : ""}</small></div>
+    <div class="sy-card-head"><b>${it ? n0((it.dmg || 0) * n) : "-"}</b><small>${it ? `damage · ${n0(it.dmg)} each` : ""}</small></div>
+  </div>`;
 }
 
-function numbers(it) {
-  const { esc } = U;
-  const bits = [];
-  if (it.k === "gun") {
-    bits.push(`${esc(it.wt || "")}`, `${n0(it.dps)} DPS`, `alpha ${n1(it.alpha)}`, `${n0(it.rpm)} rpm`,
-              `range ${n0(it.rng)} m`, it.spd ? `${n0(it.spd)} m/s` : "", it.ammo ? `ammo ${n0(it.ammo)}` : "",
-              Object.keys(it.dmg || {}).join("+"));
-  } else if (it.k === "missile") bits.push(`${n0(it.dmg)} damage`, esc(it.sig || ""), it.lock ? `lock ${n1(it.lock)} s` : "", `range ${n0(it.rng)} m`);
-  else if (it.k === "rack") bits.push(`${it.mc}× S${it.ms} missiles`);
-  else if (it.k === "shield") bits.push(`${n0(it.hp)} HP`, `regen ${n0(it.regen)}/s`, it.delay ? `delay ${n1(it.delay)} s` : "");
-  else if (it.k === "power") bits.push(`makes ${n1(it.gen)} power`);
-  else if (it.k === "cooler") bits.push(`${n1(it.cool)} cooling`);
-  else if (it.k === "qd") bits.push(`${n1(it.qspd)} Mm/s`, it.spool ? `spool ${n1(it.spool)} s` : "", it.cd ? `cooldown ${n1(it.cd)} s` : "");
-  if (it.pw) bits.push(`draws ${n1(it.pw)}`);
-  const meta = [it.m, it.c, it.g ? `grade ${it.g}` : ""].filter(Boolean).map(esc).join(" · ");
-  return bits.filter(Boolean).join(" · ") + (meta ? `<br><span class="muted">${meta}</span>` : "");
+function picker(sl, missileOf) {
+  return `<div class="sy-pick" id="sy-pick">
+    <div class="sy-pick-h"><input id="sy-pick-q" type="search" autocomplete="off" placeholder="Filter by name, maker or type...">
+      <button class="small-btn ghost" data-sy="close">Close</button></div>
+    <div id="sy-pick-rows"></div></div>`;
+}
+
+function drawPickRows() {
+  const el = U.$("#sy-pick-rows");
+  if (!el || !openKey) return;
+  const isM = openKey.endsWith(MISSILE);
+  const sl = (ship.slots || []).find((x) => x.id === (isM ? openKey.slice(0, -MISSILE.length) : openKey));
+  if (!sl) return;
+  const cur = D.items[fit[openKey]], stock = isM ? sl.mi : sl.i;
+  const curN = headNum(cur);
+  const opts = options(sl, isM ? sl : null).filter((c) => {
+    if (!pickFilter) return true;
+    const o = D.items[c];
+    return `${o.n} ${o.m} ${o.wt || ""} ${o.c || ""}`.toLowerCase().includes(pickFilter);
+  });
+  const rows = opts.map((c) => {
+    const o = D.items[c], [hv, hl] = head(o);
+    const d = o.k === "rack" ? "" : delta(headNum(o), curN, o.k === "qd" || o.k === "power" || o.k === "cooler" ? 1 : 0);
+    return `<tr data-pick="${esc(c)}" class="${c === fit[openKey] ? "cur" : ""}">
+      <td><b>${esc(o.n)}</b>${dmgTags(o)}${c === stock ? ` <span class="sy-chip">stock</span>` : ""}<div class="muted small">${esc([o.m, o.wt || o.c].filter(Boolean).join(" · "))}</div></td>
+      <td class="num">S${o.s}</td><td class="num">${esc(o.g || "")}</td>
+      <td class="num"><b>${hv}</b> <span class="muted small">${esc(hl)}</span></td><td class="num">${d}</td>
+      <td class="small">${o.buy && o.buy[0] ? `${esc(o.buy[0][0])}<div class="muted">${n0(o.buy[0][2])} aUEC</div>` : `<span class="muted">not sold</span>`}</td></tr>`;
+  }).join("");
+  U.html(el, `<table class="tbl sy-pick-t"><thead><tr><th>Part</th><th class="num">Size</th><th class="num">Grade</th>
+    <th class="num">${esc(head(cur || D.items[opts[0]])[1] || "")}</th><th class="num">vs fitted</th><th>Cheapest shop</th></tr></thead><tbody>
+    <tr data-pick="" class="${!fit[openKey] ? "cur" : ""}"><td class="muted" colspan="6">Leave it empty</td></tr>${rows}</tbody></table>`);
 }
 
 // ------------------------------------------------------------ clicks
-function onChange(e) {
-  const sel = e.target.closest("select[data-slot]");
-  if (!sel) return;
-  const key = sel.dataset.slot;
-  fit[key] = sel.value;
+function setPart(key, cls) {
+  fit[key] = cls;
   if (!key.endsWith(MISSILE)) {                       // a new rack: keep the missiles only if they still fit
     const sl = (ship.slots || []).find((x) => x.id === key);
     if (sl && sl.k === "rack") {
@@ -265,20 +387,39 @@ function onChange(e) {
       else if (!m || m.s !== rack.ms) fit[key + MISSILE] = options(sl, sl)[0] || "";
     }
   }
-  draw();
 }
 
 async function onClick(e) {
+  const pick = e.target.closest("tr[data-pick]");
+  if (pick && openKey) { setPart(openKey, pick.dataset.pick); openKey = null; draw(); return; }
   const b = e.target.closest("button[data-sy]");
-  if (!b) return;
+  if (!b) {
+    const c = e.target.closest("[data-open]");
+    if (c && !e.target.closest(".sy-pick")) {
+      openKey = openKey === c.dataset.open ? null : c.dataset.open;
+      pickFilter = "";
+      draw();
+      if (openKey) U.$("#sy-pick")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+    return;
+  }
   const a = b.dataset.sy;
-  if (a === "stock") { fit = stockFit(ship); draw(); return; }
+  if (a === "close") { openKey = null; draw(); return; }
+  if (a === "stock") { fit = stockFit(ship); openKey = null; draw(); return; }
   if (a === "save" || a === "saveas") {
     const name = (U.$("#sy-name").value || "").trim() || `${ship.n} build`;
     const r = await U.post("/api/ship_builds", { action: "save", build: { id: a === "save" ? buildId : null, name, ship: shipCls, slots: diffFromStock() } });
     if (!r || !r.ok) { U.toast((r && r.error) || "Couldn't save the build", "bad"); return; }
     buildId = r.build.id; buildName = r.build.name;
     U.toast(`Saved "${buildName}"`);
+    await reloadBuilds();
+    draw();
+    return;
+  }
+  if (a === "delete") {
+    if (!buildId || !confirm(`Delete the build "${buildName}"? The ship keeps these parts until you change them.`)) return;
+    await U.post("/api/ship_builds", { action: "delete", id: buildId });
+    buildId = null; buildName = "";
     await reloadBuilds();
     draw();
     return;
@@ -307,11 +448,12 @@ function loadCode(code) {
     const j = JSON.parse(decodeURIComponent(escape(atob(code.slice(6)))));
     if (!j || !D.ships[j.s]) throw new Error("that ship isn't in the data");
     const slots = {};
-    for (const [k, v] of Object.entries(j.f || {})) {          // only real slots, only items that exist
+    for (const [k, v] of Object.entries(j.f || {})) {          // only real slots, only parts that exist
       if (typeof k === "string" && typeof v === "string" && (v === "" || D.items[v])) slots[k] = v;
     }
     pickShip(j.s, { slots, name: String(j.n || "").slice(0, 60) });
     buildId = null;
+    draw();
     U.toast("Build loaded: save it to keep it");
   } catch (e) { U.toast(`That code didn't work: ${e.message}`, "bad"); }
 }
@@ -324,25 +466,13 @@ async function reloadBuilds() {
 }
 
 function drawBuilds() {
-  const { esc } = U;
   const list = (info.builds || []).filter((b) => D.ships[b.ship]);
-  U.html("#sy-builds", list.length ? `<table class="tbl">${list.map((b) => `<tr><td><a href="#" data-load="${esc(b.id)}">${esc(b.name)}</a>
-      <div class="muted small">${esc(D.ships[b.ship].n)} · ${esc(b.saved || "")}</div></td>
-      <td class="num"><button class="small-btn ghost" data-del="${esc(b.id)}" title="Delete this build">✕</button></td></tr>`).join("")}</table>`
-    : `<p class="muted small">No saved builds yet. Change a part and press <i>Save build</i>.</p>`);
+  const opts = list.map((b) => `<option value="${esc(b.id)}" ${b.id === buildId ? "selected" : ""}>${esc(b.name)} · ${esc(D.ships[b.ship].n)}</option>`).join("");
+  U.html("#sy-builds", `<option value="" ${buildId ? "" : "selected"}>${list.length ? `Your builds (${list.length})` : "No saved builds yet"}</option>${opts}`);
+  U.$("#sy-builds").disabled = !list.length;
 }
 
-async function onBuildsClick(e) {
-  const l = e.target.closest("[data-load]"), d = e.target.closest("[data-del]");
-  if (l) {
-    e.preventDefault();
-    const b = (info.builds || []).find((x) => x.id === l.dataset.load);
-    if (b) pickShip(b.ship, b);
-  } else if (d) {
-    const b = (info.builds || []).find((x) => x.id === d.dataset.del);
-    if (!b || !confirm(`Delete the build "${b.name}"?`)) return;
-    await U.post("/api/ship_builds", { action: "delete", id: b.id });
-    if (buildId === b.id) { buildId = null; buildName = ""; draw(); }
-    reloadBuilds();
-  }
+function onBuildPick(e) {
+  const b = (info.builds || []).find((x) => x.id === e.target.value);
+  if (b) pickShip(b.ship, b);
 }

@@ -306,6 +306,21 @@ def main(argv: list[str]) -> int:
                 if cls != base or sum(len(c) == len(base) for c in classes) > 1:
                     tail = cls.split("_")[-1]
                     ships[cls]["n"] = f"{name} ({tail.replace('Milt', 'Military')})"
+    # Two parts with the same name (an event or ship-only version, like Tempest II Missile and its CitizenCon
+    # edition): the plainest class keeps the name, the others get what their class name adds ("(CitCon)").
+    by_item: dict[tuple, list[str]] = {}
+    for cls, rec in items.items():
+        by_item.setdefault((rec["k"], rec["n"]), []).append(cls)
+    for (_k, name), classes in by_item.items():
+        if len(classes) < 2:
+            continue
+        base = min(classes, key=lambda c: (len(c), c))
+        base_tokens = set(base.lower().split("_"))
+        for cls in classes:
+            if cls == base:
+                continue
+            extra = [t for t in cls.split("_") if t.lower() not in base_tokens] or [cls.split("_")[-1]]
+            items[cls]["n"] = f"{name} ({' '.join(extra)})"
     missing = sorted({s["i"] for rec in ships.values() for s in rec.get("slots", []) if s.get("i") and s["i"] not in items})
     data = {"game_version": version, "built": time.strftime("%Y-%m-%d"), "source": "api.star-citizen.wiki",
             "prices": "UEX Corp (uexcorp.space), as relayed by api.star-citizen.wiki", "ships": ships, "items": items}

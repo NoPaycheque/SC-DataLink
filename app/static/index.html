@@ -125,24 +125,15 @@
   <!-- COMBAT -->
   <!-- SHIPYARD: ship builder on community data (shipyard.js, app/shipyard.py) -->
   <section id="tab-shipyard" class="tab">
-    <div class="sy-layout">
-      <div>
-        <div class="card">
-          <div class="card-head"><h2>Ships <span class="count" id="sy-count"></span></h2></div>
-          <input id="sy-search" type="search" placeholder="Search ships, makers, roles...">
-          <select id="sy-picker" size="14" class="sy-picker"></select>
-        </div>
-        <div class="card">
-          <div class="card-head"><h2>Your builds</h2></div>
-          <div id="sy-builds"></div>
-          <p class="muted small">Kept on this PC only.</p>
-        </div>
+    <div class="sy-top">
+      <div class="sy-find">
+        <input id="sy-search" type="search" autocomplete="off" placeholder="Find a ship: name, maker or role...">
+        <div id="sy-list" class="sy-list" hidden></div>
       </div>
-      <div>
-        <div id="sy-main"></div>
-        <p class="muted small" id="sy-src"></p>
-      </div>
+      <select id="sy-builds" title="Your saved builds (kept on this PC)"></select>
     </div>
+    <div id="sy-main"></div>
+    <p class="muted small" id="sy-src"></p>
   </section>
 
   <section id="tab-replay" class="tab">

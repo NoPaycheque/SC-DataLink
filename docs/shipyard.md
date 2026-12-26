@@ -9,19 +9,29 @@ power and quantum speed. It works like the community loadout sites, but on SC Da
 works offline and keeps your builds on your PC.
 
 ## For players
-- **Shipyard tab.** The ship you're flying (from the log) is picked first. Search by name, maker or role.
-- **Each slot** shows its size and what's fitted; the drop-down lists only parts that fit there (size, type, and
-  ship-only parts only on their own ship), strongest first. Changed slots are highlighted, and each total shows the
-  difference from the stock loadout.
-- **Totals:** pilot DPS and alpha (one shot of every pilot gun), turret DPS, missiles and their damage, shield HP and
-  regen, hull, speed, quantum speed, power, and the pilot guns' damage split (physical / energy / distortion).
+- **Shipyard tab.** Type in the box at the top to find a ship by name, maker or role (arrow keys and Enter work).
+  The ship you're flying (from the log) is picked first and marked *flying now*. Your saved builds are in the menu
+  next to it.
+- **The header** shows the ship's size, career, role and crew, its hull, speed, cargo and fuel, and where to buy or
+  rent it.
+- **The summary bar** stays at the top while you scroll: alpha (one shot of every pilot gun), pilot DPS, turret DPS,
+  missiles and their damage, shield HP and regen, power draw against output, quantum speed, and the pilot guns' damage
+  split (physical / energy / distortion). Each total shows the change from the stock loadout.
+- **Weapons on the left** (pilot guns, each turret, missile racks), **components on the right** (shields, power
+  plants, coolers, quantum drive, radar). Each part is a card: size and grade, name and maker, its main number (DPS,
+  damage, shield HP...), the other numbers, the slot, and the cheapest shop. Changed parts have an orange edge.
+- **Click a card to change it.** A list opens with everything that fits there (the right size and type, and ship-only
+  parts only on their own ship), strongest first, with the change each one makes and where it's sold. Type to filter
+  it. A missile rack card has its missiles inside it: click the rack to change the rack, or the missiles to change
+  them.
 - **Power** is the draw of the parts listed against what the power plants make. Other systems (thrusters, life
   support) draw too, so treat it as a guide, not the game's own power screen.
-- **Where to buy:** the cheapest shop for each part, and where to buy or rent the ship, from UEX Corp's prices.
 - **Builds:** *Save build* keeps it in your data folder. *Copy build code* gives a short code (`SCDL1:...`) to paste
-  in Discord; *Paste a build code* opens one. Nothing is shared any other way.
+  in Discord; *Paste a code* opens one. Nothing is shared any other way.
 - **The numbers are community data,** so a new patch can change things before the data catches up. The tab says which
-  game version the data is from.
+  game version the data is from. Parts that share a name (event or ship-only versions) get what their class name adds,
+  e.g. *Tempest II Missile (CitCon)*.
+- The layout follows the community loadout calculators (erkul.games among them); no code or data is taken from them.
 
 ## Where the data comes from, and why not the game files
 - **The Star Citizen Wiki's game data** (api.star-citizen.wiki): every vehicle's hardpoints with sizes and stock
