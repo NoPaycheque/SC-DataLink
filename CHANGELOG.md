@@ -7,6 +7,8 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 ## [0.29.0] - 2026-12-25
 ### Added
 - **Ground warning** (on by default; Settings > General): *TERRAIN*, then a blinking **PULL UP** on the Ship tab when you're descending fast close to the ground. It's worked out from your height above the ground and how fast you're sinking. Quiet when landed, in quantum, or landing with the gear down.
+- **Themes: Dark, OLED dark, Light, or Follow Windows** (Settings > General > Theme; the ◐ button in the top bar steps through Dark, OLED and Light). **OLED** is true black with thin borders between panels.
+  - **Why:** you asked for it. On an OLED monitor or phone, black pixels are switched off: less glare beside the game at night, and less burn-in from panels that sit still for hours. The choice is kept per browser, so your phone can use OLED while the PC stays on Dark.
 - **Spoken callouts** (off by default): pop-ups, fuel and ground warnings said out loud in your browser's own voice, on the PC or your paired phone. With them on, three more sets you can switch off one by one (Settings > General):
   - **landing:** your height on the way down (500, 100, 50, 20, 10), *check gear* when you're low and slow with the gear up, *sink rate* when you come down too fast with the gear out, and *touchdown*;
   - **combat:** *shields low*, *shields down*, *hull at fifty percent*, *hull critical*, *missile* and *shields powered off*;

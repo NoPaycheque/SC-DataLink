@@ -59,9 +59,31 @@ $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button
 $("#settings-tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) showTab(b.dataset.sub); });
 
 // ----------------------------------------------------------------- theme
-function setTheme(t) { document.documentElement.dataset.theme = t; localStorage.setItem("scc-theme", t); lastChart = 0; if (S) renderPerf(); }
-setTheme(localStorage.getItem("scc-theme") || "dark");
-$("#theme-btn").onclick = () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+// Light, dark, OLED (true black) or "auto" (follow Windows' light / dark setting). Kept per browser (localStorage),
+// so a paired phone with an OLED screen can use OLED while the PC stays dark.
+const THEMES = { auto: "Follow Windows", dark: "Dark", oled: "OLED dark (true black)", light: "Light" };
+const THEME_BG = { dark: "#0A0F14", oled: "#000000", light: "#F3F7FA" };
+const sysDark = window.matchMedia ? matchMedia("(prefers-color-scheme: dark)") : null;
+let themeChoice = THEMES[localStorage.getItem("scc-theme")] ? localStorage.getItem("scc-theme") : "dark";
+function applyTheme() {
+  const t = themeChoice === "auto" ? (sysDark && !sysDark.matches ? "light" : "dark") : themeChoice;
+  document.documentElement.dataset.theme = t;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = THEME_BG[t];
+  const btn = $("#theme-btn");
+  if (btn) btn.title = `Theme: ${THEMES[themeChoice]} (click for the next one; all choices in Settings > General)`;
+  const sel = $("#set-theme");
+  if (sel && sel.value !== themeChoice) sel.value = themeChoice;
+  lastChart = 0; if (S) renderPerf();
+}
+function setTheme(t) { themeChoice = THEMES[t] ? t : "dark"; localStorage.setItem("scc-theme", themeChoice); applyTheme(); }
+if (sysDark && sysDark.addEventListener) sysDark.addEventListener("change", () => { if (themeChoice === "auto") applyTheme(); });
+const THEME_CYCLE = ["dark", "oled", "light"];
+$("#theme-btn").onclick = () => {
+  const i = THEME_CYCLE.indexOf(themeChoice);
+  setTheme(THEME_CYCLE[(i + 1) % THEME_CYCLE.length]);
+  toast(`Theme: ${THEMES[themeChoice]}`);
+};
 
 // ------------------------------------------------------------------- sse
 function connect() {
@@ -2356,3 +2378,7 @@ $("#fr-chart").addEventListener("mousemove", (e) => {
 });
 $("#fr-on").onchange = async (e) => { await saveSettings({ tm_record: e.target.checked }); loadFlights(); };
 $("#fr-keep").onchange = (e) => saveSettings({ tm_record_keep_mb: Math.max(100, Math.min(20000, Number(e.target.value) || 1000)) });
+// theme: the picker in Settings > General, then apply the saved choice (here, once everything it uses exists)
+$("#set-theme").innerHTML = Object.entries(THEMES).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("");
+$("#set-theme").onchange = (e) => setTheme(e.target.value);
+applyTheme();

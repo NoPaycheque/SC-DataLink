@@ -63,5 +63,20 @@ class CalloutTests(unittest.TestCase):
             self.assertIn(f'"{k}"', phone)                                 # the paired phone speaks too
 
 
+class ThemeTests(unittest.TestCase):
+    def test_three_themes_and_follow_windows(self):
+        css = (STATIC / "style.css").read_text(encoding="utf-8")
+        for t in ("dark", "oled", "light"):
+            self.assertIn(f'[data-theme="{t}"]', css)
+        oled = css.split('[data-theme="oled"] {', 1)[1].split("}", 1)[0]
+        self.assertIn("--page: #000000", oled)                    # true black
+        self.assertIn("--surface: #000000", oled)
+        js = (STATIC / "app.js").read_text(encoding="utf-8")
+        self.assertIn("prefers-color-scheme: dark", js)
+        for k in ("auto", "dark", "oled", "light"):
+            self.assertRegex(js, r"const THEMES = \{[^}]*\b%s:" % k)
+        self.assertIn('id="set-theme"', (STATIC / "index.html").read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -106,3 +106,11 @@ Group `renderGroup` (+ `renderThreats`, `renderGroupBadge` on every render), Ove
 `saveSettings({key: value})` posts to `/api/settings`. Only keys in `config.DEFAULT_SETTINGS` are kept, and the next `state` push carries the new values back.
 
 The FPS counter is special: the control window owns the overlay (Tk is not thread-safe). The API sets `Companion.overlay_request`, and `ControlWindow.refresh()` applies it within about 1 s.
+
+## Themes
+`data-theme` on `<html>` is `dark`, `oled` or `light`; each sets the colour variables at the top of `style.css`
+(`--page`, `--surface`, `--border`, `--text`...), so new CSS should use those variables, never fixed colours. The
+choice (`auto` / `dark` / `oled` / `light`) is kept per browser in `localStorage["scc-theme"]`; `auto` follows
+Windows' light / dark setting (`prefers-color-scheme`, live). `applyTheme()` in `app.js` also sets
+`<meta name="theme-color">` (a phone's browser bar). OLED keeps `--page` and `--surface` at #000 and tells panels apart
+by their borders; the tactical grid background is dark-only.

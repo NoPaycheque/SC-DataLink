@@ -11,6 +11,15 @@
   --good: #0E9F4E; --warn: #C98A00; --serious: #D97A00; --bad: #D62F40;
   --series: #0A8FC4; --grid: #E1EAF1;
 }
+/* OLED: true black, so an OLED screen switches those pixels off (less glare next to the game, no grey glow, less
+   burn-in from static panels). Surfaces are told apart by their borders, not by shades of grey. */
+[data-theme="oled"] {
+  --page: #000000; --surface: #000000; --surface-2: #0A0D10; --border: #1F2A33;
+  --text: #F1F6FA; --text-2: #8FA3B2; --accent: #26C6FF; --accent-2: #FF9E1B; --on-accent: #000000;
+  --good: #2BD67B; --warn: #FFC23D; --serious: #FF9E1B; --bad: #FF4D5E;
+  --series: #26C6FF; --grid: #000000;
+}
+[data-theme="oled"] .hist-row input[type=date] { color-scheme: dark; }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--page); color: var(--text);
   font: 14px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif; }
