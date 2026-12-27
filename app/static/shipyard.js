@@ -47,6 +47,12 @@ export async function init(helpers) {
   main.addEventListener("keydown", (e) => { if (e.key === "Escape" && openKey) { openKey = null; draw(); } });
   U.$("#sy-src").textContent = `Data: Star Citizen Wiki (api.star-citizen.wiki), game ${D.game_version || "?"}, built ${D.built || "?"}. ` +
     `Shop prices: UEX Corp (uexcorp.space). Community data, so it can be off after a patch.`;
+  // Your game is a newer patch than the data (5.0 game, 4.10 data): say so above everything, the numbers can be off.
+  const behind = U.$("#sy-behind");
+  behind.hidden = !info.game_newer;
+  if (info.game_newer) behind.textContent = `Your game is Star Citizen ${info.game_newer}, but these numbers are from ` +
+    `${(D.game_version || "?").split("-")[0]}. Damage, shields and armour can be different in your game until the Star Citizen Wiki ` +
+    `catches up; the app picks up the new data by itself once it's out.`;
   drawBuilds();
   const last = localStorage.getItem("scdl-sy-ship");
   pickShip((info.current && D.ships[info.current] && info.current) || (D.ships[last] && last) || firstShip());

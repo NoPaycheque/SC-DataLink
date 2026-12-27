@@ -70,6 +70,10 @@
 | `tm_notices` | true | Pop-ups for contract, objective, CrimeStat, location and armistice changes (telemetry) |
 | `tm_notice_sound` | false | ...with a short chime |
 | `tm_voice` | false | Say pop-ups, fuel and ground warnings out loud (the browser's speech) |
+| `tm_voice_land` | true | With `tm_voice`: landing callouts (height on the way down, check gear, sink rate, touchdown) |
+| `tm_voice_combat` | true | With `tm_voice`: shields low / down, hull at fifty percent / critical, missile, shields powered off |
+| `tm_voice_qt` | true | With `tm_voice`: quantum ready, arriving, quantum travel complete |
+| `tm_land_view` | true | The Ship tab leads with height, descent rate and gear below 150 m |
 | `tm_gpws` | true | Ground warning: TERRAIN / PULL UP from radar altitude and sink rate |
 | `tm_record` | false | The flight recorder (Replay tab). Opt-in: CIG's terms say to process only what the player chose |
 | `tm_record_keep_mb` | 1000 | The flight recorder's size limit (100-20000 MB) |

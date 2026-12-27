@@ -68,6 +68,10 @@ DEFAULT_SETTINGS = {
     "tm_notices": True,         # pop-ups for contract / objective / CrimeStat / location / armistice changes (dashboard only)
     "tm_notice_sound": False,   # ...with a short chime
     "tm_voice": False,          # say pop-ups, fuel and ground warnings out loud (the browser's speech; dashboard only)
+    "tm_voice_land": True,      # ...spoken landing callouts: height on the way down, check gear, sink rate (with tm_voice)
+    "tm_voice_combat": True,    # ...spoken shield / hull / missile callouts (with tm_voice)
+    "tm_voice_qt": True,        # ...spoken quantum ready / arriving / arrived (with tm_voice)
+    "tm_land_view": True,       # the Ship tab leads with height / descent / gear below 150 m (dashboard only)
     "tm_gpws": True,            # ground warning (TERRAIN / PULL UP) from radar altitude and sink rate (dashboard only)
     "tm_record": False,         # flight recorder: keep the telemetry on disk for replays (recorder.py; this PC only;
                                 # opt-in: CIG's terms say to process only what the player chose)

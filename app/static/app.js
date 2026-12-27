@@ -291,9 +291,68 @@ function tmCallouts(T) {
   // hydrogen at this burn: one callout at 10 and one at 5 minutes, once the tank is half empty
   const m = sh ? sh.fuel_h_min : null;
   if (!sh || (m != null && m > 15)) fuelSaid = null;
-  if (m == null || sh.fuel_h > 50) return;
-  for (const t of [5, 10]) if (m <= t && (fuelSaid == null || fuelSaid > t)) {
+  if (m != null && sh.fuel_h <= 50) for (const t of [5, 10]) if (m <= t && (fuelSaid == null || fuelSaid > t)) {
     fuelSaid = t; notice(`About ${m} minute${m === 1 ? "" : "s"} of hydrogen left at this burn`, "warn"); break;
+  }
+  calloutsSpoken(sh, L, now);
+}
+// More spoken callouts (Settings > General, under "say the pop-ups and warnings out loud"): landing, combat and
+// quantum. Each one fires when a value crosses a line, once, and resets when the value goes back; a repeated frame
+// says nothing. Spoken only (the browser's voice): nothing here sends anything to the game.
+const LAND_CALLS = [500, 100, 50, 20, 10];          // m above the ground, said on the way down
+let CO = null;                                       // what the last frame showed, per callout
+function calloutsSpoken(sh, gpwsLevel, now) {
+  const st = (S && S.settings) || {};
+  if (!sh || !st.tm_voice) { CO = null; return; }
+  const first = !CO || CO.ship !== sh.name;
+  if (first) CO = { ship: sh.name, said: {} };
+  const once = (k, text, gap = 0) => { if (gap ? now - (CO.said[k] || 0) > gap : !CO.said[k]) { CO.said[k] = now; if (!first) say(text); } };
+  const clear = (k) => { delete CO.said[k]; };
+  // landing: height above the ground on the way down, "check gear" and "sink rate" (GPWS takes over when it's worse)
+  const inQt = sh.qt && ["spooling", "aligning", "traveling"].includes(sh.qt.state);
+  if (st.tm_voice_land !== false && !inQt) {
+    const h = sh.ralt, down = sh.vsi != null && sh.vsi < -0.5, gearDown = sh.gear === "deployed" || sh.gear === "deploying";
+    if (sh.landed) { if (CO.wasFlying) once("landed", "Touchdown"); CO.wasFlying = false; CO.hLine = null; }
+    else if (h != null) {
+      CO.wasFlying = true; clear("landed");
+      if (h > 700) { CO.hLine = null; clear("gear"); }
+      if (down && h < 600 && (sh.speed == null || sh.speed < 200) && !gpwsLevel) {
+        const t = LAND_CALLS.find((x, i) => h <= x && (CO.hLine == null || CO.hLine > x) && (i === LAND_CALLS.length - 1 || h > LAND_CALLS[i + 1]));
+        if (t != null) { CO.hLine = t; if (!first) say(String(t)); }
+        if (h < 100 && sh.gear === "retracted" && (sh.speed == null || sh.speed < 60)) once("gear", "Check gear");
+        if (h < 100 && gearDown && sh.vsi < -8) once("sink", "Sink rate", 3000);
+      }
+      if (CO.hLine != null && h > CO.hLine * 1.5) CO.hLine = [...LAND_CALLS].reverse().find((x) => h <= x) ?? null;   // climbed back up
+    }
+  }
+  // combat: shields and hull crossing their lines, a missile lock warning, shields switched off
+  if (st.tm_voice_combat !== false) {
+    // each line is said once on the way down and again only after the value has come back 10 points above it
+    const lineCall = (k, v, lines, words) => {
+      if (v == null) return;
+      const A = CO[k] || (CO[k] = {});
+      let spoke = false;
+      for (const t of lines) {               // most severe first
+        if (v <= t && !A[t]) { A[t] = true; if (!first && !spoke) { say(words[t]); spoke = true; } }
+        else if (v > t + 10) A[t] = false;
+      }
+    };
+    lineCall("shld", sh.shields, [5, 25], { 5: "Shields down", 25: "Shields low" });
+    lineCall("hull", sh.health, [25, 50], { 25: "Hull critical", 50: "Hull at fifty percent" });
+    const misl = !!(sh.warn && sh.warn.misl);
+    if (misl) once("misl", "Missile", 6000); else clear("misl");
+    const off = (sh.power_off || []).some((p) => p.startsWith("shield"));
+    if (off && sh.shields != null) once("shoff", "Shields powered off"); else if (!off) clear("shoff");
+  }
+  // quantum: ready to jump, arriving, arrived
+  if (st.tm_voice_qt !== false && sh.qt) {
+    const q = sh.qt, was = CO.qt;
+    if (q.state === "aligning" && q.spool >= 100 && q.cal >= 100) once("qready", "Quantum ready");
+    else if (q.state !== "aligning") clear("qready");
+    if (q.state === "traveling" && q.eta != null && q.eta <= 10) once("qarr", "Arriving");
+    if (was === "traveling" && q.state !== "traveling" && !first) say("Quantum travel complete");
+    if (q.state !== "traveling") clear("qarr");
+    CO.qt = q.state;
   }
 }
 // What's hitting you and from where (hits.py): ballistic rounds hurt the hull through the shields, energy fire drains
@@ -436,6 +495,8 @@ function renderTmSettings() {
   $("#set-tm-sound").checked = !!st.tm_notice_sound;
   $("#set-tm-voice").checked = !!st.tm_voice;
   $("#set-tm-gpws").checked = st.tm_gpws !== false;
+  $("#set-tm-land").checked = st.tm_land_view !== false;
+  for (const k of ["land", "combat", "qt"]) { const b = $(`#set-tm-voice-${k}`); b.checked = st[`tm_voice_${k}`] !== false; b.disabled = !st.tm_voice; }
   if (document.activeElement !== $("#set-tm-port")) $("#set-tm-port").value = st.telemetry_port || 2942;
   $("#set-tm-pass").placeholder = st.telemetry_passphrase_set ? "saved - paste a new one to change it" : "paste from the game";
   $("#tm-set-status").textContent = T ? T.status : "";
@@ -478,6 +539,28 @@ function shGauge(k, v, gaugeId) {
   const d = shDelta(k, Date.now());
   html(`#sh-${k}-d`, d < 0 ? `<span class="lv-bad">${d}% in the last 10 s</span>` : d > 0 ? `+${d}% in the last 10 s` : "");
   if (shHist[k + "Hit"]) { shHist[k + "Hit"] = false; g.classList.remove("hit"); void g.offsetWidth; g.classList.add("hit"); }
+}
+// Landing view: on the way down near the ground the Status view leads with what a landing needs (Galaxy-Flight-Deck
+// style); it goes away once landed or back above 250 m. Display only.
+const LAND_ON = 150, LAND_OFF = 250;        // m above the ground: show below LAND_ON, hide above LAND_OFF
+let landView = false;
+function approach(sh) {
+  const inQt = sh && sh.qt && ["spooling", "aligning", "traveling"].includes(sh.qt.state);
+  if (!sh || sh.landed || sh.ralt == null || inQt || (S.settings || {}).tm_land_view === false) return (landView = false);
+  if (sh.ralt < LAND_ON && (sh.speed == null || sh.speed < 150)) landView = true;
+  else if (sh.ralt > LAND_OFF) landView = false;
+  return landView;
+}
+const sinkLv = (vsi, gearDown) => (vsi == null || vsi >= -3 ? "lv-good" : vsi > (gearDown ? -8 : -15) ? "lv-warn" : "lv-bad");
+function landPanel(sh) {
+  const gearDown = sh.gear === "deployed", moving = sh.gear === "deploying" || sh.gear === "retracting";
+  const gearCls = gearDown ? "lv-good" : moving ? "lv-warn" : sh.gear ? "lv-bad blink" : "muted";
+  const gearTxt = gearDown ? "DOWN" : moving ? tmWord(sh.gear).toUpperCase() : sh.gear ? "UP" : "-";
+  const g = (label, big, cls, sub) => `<div class="ship-gauge"><div class="label">${label}</div><div class="big ${cls}">${big}</div><div class="delta muted">${sub}</div></div>`;
+  return g("ABOVE GROUND", `${fmtN(sh.ralt)}<small> m</small>`, sh.ralt < 20 ? "lv-warn" : "", sh.alt != null ? `altitude ${fmtN(sh.alt)} m` : "")
+    + g("DESCENT", sh.vsi == null ? "-" : `${sh.vsi > 0 ? "+" : ""}${sh.vsi}<small> m/s</small>`, sinkLv(sh.vsi, gearDown || moving), sh.vsi != null && sh.vsi < -0.5 && sh.ralt ? `~${Math.round(sh.ralt / -sh.vsi)} s to the ground` : "")
+    + g("GEAR", gearTxt, gearCls, sh.vtol ? `VTOL ${esc(tmWord(sh.vtol))}` : "")
+    + g("SPEED", `${fmtN(sh.speed)}<small> m/s</small>`, "", sh.heading != null ? `heading ${String(sh.heading).padStart(3, "0")}&deg;` : "");
 }
 function renderShip() {
   const T = S.telemetry, st = S.settings || {}, v = T && T.live && T.view, sh = v && v.ship;
@@ -534,6 +617,9 @@ function renderShip() {
   const G = st.tm_gpws === false ? 0 : gpws(sh);
   if (G) alerts.unshift(`<div class="ship-alert bad ${G === 2 ? "blink" : ""}">${G === 2 ? "PULL UP" : "TERRAIN"}</div>`);
   html("#sh-alerts", alerts.join(""));
+  const landing = approach(sh), landBox = $("#sh-land");
+  landBox.hidden = !landing;
+  if (landing) html(landBox, landPanel(sh));
   shGauge("hull", sh.health, "#sh-hull-g");
   shGauge("shld", sh.shields, "#sh-shld-g");
   // shield faces in the game's order: front, back, left, right (1 = bubble, 2 = front/back, 4 = quadrants)
@@ -612,7 +698,7 @@ function renderSelf(v) {
 }
 
 // --- MFD view: four screens, each showing a page the player picks (display only; Controls is where buttons act).
-const MFD_PAGES = { power: "Power", flight: "Flight / IFCS", weapons: "Weapons", shields: "Shields & hull", nav: "Nav & quantum", self: "Self" };
+const MFD_PAGES = { power: "Power", flight: "Flight / IFCS", weapons: "Weapons", shields: "Shields & hull", nav: "Nav & quantum", landing: "Landing", self: "Self" };
 const MFD_KEYS = Object.keys(MFD_PAGES);
 let mfdSlots = (() => { try { const x = JSON.parse(localStorage.getItem("scc-mfd")); if (Array.isArray(x) && x.length === 4 && x.every((p) => MFD_PAGES[p])) return x; } catch { /* default */ } return ["shields", "power", "weapons", "flight"]; })();
 const ANN_ORDER = [["pwr", "PWR"], ["wpn", "WPN"], ["thr", "THR"], ["shld", "SHLD"], ["cool", "COOL"], ["qdrv", "QDRV"], ["radr", "RADR"], ["prox", "PROX"], ["hit", "HIT"], ["misl", "MISL"]];
@@ -693,6 +779,16 @@ const MFD_RENDER = {
       + `<div class="mfd-h">SHIP</div>` + rows([["Mode", esc(sh.mode ? tmWord(sh.mode) + (sh.spooled === false ? " (spooling)" : "") : "-")],
         ["Landed", sh.landed ? "yes" : "no"], ["Lights", onOff(sh.lights)],
         d && d.open && ["Doors", `${esc(d.open)}${d.lock ? " · " + esc(d.lock) : ""}`]]) + contractRows(v.contract);
+  },
+  landing(v, sh) {
+    if (!sh) return null;
+    const gearDown = sh.gear === "deployed" || sh.gear === "deploying";
+    return `<div class="mfd-rows"><div class="k">Above ground</div><div class="v mfd-big">${sh.ralt == null ? "-" : fmtN(sh.ralt) + " m"}</div>
+        <div class="k">Descent</div><div class="v mfd-big ${sinkLv(sh.vsi, gearDown)}">${sh.vsi == null ? "-" : `${sh.vsi > 0 ? "+" : ""}${sh.vsi} m/s`}</div></div>`
+      + rows([["Landing gear", sh.gear ? `<span class="${gearDown ? "lv-good" : "lv-warn"}">${esc(tmWord(sh.gear))}</span>` : "-"],
+        sh.vtol && ["VTOL", esc(tmWord(sh.vtol))], ["Speed", sh.speed != null ? `${fmtN(sh.speed)} m/s` : "-"],
+        sh.alt != null && ["Altitude", `${fmtN(sh.alt)} m`], ["Landed", sh.landed ? `<span class="lv-good">yes</span>` : "no"],
+        sh.heading != null && ["Heading", `${String(sh.heading).padStart(3, "0")}&deg;`]]);
   },
   self(v) {
     const me = v.me;
@@ -1253,7 +1349,7 @@ function renderEconomyRange() {
   const session = !ecoRange.from && ecoRange.range === "session";
   const wal = d.wallet;
   html("#eco-tiles", [
-    wal && wal.balance ? tile("Balance", fmtN(wal.balance.value), `read from your mobiGlas ${session ? tLocal(wal.balance.ts) : dLocal(wal.balance.ts)}`) : "",
+    wal && wal.balance ? tile("Balance", fmtN(wal.balance.value), `${wal.balance.src === "game" ? "from the game's telemetry" : "read from your mobiGlas"} ${session ? tLocal(wal.balance.ts) : dLocal(wal.balance.ts)}`) : "",
     tile("Spent", fmtN(d.spent), d.spent_unlogged ? `${fmtN(d.purchases_count)} purchases + ${fmtN(d.spent_unlogged)} from your balance`
       : `${fmtN(d.purchases_count)} purchases`),
     tile("Sold", fmtN(d.sold), "shop sales"),
@@ -1287,7 +1383,8 @@ function renderEconomyRange() {
     ((wal && wal.items) || []).map((it) => `<tr><td class="small">${session ? tLocal(it.ts) : dLocal(it.ts)}</td>
       <td>${esc(kindName[it.kind] || it.kind)}${it.kind === "income" ? ' <span class="tag good">in</span>' : ""}</td>
       <td class="num">${it.kind === "income" ? "+" : "-"}${fmtN(it.amount)}</td><td class="small muted">${esc(it.note || "")}</td></tr>`),
-    "Nothing yet. Open your mobiGlas before and after a claim, a repair or a refuel - the change in your balance shows up here.");
+    S.telemetry && S.telemetry.live ? "Nothing yet. With the game's telemetry on, each claim, repair or refuel that changes your balance shows up here."
+      : "Nothing yet. Open your mobiGlas before and after a claim, a repair or a refuel - the change in your balance shows up here.");
   table("#eco-ships", ["Ship", "Destroyed#", "Disabled#", "Claims#", "Claim cost#", "Last lost", "Killed by"],
     (d.ships || []).map((r) => `<tr><td>${esc(r.ship)}</td><td class="num">${r.lost}</td><td class="num">${r.disabled}</td>
       <td class="num">${r.claims}</td><td class="num">${r.claim_cost ? fmtN(r.claim_cost) : '<span class="muted">-</span>'}</td>
@@ -1810,7 +1907,20 @@ function renderSettings() {
 const saveSettings = (o) => post("/api/settings", o);
 
 // ------------------------------------------------------------------ clips (OBS replay buffer, clips.py)
+// Stream overlays (obs.html): one address per overlay to paste into an OBS Browser source.
+const OVERLAYS = [["ship", "Ship: hull, shields and missile warnings"], ["vitals", "Vitals: health, oxygen, water and food"],
+  ["flight", "Flight: speed, height, G and fuel"], ["combat", "Combat: your latest deaths and kills"]];
+function renderOverlays() {
+  const box = $("#overlay-list");
+  if (box.childElementCount) return;
+  html(box, OVERLAYS.map(([w, label]) => { const url = `${location.origin}/static/obs.html?w=${w}`;
+    return `<div class="overlay-row"><div><b>${esc(label)}</b><div class="small muted"><code>${esc(url)}</code></div></div>
+      <span class="row"><button class="small-btn" data-ovl-copy="${esc(url)}">Copy</button>
+      <a class="btn-link small-btn" href="${esc(url)}&amp;solid" target="_blank" rel="noopener">Preview</a></span></div>`; }).join(""));
+  box.addEventListener("click", (e) => { const b = e.target.closest("[data-ovl-copy]"); if (b) copyText(b.dataset.ovlCopy, "Overlay address"); });
+}
 function renderClips(st) {
+  renderOverlays();
   const C = S.clips; if (!C) return;
   const keep = (id, v) => { const el = $(id); if (document.activeElement !== el) { if (el.type === "checkbox") el.checked = v; else el.value = v; } };
   keep("#clip-on", !!st.clips_on); keep("#clip-seconds", st.clip_seconds || 60); keep("#clip-quality", st.clip_quality || "Small");
@@ -1930,6 +2040,8 @@ $("#set-tm-notices").onchange = (e) => saveSettings({ tm_notices: e.target.check
 $("#set-tm-sound").onchange = (e) => saveSettings({ tm_notice_sound: e.target.checked });
 $("#set-tm-voice").onchange = (e) => { saveSettings({ tm_voice: e.target.checked }); if (e.target.checked) { S.settings.tm_voice = true; say("Voice callouts on"); } };
 $("#set-tm-gpws").onchange = (e) => saveSettings({ tm_gpws: e.target.checked });
+$("#set-tm-land").onchange = (e) => saveSettings({ tm_land_view: e.target.checked });
+for (const k of ["land", "combat", "qt"]) $(`#set-tm-voice-${k}`).onchange = (e) => saveSettings({ [`tm_voice_${k}`]: e.target.checked });
 // --- Phone or tablet (phone.py): pair a phone with a one-time QR code; it then gets the Ship tab only.
 let phoneSt = null, phoneQr = null, phoneAsked = false;
 async function phoneCall(action, id = "") {

@@ -31,6 +31,23 @@ MAX_SLOTS = 400
 _ID = re.compile(r"^[\w.\-]{1,120}$")
 
 
+def release_of(text) -> tuple[int, ...]:
+    """The game release a version names, as numbers: "4.10.3-LIVE.13165946" -> (4, 10, 3), "sc-alpha-5.0.0" ->
+    (5, 0, 0), "5.0.205.33738" (the log's FileVersion) -> (5, 0, 205). () when there's none."""
+    m = re.search(r"(\d+)\.(\d+)(?:\.(\d+))?", str(text or ""))
+    return tuple(int(x) for x in m.groups() if x is not None) if m else ()
+
+
+def data_behind(data_version, branch="", file_version="") -> str | None:
+    """The game release the player runs, when it's a newer major.minor than the data's (5.0 game, 4.10 data): the
+    Shipyard then says its numbers are from the older patch. None when they match or either is unknown."""
+    data = release_of(data_version)
+    game = release_of(branch) or release_of(file_version)
+    if len(data) < 2 or len(game) < 2 or game[:2] <= data[:2]:
+        return None
+    return ".".join(str(x) for x in game[:2])
+
+
 def _bundled_path() -> Path:
     base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
     return base / "app" / "data" / "ships.json"
@@ -62,7 +79,7 @@ class ShipData:
 
     @staticmethod
     def _key(d: dict) -> tuple:
-        return (str(d.get("game_version") or ""), str(d.get("built") or ""))
+        return (release_of(d.get("game_version")), str(d.get("game_version") or ""), str(d.get("built") or ""))
 
     @property
     def version(self) -> str:

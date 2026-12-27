@@ -295,7 +295,8 @@ class WalletLedger:
     def sightings(self) -> list[dict]:
         return self.file.data["sightings"]
 
-    def add_balance(self, value: int, ts: str | None = None, opened: str | None = None, first: bool = False) -> bool:
+    def add_balance(self, value: int, ts: str | None = None, opened: str | None = None, first: bool = False,
+                    src: str | None = None) -> bool:
         """opened = when this mobiGlas session began; first = the first reading of that session (so any change
         it shows happened while the mobiGlas was closed - economy.wallet_costs uses that)."""
         ts = ts or now_iso()
@@ -306,6 +307,8 @@ class WalletLedger:
             rec = {"ts": ts, "value": int(value)}
             if opened:
                 rec.update(opened=opened, first=bool(first))
+            if src:
+                rec["src"] = src            # "game": the telemetry's exact balance (else read off the mobiGlas)
             self.readings.append(rec)
             del self.readings[:-self.MAX]
         self.file.save()

@@ -64,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
         def open_unless_already_open():
             # A dashboard tab left open from last time reconnects by itself within a few seconds.
             # Only open a new tab if none has come back.
-            if app.broadcaster.count:
+            if app.broadcaster.tabs:
                 logging.getLogger("scdatalink").info("dashboard tab already open - not opening another")
                 return
             if time.time() - started < REUSE_TAB_WAIT:

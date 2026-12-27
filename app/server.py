@@ -70,21 +70,32 @@ class Broadcaster:
 
     def __init__(self):
         self._clients: set[queue.Queue] = set()
+        self._overlays: set[queue.Queue] = set()      # OBS overlays (obs.html): listeners, but not dashboard tabs
         self._lock = threading.Lock()
 
-    def add(self) -> queue.Queue:
+    def add(self, overlay: bool = False) -> queue.Queue:
         q = queue.Queue(maxsize=4000)
         with self._lock:
             self._clients.add(q)
+            if overlay:
+                self._overlays.add(q)
         return q
 
     def remove(self, q):
         with self._lock:
             self._clients.discard(q)
+            self._overlays.discard(q)
 
     @property
     def count(self) -> int:
+        """Everyone listening (dashboard tabs, a paired phone's relay, OBS overlays): worth sending updates to."""
         return len(self._clients)
+
+    @property
+    def tabs(self) -> int:
+        """Dashboard tabs only: an OBS overlay left running doesn't mean the dashboard is open."""
+        with self._lock:
+            return len(self._clients - self._overlays)
 
     def send(self, kind: str, data) -> None:
         payload = f"event: {kind}\ndata: {json.dumps(data, default=str)}\n\n".encode("utf-8")
@@ -97,6 +108,7 @@ class Broadcaster:
                     dead.append(q)
             for q in dead:
                 self._clients.discard(q)
+                self._overlays.discard(q)
                 try:
                     q.put_nowait(None)
                 except queue.Full:
@@ -110,6 +122,7 @@ class Broadcaster:
                 except queue.Full:
                     pass
             self._clients.clear()
+            self._overlays.clear()
 
 
 def make_handler(app: "Companion"):
@@ -261,8 +274,8 @@ def make_handler(app: "Companion"):
                 return self._static("index.html")
             if path.startswith("/static/"):
                 return self._static(path[len("/static/"):])
-            if path == "/events":
-                return self._sse()
+            if path == "/events":                          # ?overlay=1: an OBS overlay (obs.html), not a tab
+                return self._sse(overlay="overlay=1" in (urlparse(self.path).query or ""))
             if path.startswith("/captures/"):
                 return self._capture(path[len("/captures/"):])
             if path.startswith("/licenses/"):
@@ -282,6 +295,8 @@ def make_handler(app: "Companion"):
                 return self._json(app.health())
             if path == "/api/bootstrap":
                 return self._json(app.bootstrap())
+            if path == "/api/live":                        # read-only API for other programs on this PC (docs/local-api.md)
+                return self._json(app.live_api())
             if path == "/api/installs":
                 return self._json(app.installs_info())
             if path == "/api/browsers":
@@ -394,13 +409,13 @@ def make_handler(app: "Companion"):
                 return self._json(app.open_folder(str(body.get("which", "session"))))
             self.send_error(404)
 
-        def _sse(self):
+        def _sse(self, overlay: bool = False):
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-cache")
             self.send_header("Connection", "keep-alive")
             self.end_headers()
-            q = app.broadcaster.add()
+            q = app.broadcaster.add(overlay)
             try:
                 # retry: tells the browser to reconnect every 2 s if SC DataLink goes away - so a tab left open
                 # comes back quickly when the app starts again (and the app then doesn't open a second tab)

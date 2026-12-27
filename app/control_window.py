@@ -266,7 +266,7 @@ class ControlWindow:
             self._show_clip(f"●  Save clip" + (f"   ({hk})" if hk else ""), True)
 
     def open_dashboard(self):
-        n = self.app.broadcaster.count
+        n = self.app.broadcaster.tabs
         if n and not messagebox.askyesno(
                 "SC DataLink", f"The dashboard is already open in {n} browser tab{'s' if n > 1 else ''}.\n\n"
                                 "Open another tab anyway?", parent=self.root):

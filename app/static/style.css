@@ -309,6 +309,11 @@ details > summary { cursor: pointer; padding: 2px 0; }
 @keyframes shipblink { 50% { background: var(--surface); } }
 .ship-main { display: grid; grid-template-columns: 1fr 1fr minmax(220px, 0.9fr); gap: 14px; margin-bottom: 14px; }
 @media (max-width: 900px) { .ship-main { grid-template-columns: 1fr 1fr; } .ship-faces { grid-column: 1 / -1; } }
+.ship-land { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.ship-land .ship-gauge { border-color: var(--accent); min-width: 0; }
+.ship-land .big { font-size: clamp(32px, 4.6vw, 76px); white-space: nowrap; overflow: hidden; text-overflow: clip; }
+.ship-land .big small { font-size: .35em; font-weight: 700; color: var(--text-2); }
+@media (max-width: 700px) { .ship-land { grid-template-columns: repeat(2, 1fr); } }
 .ship-gauge { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; }
 .ship-gauge .label { color: var(--text-2); font-weight: 700; letter-spacing: 3px; font-size: 13px; }
 .ship-gauge .big { font-size: clamp(48px, 8vw, 120px); font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
@@ -462,6 +467,8 @@ details > summary { cursor: pointer; padding: 2px 0; }
 .good-text { color: var(--good, #3fb950); }
 
 /* Shipyard tab (shipyard.js) */
+.sy-behind { margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; border-left: 3px solid var(--warn);
+  background: color-mix(in srgb, var(--warn) 12%, transparent); }
 .sy-top { display: flex; gap: 10px; margin-bottom: 12px; align-items: center; }
 .sy-find { position: relative; flex: 1; }
 #sy-search { width: 100%; box-sizing: border-box; font-size: 15px; padding: 9px 12px; }
@@ -557,3 +564,13 @@ details > summary { cursor: pointer; padding: 2px 0; }
 .sy-pick-t tbody tr { cursor: pointer; }
 .sy-pick-t tbody tr:hover td { background: var(--surface-2); }
 .sy-pick-t tr.cur td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+
+/* Settings: options that only apply with the toggle above them on */
+.sub-toggles { display: grid; gap: 6px; margin: -2px 0 4px 26px; }
+.sub-toggles label:has(input:disabled) { opacity: .55; }
+
+/* Clips tab: stream overlay addresses */
+.overlay-list { display: grid; gap: 8px; }
+.overlay-row { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.overlay-row code { word-break: break-all; }
+.overlay-row .btn-link { color: var(--accent); text-decoration: none; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; }

@@ -4,6 +4,10 @@
 > Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
 > (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
 
+**When the game is a newer patch than the data** (the log's `Branch:` says 5.0 and the data is 4.10), a line above
+the ship says so: until the Star Citizen Wiki publishes the new patch's numbers, damage, shields and armour can differ
+from the game. `shipyard.py::data_behind` compares major.minor; `ships_info` sends it as `game_newer`.
+
 A ship builder: pick a ship, swap its guns, missiles and components, and see what that does to its DPS, shields,
 power and quantum speed. It works like the community loadout sites, but on SC DataLink's own copy of the data, so it
 works offline and keeps your builds on your PC.

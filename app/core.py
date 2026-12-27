@@ -36,7 +36,7 @@ from .servers import LOG_SCOPES, ServerHistory
 from .game_actions import NAME_RE, SHIP_LAYOUTS, GameActions
 from .telemetry import DEFAULT_PORT as TELEMETRY_PORT, TelemetryClient
 from .ai import AiPack, build_brief
-from .shipyard import ShipBuilds, ShipData
+from .shipyard import ShipBuilds, ShipData, data_behind
 from .fights import FightWatcher
 from .recorder import FIGHT_KEYS, FlightRecorder
 from .phone import PHONE_SETTINGS, PhoneAccess
@@ -357,7 +357,7 @@ class Companion:
 
     def _telemetry_balance(self, value: int):
         """The exact balance from the game (replaces reading the mobiGlas). Local: the wallet ledger only."""
-        if self.wallet_ledger.add_balance(value):
+        if self.wallet_ledger.add_balance(value, src="game"):
             self._mark_dirty()
 
     def _mark_dirty(self):
@@ -834,7 +834,7 @@ class Companion:
             changes["ship_layouts"] = {k: [a for a in v if isinstance(a, str) and NAME_RE.fullmatch(a)][:30]
                                        for k, v in raw.items() if k in SHIP_LAYOUTS and isinstance(v, list)}
         for k in ("fight_clips", "fight_gunfire", "fight_markers", "tm_notices", "tm_notice_sound", "tm_voice", "tm_gpws",
-                  "tm_record"):
+                  "tm_land_view", "tm_voice_land", "tm_voice_combat", "tm_voice_qt", "tm_record"):
             if k in changes:
                 changes[k] = bool(changes[k])
         for k, lo, hi in (("clip_seconds", 10, 600), ("clip_delay", 5, 30), ("fight_foot_dmg", 2, 80),
@@ -1019,6 +1019,17 @@ class Companion:
         brief["engine"] = self.ai.engine_config(model) if model else None
         return {"ok": True, **brief}
 
+    def live_api(self) -> dict:
+        """GET /api/live: the documented read-only API for other programs on this PC (docs/local-api.md): VoiceAttack,
+        Stream Deck scripts, Home Assistant bridges and the like. Small and stable ("v" changes only when a field is
+        removed or renamed). Read-only on purpose: there is no matching way to send a game action from a script."""
+        t = self.telemetry.info()
+        sysinfo = self.state.system
+        return {"v": 1, "app": __version__,
+                "game": {"running": bool(self.state.game_running), "branch": sysinfo.get("branch"),
+                         "ship_class": self._current_ship_class()},
+                "telemetry": {"live": t["live"], "status": t["status"], "view": t["view"]}}
+
     def ships_info(self) -> dict:
         """GET /api/ships_info: the data's version, the ship you're flying (to pick it first) and your builds.
         Also asks for a fresher data file from GitHub (at most once a day, in the background)."""
@@ -1026,7 +1037,9 @@ class Companion:
         cur = self._current_ship_class() or ""
         ships = self.ship_data.data.get("ships", {})
         match = cur if cur in ships else next((c for c in ships if c.lower() == cur.lower()), None)
-        return {**self.ship_data.info(), "current": match, "builds": self.ship_builds.list()}
+        sysinfo = self.state.system
+        behind = data_behind(self.ship_data.version, sysinfo.get("branch", ""), sysinfo.get("game_version", ""))
+        return {**self.ship_data.info(), "current": match, "builds": self.ship_builds.list(), "game_newer": behind}
 
     def ship_build_action(self, action: str, build=None, bid: str = "") -> dict:
         """POST /api/ship_builds: save / delete one of your builds. They stay in the data folder."""

@@ -58,6 +58,19 @@ Then:
   changed.
 - **Linux:** the same works, except the global hotkey. Set one in OBS instead: Settings -> Hotkeys -> "Save Replay".
 
+## Stream overlays (app/static/obs.html, obs.js)
+For streamers: four see-through overlays for an OBS **Browser** source, listed with Copy buttons on the Clips tab:
+`/static/obs.html?w=ship` (hull, shields, shield faces, missile warning), `?w=vitals` (health, oxygen, water, food),
+`?w=flight` (speed, height above the ground, G, fuel, quantum) and `?w=combat` (your latest deaths and kills from the log,
+as on the Combat tab: other people's fights are never in the feed). `&bare` drops the dark panel, `&solid` gives a dark
+page for previewing in a browser.
+
+- They read the app's own SSE stream as `/events?overlay=1`. `Broadcaster.tabs` leaves overlays out, so an OBS
+  overlay left running doesn't stop the app opening the dashboard at start, or make the control window think a tab is
+  open. `Broadcaster.count` still includes them, so the telemetry is pushed while only an overlay listens.
+- Display only, like the rest of the dashboard: nothing in `obs.js` posts anything. What OBS streams is the player's
+  choice; the telemetry itself never leaves the PC through SC DataLink.
+
 ## For developers (app/clips.py)
 - **Finding OBS** (`find_obs_installs`, Windows): `Program Files\obs-studio` (all Program Files folders, and
   `%LOCALAPPDATA%\Programs`), the registry (`HKLM\SOFTWARE\OBS Studio` default value, and every "OBS Studio" uninstall

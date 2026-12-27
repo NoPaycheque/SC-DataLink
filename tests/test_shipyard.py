@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from app.server import phone_request_allowed
-from app.shipyard import DATA_URL, ShipBuilds, ShipData, _bundled_path
+from app.shipyard import DATA_URL, ShipBuilds, ShipData, _bundled_path, data_behind, release_of
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "app" / "static"
@@ -87,6 +87,23 @@ class RefreshTests(unittest.TestCase):
         d = ShipData(self.tmp / "c2.json", self.bundled, opener=Opener(b'{"ships": []}'))
         self.assertFalse(d.refresh())
         self.assertEqual(d.version, "4.0.0-LIVE.1")
+
+
+class GameNewerTests(unittest.TestCase):
+    def test_says_when_the_game_is_a_newer_patch(self):
+        self.assertEqual(release_of("4.10.3-LIVE.13165946"), (4, 10, 3))
+        self.assertEqual(data_behind("4.10.3-LIVE.13165946", "sc-alpha-5.0.0"), "5.0")
+        self.assertEqual(data_behind("4.10.3-LIVE.1", "", "5.0.205.33738"), "5.0")      # FileVersion when no Branch
+        self.assertEqual(data_behind("4.9.0", "sc-alpha-4.10.0"), "4.10")              # numbers, not text
+        self.assertIsNone(data_behind("5.0.1-LIVE.2", "sc-alpha-5.0.0"))               # same patch
+        self.assertIsNone(data_behind("5.0.0", "sc-alpha-4.10.0"))                     # PTU data on LIVE: not behind
+        self.assertIsNone(data_behind("?", ""))
+
+    def test_a_newer_release_wins_over_text_order(self):
+        tmp = Path(tempfile.mkdtemp())
+        (tmp / "b.json").write_text(json.dumps(tiny("4.9.0")), encoding="utf-8")
+        (tmp / "c.json").write_text(json.dumps(tiny("4.10.0")), encoding="utf-8")
+        self.assertEqual(ShipData(tmp / "c.json", tmp / "b.json").version, "4.10.0")
 
 
 class BuildTests(unittest.TestCase):

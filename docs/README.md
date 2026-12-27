@@ -24,6 +24,7 @@ These docs are for whoever works on the code next, a person or an LLM. They expl
 | [usercfg.md](usercfg.md) | the game's USER.cfg settings on Settings → Performance: what the game accepts, how "applied / ignored" is read from Game.log |
 | [pc-advisor.md](pc-advisor.md) | Settings → PC advisor: the on-request PC scan, every check and why it matters |
 | [telemetry.md](telemetry.md) | Star Citizen 5.0's official game telemetry: the protocol, what the app uses it for, and CIG's terms for it (local only; game actions only one per click) |
+| [local-api.md](local-api.md) | the read-only `GET /api/live` for other programs on the PC (VoiceAttack, Stream Deck scripts): what it returns, and why there's no way to send actions |
 | [clips.md](clips.md) | game clips through OBS's replay buffer: setup, automatic clips, the OBS WebSocket protocol |
 | [linux.md](linux.md) | Linux: not supported; the Wine prefix, the unsupported `build.sh` |
 | [releasing.md](releasing.md) | building, signing and publishing a release, and the antivirus-safe build |

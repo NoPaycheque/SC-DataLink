@@ -90,6 +90,7 @@
     <div id="sh-empty" class="card muted"></div>
     <div id="sh-live">
       <div id="sh-alerts" class="ship-alerts"></div>
+      <div id="sh-land" class="ship-land" hidden></div>
       <div class="ship-main">
         <div class="ship-gauge" id="sh-hull-g"><div class="label">HULL</div><div class="big" id="sh-hull">-</div>
           <div class="bar"><i id="sh-hull-bar"></i></div><div class="delta muted" id="sh-hull-d"></div></div>
@@ -132,6 +133,7 @@
       </div>
       <select id="sy-builds" title="Your saved builds (kept on this PC)"></select>
     </div>
+    <p class="sy-behind small" id="sy-behind" hidden></p>
     <div id="sy-main"></div>
     <p class="muted small" id="sy-src"></p>
   </section>
@@ -525,6 +527,14 @@
           </div>
           <div id="fight-markers"></div>
         </div>
+        <div class="card" id="overlay-card">
+          <div class="card-head"><h2>Stream overlays</h2></div>
+          <div class="note small" style="margin-top:0">For streaming: in OBS add a <b>Browser</b> source, paste one of these
+            addresses and set its size (for example 320 x 200). The background is see-through. Ship, vitals and flight
+            need the game's telemetry; combat shows your own deaths and kills from the game's log, as on the Combat tab.
+            Add <code>&amp;bare</code> for text without the dark panel behind it.</div>
+          <div class="overlay-list" id="overlay-list"></div>
+        </div>
       </aside>
     </div>
   </section>
@@ -579,7 +589,7 @@
           <div class="row"><button id="update-check">Check for updates</button><span class="muted small" id="update-status"></span></div>
           <label class="toggle"><input type="checkbox" id="set-capture"> screenshot + read the screen when I'm downed, injured or killed (saved locally in the session folder)</label>
           <label class="toggle"><input type="checkbox" id="set-rtss-close"> close RivaTuner when SC DataLink closes (untick if you use RivaTuner for other games too)</label>
-          <label class="toggle"><input type="checkbox" id="set-wallet"> read my aUEC balance off the mobiGlas, and claim fees and landing prices off the screen (works out the costs the game log doesn't record)</label>
+          <label class="toggle"><input type="checkbox" id="set-wallet"> read my aUEC balance off the mobiGlas, and claim fees and landing prices off the screen (works out the costs the game log doesn't record). While the game's telemetry is on, the balance comes from the game instead and the mobiGlas isn't read</label>
           <label class="toggle"><input type="checkbox" id="set-mining"> read mining pings, rock scans and cargo off the screen (Mining tab: what a signature is before you fly over)</label>
           <label class="toggle"><input type="checkbox" id="set-namer"> read the server name from the "Connecting to …" screen when I join (main menu only; a name you type yourself always wins)</label>
           <label>FPS overlay corner <select id="set-ov-corner">
@@ -624,6 +634,16 @@
         <label class="toggle"><input type="checkbox" id="set-tm-sound"> ...with a short sound</label>
         <label class="toggle"><input type="checkbox" id="set-tm-voice"> say the pop-ups and warnings out loud (your
           browser's own voice; on a paired phone too)</label>
+        <div class="sub-toggles">
+          <label class="toggle"><input type="checkbox" id="set-tm-voice-land"> landing: height on the way down (500, 100,
+            50, 20, 10), "check gear", "sink rate" and "touchdown"</label>
+          <label class="toggle"><input type="checkbox" id="set-tm-voice-combat"> combat: "shields low", "shields down",
+            "hull at fifty percent", "hull critical", "missile" and "shields powered off"</label>
+          <label class="toggle"><input type="checkbox" id="set-tm-voice-qt"> quantum: "quantum ready", "arriving" and
+            "quantum travel complete"</label>
+        </div>
+        <label class="toggle"><input type="checkbox" id="set-tm-land"> landing view: below 150 m the Ship tab shows your
+          height, descent rate and gear big, and goes back to hull and shields after you land or climb away</label>
         <label class="toggle"><input type="checkbox" id="set-tm-gpws"> ground warning: TERRAIN and PULL UP when you're
           descending fast close to the ground (quiet when landed, in quantum or landing with the gear down)</label>
         <label>Passphrase <span class="row"><input type="password" id="set-tm-pass" autocomplete="off" spellcheck="false"

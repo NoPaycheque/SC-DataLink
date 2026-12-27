@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SC DataLink overlay</title>
+<!-- A stream overlay for OBS (Browser source): docs/clips.md "Stream overlays". Reads this app's own live feed on
+     127.0.0.1 and shows it on a see-through background. Display only: nothing here talks to the game. -->
+<style>
+  :root { --good: #2BD67B; --warn: #FFC23D; --bad: #FF4D5E; --text: #F2F8FC; --dim: #A9C2D3; --panel: rgba(6, 18, 26, .62);
+    --accent: #26C6FF; font-family: "Segoe UI", system-ui, sans-serif; color: var(--text); }
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  body.solid { background: #06121A; }
+  .w { display: inline-flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 12px; background: var(--panel);
+    min-width: 260px; text-shadow: 0 1px 2px rgba(0,0,0,.7); }
+  body.bare .w { background: transparent; }
+  .h { font-size: 13px; letter-spacing: 3px; font-weight: 700; color: var(--dim); text-transform: uppercase; }
+  .name { font-size: 18px; font-weight: 700; }
+  .row { display: grid; grid-template-columns: 82px 1fr 56px; align-items: center; gap: 10px; font-weight: 700; }
+  .row .l { font-size: 13px; letter-spacing: 2px; color: var(--dim); }
+  .row .v { text-align: right; font-variant-numeric: tabular-nums; font-size: 20px; }
+  .bar { height: 12px; border-radius: 6px; background: rgba(255,255,255,.14); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--good); transition: width .25s linear; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  .bar i.warn { background: var(--warn); } .bar i.bad { background: var(--bad); }
+  .alert { font-weight: 800; letter-spacing: 3px; text-align: center; padding: 4px 8px; border-radius: 8px; border: 2px solid var(--bad);
+    color: var(--bad); animation: blink .8s steps(2, jump-none) infinite; }
+  @keyframes blink { 50% { opacity: .35; } }
+  .faces { display: flex; gap: 6px; font-size: 14px; font-weight: 700; }
+  .faces span { flex: 1; text-align: center; padding: 2px 0; border-radius: 6px; background: rgba(255,255,255,.08); }
+  .nums { display: flex; gap: 18px; }
+  .nums div { display: flex; flex-direction: column; }
+  .nums b { font-size: 26px; font-variant-numeric: tabular-nums; }
+  .nums small { font-size: 12px; letter-spacing: 2px; color: var(--dim); }
+  .feed { display: flex; flex-direction: column; gap: 6px; min-width: 340px; }
+  .feed div { padding: 6px 10px; border-radius: 8px; background: var(--panel); font-weight: 600; border-left: 3px solid var(--accent);
+    transition: opacity 1s; }
+  .feed div.bad { border-left-color: var(--bad); color: var(--text); } .feed div.good { border-left-color: var(--good); color: var(--text); }
+  .feed div.old { opacity: 0; }
+  .off { color: var(--dim); font-size: 14px; }
+</style>
+</head>
+<body>
+<div id="out"></div>
+<script src="/static/obs.js"></script>
+</body>
+</html>
