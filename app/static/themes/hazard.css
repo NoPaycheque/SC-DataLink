@@ -1,0 +1,18 @@
+/* Hazard: loud and industrial. Square corners, condensed capitals, safety yellow, a warning stripe under the header. */
+:root[data-skin="hazard"] { --font: "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif; --font-head: "Bahnschrift Condensed", "Bahnschrift", "Arial Narrow", sans-serif;
+  --font-num: "Bahnschrift Condensed", "Bahnschrift", "Arial Narrow", sans-serif; --radius: 0px; --radius-s: 0px; --radius-pill: 0px; --line: 2px; --gap: 14px; --nav-w: 190px; }
+[data-skin="hazard"][data-theme="dark"] { --page: #1A1A18; --surface: #242421; --surface-2: #32322D; --border: #4B4B43; --text: #F4F1E4; --text-2: #B5B2A2; --accent: #FFC400; --accent-2: #FF6A2B; --on-accent: #161600; --series: #FFC400; --grid: transparent;
+  --good: #7BD65A; --warn: #FFC400; --bad: #FF5A3D; }
+[data-skin="hazard"][data-theme="oled"] { --surface-2: #171714; --border: #3D3D35; --accent: #FFC400; --accent-2: #FF6A2B; --on-accent: #161600; --series: #FFC400; --good: #7BD65A; --warn: #FFC400; --bad: #FF5A3D; }
+[data-skin="hazard"][data-theme="light"] { --page: #DDDBD2; --surface: #F3F1E9; --surface-2: #E4E1D5; --border: #A7A495; --text: #1B1B17; --text-2: #55534A; --accent: #1B1B17; --accent-2: #B8400F; --on-accent: #FFC400; --series: #8A6A00;
+  --good: #2F7A18; --warn: #8A6200; --bad: #B52A10; }
+[data-skin="hazard"] body { background-image: none; }
+[data-skin="hazard"] .topbar { border-bottom: 8px solid; border-image: repeating-linear-gradient(-45deg, #FFC400 0 14px, #161600 14px 28px) 8; --head-h: 60px; }
+[data-skin="hazard"] { --head-h: 60px; }
+[data-skin="hazard"] :is(h2, .brand, .tabs button, button) { text-transform: uppercase; letter-spacing: .03em; }
+[data-skin="hazard"] h2 { font-size: 21px; font-weight: 700; }
+[data-skin="hazard"] .tabs button { font-family: var(--font-head); font-size: 17px; }
+[data-skin="hazard"] .tabs button.active { background: var(--accent); color: var(--on-accent); }
+[data-skin="hazard"] :is(.tile .value, .ship-gauge .big, .bd .big) { font-size-adjust: none; font-weight: 700; }
+[data-skin="hazard"] .tile .value { font-size: 34px; }
+[data-skin="hazard"] .ship-alert.bad { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--bad) 30%, var(--surface)) 0 12px, var(--surface) 12px 24px); }

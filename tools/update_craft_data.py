@@ -61,6 +61,8 @@ def system(name: str | None) -> str | None:
 def blueprints() -> dict:
     out = {}
     for b in pages("blueprints"):
+        if not b.get("output_name"):
+            continue
         o = b.get("output") or {}
         ing = [[i["name"], round(i["quantity_scu"], 3) if i.get("quantity_scu") else None, i.get("quantity")]
                for i in b.get("ingredients") or [] if i.get("name")]

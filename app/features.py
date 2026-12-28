@@ -51,6 +51,14 @@ class FeatureMixin:
         if IS_WINDOWS:
             self.discord.start()
 
+    def scan_done(self):
+        """The old logs are indexed: blueprints they name that the app never saw arrive join the collection."""
+        with self.servers.lock:
+            found = [b for f in self.servers.files.values() for b in (f.get("career") or {}).get("blueprints") or []]
+        for ts, name in sorted(found, key=lambda b: b[0] or ""):
+            self.store.add_blueprint({"ts": ts, "name": name, "contract": None, "location": None})
+        self._mark_dirty()
+
     # ---------------------------------------------------------------- telemetry hooks (this PC only)
     def _live_view(self) -> dict | None:
         t = self.telemetry

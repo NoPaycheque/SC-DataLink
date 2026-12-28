@@ -126,12 +126,15 @@ function connect() {
     shipTrack();
     tmNotices(S.telemetry);
     tmCallouts(S.telemetry);
+    ownAlerts(S.telemetry);
     if (!visible()) return;
     if (activeTab === "overview") renderTelemetry();
     else if (activeTab === "ship") renderShip();
     else if (view() === "general") renderTmSettings();
     else if (view() === "perf") renderDiag();
   });
+  es.addEventListener("landing", (e) => onLanding(e));      // live.js, loaded after this file
+  es.addEventListener("voice", (e) => onVoice(e));
   es.addEventListener("raw", (e) => {
     raw.push(...JSON.parse(e.data)); if (raw.length > 1500) raw = raw.slice(-1500);
     if (view() === "raw" && visible()) renderRaw();
@@ -188,13 +191,15 @@ function renderAll() { if (PHONE) { if (S) renderShip(); return; } renderStatus(
 document.addEventListener("visibilitychange", () => { if (visible() && S) { lastChart = 0; renderAll(); } });
 function render() {
   if (!S) return;
+  liveSettings();
   renderGroupBadge();
   renderHistory();
-  ({ group: renderGroup, overview: renderOverview, ship: renderShip, combat: renderCombat, servers: renderServers, economy: renderEconomy, blueprints: renderBlueprints,
+  ({ group: renderGroup, overview: renderOverview, ship: renderShip, combat: renderCombat, servers: renderServers, economy: renderEconomy, blueprints: () => { renderBlueprints(); renderBpBook(); },
      perf: renderPerf, mining: renderMining, raw: renderRaw, general: renderSettings, history: renderSettings,
      gamecfg: () => { if (ucfg === null) loadUcfg(); },
      advisor: () => { if (adv === undefined) loadAdvisor(); },
-     clips: () => renderClips(S.settings), replay: renderReplay, ask: renderAsk, shipyard: renderShipyard }[view()] || (() => {}))();
+     clips: () => renderClips(S.settings), replay: renderReplay, ask: renderAsk, shipyard: renderShipyard,
+     industry: () => renderIndustry(), career: () => renderCareer() }[view()] || (() => {}))();
 }
 
 // The Ask tab's AI helper (ai.js, WebLLM) is a separate module, loaded the first time the tab is opened: its library
@@ -299,6 +304,8 @@ function gpws(sh) {
   if (sh.qt && ["aligning", "traveling"].includes(sh.qt.state)) return 0;
   const gear = sh.gear === "deployed" || sh.gear === "deploying", tti = sh.ralt / -sh.vsi;
   if (gear && sh.vsi > -15) return 0;
+  const left = brakeIn(sh);                       // live.js: knows how hard this ship can brake? Then warn by that
+  if (left != null) return left < limit("brake_now") ? 2 : left < limit("brake_warn") ? 1 : 0;
   if (tti < 4 && sh.ralt < 600) return 2;
   if (tti < 8 && sh.ralt < 1200) return 1;
   return 0;
@@ -306,7 +313,9 @@ function gpws(sh) {
 let gpwsLvl = 0, gpwsSaid = 0, fuelSaid = null;
 function tmCallouts(T) {
   const v = T && T.live ? T.view : null, sh = v && v.ship;
-  const L = S.settings.tm_gpws === false ? 0 : gpws(sh), now = Date.now();
+  const now = Date.now();
+  learnBrake(sh, now);
+  const L = S.settings.tm_gpws === false ? 0 : gpws(sh);
   if (L === 2 && now - gpwsSaid > 2500) { say("Pull up"); gpwsSaid = now; }
   else if (L === 1 && gpwsLvl === 0) say("Terrain");
   gpwsLvl = L;
@@ -341,8 +350,8 @@ function calloutsSpoken(sh, gpwsLevel, now) {
       if (down && h < 600 && (sh.speed == null || sh.speed < 200) && !gpwsLevel) {
         const t = LAND_CALLS.find((x, i) => h <= x && (CO.hLine == null || CO.hLine > x) && (i === LAND_CALLS.length - 1 || h > LAND_CALLS[i + 1]));
         if (t != null) { CO.hLine = t; if (!first) say(String(t)); }
-        if (h < 100 && sh.gear === "retracted" && (sh.speed == null || sh.speed < 60)) once("gear", "Check gear");
-        if (h < 100 && gearDown && sh.vsi < -8) once("sink", "Sink rate", 3000);
+        if (h < limit("gear_height") && sh.gear === "retracted" && (sh.speed == null || sh.speed < 60)) once("gear", "Check gear");
+        if (h < 100 && gearDown && sh.vsi < -limit("sink")) once("sink", "Sink rate", 3000);
       }
       if (CO.hLine != null && h > CO.hLine * 1.5) CO.hLine = [...LAND_CALLS].reverse().find((x) => h <= x) ?? null;   // climbed back up
     }
@@ -359,8 +368,9 @@ function calloutsSpoken(sh, gpwsLevel, now) {
         else if (v > t + 10) A[t] = false;
       }
     };
-    lineCall("shld", sh.shields, [5, 25], { 5: "Shields down", 25: "Shields low" });
-    lineCall("hull", sh.health, [25, 50], { 25: "Hull critical", 50: "Hull at fifty percent" });
+    const sd = limit("shields_down"), sl = limit("shields_low"), hc = limit("hull_critical"), hh = limit("hull_half");
+    lineCall("shld", sh.shields, [sd, sl], { [sl]: "Shields low", [sd]: "Shields down" });
+    lineCall("hull", sh.health, [hc, hh], { [hh]: hh === 50 ? "Hull at fifty percent" : `Hull at ${hh} percent`, [hc]: "Hull critical" });
     const misl = !!(sh.warn && sh.warn.misl);
     if (misl) once("misl", "Missile", 6000); else clear("misl");
     const off = (sh.power_off || []).some((p) => p.startsWith("shield"));
@@ -499,7 +509,7 @@ function renderTelemetry() {
     tiles.push(tile("Where", esc(where.length ? where[where.length - 1] : "-"),
       [where.slice(0, -1).join(" > "), me.law, me.armistice ? "armistice" : ""].filter(Boolean).join(" · ")));
     if (me.crime) tiles.push(tile("CrimeStat", `<span style="color:var(--bad)">${esc(me.crime)}</span>`, me.law || ""));
-    if (me.balance != null) tiles.push(tile("Balance", fmtN(me.balance), "aUEC"));
+    if (me.balance != null) tiles.push(tileHtml("Balance", `<span class="priv">${fmtN(me.balance)}</span>`, "aUEC"));
   }
   if (c) tiles.push(tileHtml("Contract", esc(c.total ? `${c.done}/${c.total}` : "tracked"),
     [esc(c.title), esc(c.objective), c.ends ? `ends in ${cdSpan(c.ends)}` : ""].filter(Boolean).join(" · ")));
@@ -564,13 +574,13 @@ function shGauge(k, v, gaugeId) {
 }
 // Landing view: on the way down near the ground the Status view leads with what a landing needs (Galaxy-Flight-Deck
 // style); it goes away once landed or back above 250 m. Display only.
-const LAND_ON = 150, LAND_OFF = 250;        // m above the ground: show below LAND_ON, hide above LAND_OFF
+// shown below limit("land_view") metres above the ground, hidden again 100 m above that
 let landView = false;
 function approach(sh) {
   const inQt = sh && sh.qt && ["spooling", "aligning", "traveling"].includes(sh.qt.state);
   if (!sh || sh.landed || sh.ralt == null || inQt || (S.settings || {}).tm_land_view === false) return (landView = false);
-  if (sh.ralt < LAND_ON && (sh.speed == null || sh.speed < 150)) landView = true;
-  else if (sh.ralt > LAND_OFF) landView = false;
+  if (sh.ralt < limit("land_view") && (sh.speed == null || sh.speed < 150)) landView = true;
+  else if (sh.ralt > limit("land_view") + 100) landView = false;
   return landView;
 }
 const sinkLv = (vsi, gearDown) => (vsi == null || vsi >= -3 ? "lv-good" : vsi > (gearDown ? -8 : -15) ? "lv-warn" : "lv-bad");
@@ -590,7 +600,15 @@ function renderShip() {
   const pill = $("#sh-pill");
   pill.textContent = v ? "live" : "telemetry off"; pill.className = "pill " + (v ? "good" : "");
   $("#sh-mfd").hidden = shipView !== "mfd";
+  $("#sh-board").hidden = shipView !== "board";
   if (shipView !== "status") $("#sh-self").hidden = true;
+  if (shipView === "board") {
+    $("#sh-live").hidden = true; $("#sh-ctl").hidden = true; $("#sh-empty").hidden = !!v;
+    if (!v) html("#sh-empty", "Waiting for the game's telemetry. You can arrange your board already.");
+    $("#sh-name").textContent = sh ? sh.name || "Ship" : "Board"; if (!sh) html("#sh-sub", "");
+    renderBoard(v);
+    return;
+  }
   if (shipView === "mfd") {
     $("#sh-live").hidden = true; $("#sh-ctl").hidden = true; $("#sh-empty").hidden = !!v;
     if (!v) html("#sh-empty", st.telemetry_on ? `Waiting for the game's telemetry (${esc(T ? T.status : "starting")}).` : "Game telemetry is turned off in Settings > General.");
@@ -1069,7 +1087,7 @@ function renderCombatLatest() {
   const items = [];
   for (const d of S.combat.deaths.slice(0, 15)) {
     items.push({ ts: d.ts, html: `<div class="prow ${d.kind === "death" ? "hostile" : "unknown"}">
-      <div class="prow-top"><b>${DEATH_ICON[d.kind] || "🩹"} ${esc(d.how)}</b>${d.killer ? ` <b class="bad-text">${esc(d.killer)}</b>` : ""}
+      <div class="prow-top"><b>${DEATH_ICON[d.kind] || "🩹"} ${esc(d.how)}</b>${d.killer ? ` <b class="bad-text">${who(d.killer, d.killer_npc)}</b>` : ""}
         <span class="muted small">${tLocal(d.ts)}${d.server ? " · " + esc(d.server) : ""}</span></div>
       </div>` });
   }
@@ -1078,7 +1096,7 @@ function renderCombatLatest() {
     const cls = k.mine ? "hostile" : k.by_me ? "friendly" : "";
     items.push({ ts: k.ts, html: `<div class="prow ${cls}">
       <div class="prow-top">${k.mine ? '<span class="tag bad">your ship</span>' : k.by_me ? '<span class="tag good">by you</span>' : ""}
-        <b>${esc(k.ship)}</b> ${k.full ? "destroyed" : "disabled"} by <b>${esc(k.killer)}</b>${k.killer_npc ? ' <span class="tag">NPC</span>' : ""}
+        <b>${esc(k.ship)}</b> ${k.full ? "destroyed" : "disabled"} by <b>${who(k.killer, k.killer_npc)}</b>${k.killer_npc ? ' <span class="tag">NPC</span>' : ""}
         <span class="muted small">${tLocal(k.ts)}${k.reason !== "Combat" ? " · " + esc(k.reason) : ""}</span></div></div>` });
   }
   items.sort((a, b) => String(b.ts).localeCompare(String(a.ts)));
@@ -1092,7 +1110,7 @@ function renderScoreboard() {
   const sb = S.combat.scoreboard.map((r) => ({ ...r, total: r.kills + (nc ? r.other : 0) }))
     .filter((r) => r.total + r.disables > 0).sort((a, b) => b.total - a.total || b.disables - a.disables);
   html("#scoreboard", sb.length ? sb.slice(0, 25).map((r) => `<div class="srow ${S.me.name && r.name === S.me.name ? "byme" : ""}">
-      <div><b>${esc(r.name)}</b> ${r.npc ? '<span class="tag">NPC</span>' : '<span class="tag warn">player</span>'}
+      <div><b>${who(r.name, r.npc)}</b> ${r.npc ? '<span class="tag">NPC</span>' : '<span class="tag warn">player</span>'}
         <span class="muted small" style="float:right">${r.total} kill${r.total === 1 ? "" : "s"}${r.disables ? ` · ${r.disables} disabled` : ""}</span></div>
       <div class="muted small">${Object.entries(r.ships).map(([s, n]) => `${esc(s)}${n > 1 ? " ×" + n : ""}`).join(", ")}</div></div>`).join("")
     : '<div class="empty">No combat kills logged yet.</div>');
@@ -1111,7 +1129,7 @@ function renderDeaths() {
       : sc.error ? `<span class="tag warn" title="${esc(sc.error)}">capture failed</span>`
       : sc.names && sc.names.length ? sc.names.map((n) => `<span class="pchip hostile" title="${esc(n.why)}">${esc(n.name)}</span>`).join("")
       : '<span class="muted small">no names</span>';
-    drows.push(`<tr class="incident" data-id="${esc(key)}"><td>${tLocal(d.ts)}</td><td>${icon} ${esc(d.how)}${d.killer ? ` <b>${esc(d.killer)}</b>` : ""}</td>
+    drows.push(`<tr class="incident" data-id="${esc(key)}"><td>${tLocal(d.ts)}</td><td>${icon} ${esc(d.how)}${d.killer ? ` <b>${who(d.killer, d.killer_npc)}</b>` : ""}</td>
       <td class="small">${esc(d.server || "")}</td><td>${scr}</td></tr>`);
     if (openIncidents.has(key)) {
       drows.push(`<tr class="detail"><td colspan="4">
@@ -1132,7 +1150,7 @@ function renderKillLog() {
   table("#kills", ["Time", "Ship", "Result", "Reason", "Killer"],
     kills.slice(0, 400).map((k) => `<tr class="${k.mine ? "mine" : k.by_me ? "byme" : ""}"><td>${tLocal(k.ts)}</td><td>${esc(k.ship)}${k.mine ? ' <span class="tag bad">yours</span>' : ""}</td>
       <td>${k.full ? "destroyed" : "disabled"}</td><td>${esc(k.reason)}</td>
-      <td>${esc(k.killer)} ${k.killer_npc ? '<span class="tag">NPC</span>' : k.by_me ? '<span class="tag good">you</span>' : ""}</td></tr>`),
+      <td>${who(k.killer, k.killer_npc)} ${k.killer_npc ? '<span class="tag">NPC</span>' : k.by_me ? '<span class="tag good">you</span>' : ""}</td></tr>`),
     "No ship destructions yet.");
 }
 
@@ -1164,7 +1182,7 @@ function memberChips(P) {
   return P.state !== "on" ? `<div class="muted small">${esc(P.state || "")}</div>`
     : members.length ? `<div>${members.map((m) => m.refused
         ? `<span class="pchip hostile">${esc(m.handle)} - KEY CHANGED <button data-forget="${esc(m.handle)}">Trust new key</button></span>`
-        : `<span class="pchip ${m.online ? "friendly" : ""}" title="${m.online ? "heard from in the last 15 min" : "heard from earlier this session"}">${esc(m.handle)}${m.app
+        : `<span class="pchip ${m.online ? "friendly" : ""}" title="${m.online ? "heard from in the last 15 min" : "heard from earlier this session"}">${who(m.handle)}${m.app
             ? ` <span class="muted small">v${esc(m.app)}${loadedVersion && m.app !== loadedVersion && verLess(m.app, loadedVersion) ? " · outdated" : ""}</span>` : ""}</span>`).join("")}</div>`
       : `<div class="muted small">Connected. Members show up here when they start SC DataLink.</div>`;
 }
@@ -1272,7 +1290,7 @@ $("#grp-relays-save").onclick = async () => {
 function renderThreats() {
   const T = (S.intel && S.intel.threats) || [];
   table("#threats", ["When", "Who", "What happened", "Where", "Server"], T.map((r) => `<tr>
-    <td>${esc(ago(r.ts))}</td><td><b class="bad-text">${esc(r.foe)}</b></td>
+    <td>${esc(ago(r.ts))}</td><td><b class="bad-text">${who(r.foe)}</b></td>
     <td>${esc(r.what)} ${esc(r.by)}'s ${esc(r.ship || "ship")}</td><td>${esc(r.place || "-")}</td>
     <td>${esc(r.server || "-")}${r.shard && r.shard === S.shard ? ' <span class="tag bad">your server</span>' : ""}</td></tr>`),
     "Quiet: nobody in your group lost a ship to a player in the last 30 minutes.");
@@ -1416,7 +1434,7 @@ function renderEconomyRange() {
       <td class="small muted">${r.by.map(esc).join(", ")}</td></tr>`),
     "None of your ships lost or claimed in this range.");
   table("#transfers", ["When", "From / to", "Amount#"],
-    d.transfers.map((t) => `<tr><td class="small">${session ? tLocal(t.ts) : dLocal(t.ts)}</td><td>${t.to ? "to " + esc(t.to) : esc(t.from)}</td><td class="num ${t.amount < 0 ? "bad-text" : ""}">${fmtN(t.amount)}</td></tr>`),
+    d.transfers.map((t) => `<tr><td class="small">${session ? tLocal(t.ts) : dLocal(t.ts)}</td><td>${t.to ? "to " + who(t.to) : who(t.from)}</td><td class="num ${t.amount < 0 ? "bad-text" : ""}">${fmtN(t.amount)}</td></tr>`),
     "No money sent or received in this range.");
 }
 function setEcoRange(r) {
@@ -2160,6 +2178,8 @@ async function post(url, body) {
   } catch (e) { toast("Request failed: " + e.message, "bad"); }
 }
 
+// Every table in a card scrolls inside its own frame, so it fills the card and a long one doesn't stretch the page.
+for (const t of $$(".card > .tbl, .card [data-sub-name] > .tbl")) { const w = document.createElement("div"); w.className = "tbl-wrap"; t.replaceWith(w); w.append(t); }
 showTab(activeTab);
 connect();
 

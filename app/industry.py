@@ -365,9 +365,11 @@ def can_break(mass: float, resistance_pct: float, mining: dict) -> list[dict]:
     """Each laser head against one rock, alone and with 2 or 3 of the same firing together."""
     out = []
     for cls, L in (mining.get("lasers") or {}).items():
+        if L["max"] < 50:                       # hand tools: the data has no real power for them
+            continue
         need = break_power(mass, resistance_pct, float((L.get("mod") or {}).get("resistance") or 0))
         heads = next((n for n in (1, 2, 3) if L["max"] * n >= need), None)
-        out.append({"class": cls, "name": L["n"], "size": L.get("s"), "power": L["max"], "need": round(need), "heads": heads,
+        out.append({"class": cls, "name": L["n"] if "_" not in L["n"] else L["n"].replace("mining_laser_", "").replace("_", " ").title(), "size": L.get("s"), "power": L["max"], "need": round(need), "heads": heads,
                     "pct": round(100 * need / L["max"]) if L["max"] else None, "range": L.get("opt")})
     out.sort(key=lambda r: (r["heads"] or 9, r["size"] or 0, r["pct"] or 0))
     return out

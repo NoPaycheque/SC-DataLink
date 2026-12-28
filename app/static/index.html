@@ -28,18 +28,24 @@
   </div>
 </header>
 
-<nav class="tabs" id="tabs">
+<nav class="tabs" id="tabs" aria-label="Pages">
+  <span class="nav-g">Fly</span>
   <button data-tab="overview" class="active">Overview</button>
   <button data-tab="ship">Ship</button>
-  <button data-tab="shipyard">Shipyard</button>
-  <button data-tab="replay">Replay</button>
   <button data-tab="combat">Combat</button>
+  <button data-tab="replay">Replay</button>
+  <button data-tab="clips">Clips</button>
+  <span class="nav-g">Plan</span>
+  <button data-tab="shipyard">Shipyard</button>
+  <button data-tab="industry">Industry</button>
   <button data-tab="mining">Mining</button>
   <button data-tab="blueprints">Blueprints</button>
+  <span class="nav-g">You</span>
+  <button data-tab="career">Career</button>
   <button data-tab="economy">Economy</button>
-  <button data-tab="group">Group <span class="badge" id="group-badge"></span></button>
-  <button data-tab="clips">Clips</button>
   <button data-tab="servers">Servers <span class="badge" id="srv-badge"></span></button>
+  <button data-tab="group">Group <span class="badge" id="group-badge"></span></button>
+  <span class="nav-g">App</span>
   <button data-tab="ask">Ask</button>
   <button data-tab="settings">Settings</button>
 </nav>
@@ -82,7 +88,7 @@
     <div class="ship-head">
       <div><div id="sh-name" class="ship-name">Ship</div><div id="sh-sub" class="muted small"></div></div>
       <div class="ship-head-r">
-        <div class="chips" id="sh-view"><button class="chip on" data-v="status">Status</button><button class="chip" data-v="mfd">MFD</button><button class="chip" data-v="controls">Controls</button></div>
+        <div class="chips" id="sh-view"><button class="chip on" data-v="status">Status</button><button class="chip" data-v="board">Board</button><button class="chip" data-v="mfd">MFD</button><button class="chip" data-v="controls">Controls</button></div>
         <span class="pill" id="sh-pill">telemetry</span>
         <button id="sh-full" class="ghost small-btn" title="Show only this panel, full screen (Esc to leave)">&#x26F6; Full screen</button></div>
     </div>
@@ -107,6 +113,7 @@
       <div class="tiles ship-tiles" id="me-tiles"></div>
     </div>
     <!-- MFD: four screens, a page each (display only: buttons that act are under Controls) -->
+    <div id="sh-board" hidden></div>
     <div id="sh-mfd" class="mfd-grid" hidden></div>
     <!-- Controls: buttons that each send ONE game action when clicked (game_actions.py, CIG's terms) -->
     <div id="sh-ctl" hidden>
@@ -378,9 +385,64 @@
   </section>
 
   <!-- BLUEPRINTS -->
+  <!-- INDUSTRY: hauling, trade, timers, items, re-gearing, rocks (work.js, app/industry.py) -->
+  <section id="tab-industry" class="tab">
+    <datalist id="place-list"></datalist>
+    <div class="chips subchips" data-subtabs="industry"><button class="chip" data-sub="haul">Hauling</button><button class="chip" data-sub="trade">Trade</button><button class="chip" data-sub="timers">Timers</button><button class="chip" data-sub="items">My items</button><button class="chip" data-sub="gear">Re-gear</button><button class="chip" data-sub="rock">Rock breaker</button></div>
+    <div data-sub-of="industry" data-sub-name="haul">
+      <div class="halves"><div class="card half-main">
+        <div class="card-head"><h2>Your route</h2><span class="row"><label>Start at <input id="haul-start" type="text" list="place-list" placeholder="anywhere"></label>
+          <label>Hold <input id="haul-scu" type="number" min="1" style="width:110px"> SCU</label></span></div>
+        <div id="haul-note"></div><ol class="route" id="haul-plan"></ol>
+        <p class="muted small">The order keeps the flying short: same planet first, then same system, then other systems. Exact distances aren't published, so check it against your map.</p></div>
+      <aside class="half-side"><div class="card"><div class="card-head"><h2>Add cargo</h2></div>
+        <form class="form" id="lot-add"><label>What <input id="lot-item" type="text" required maxlength="60"></label><label>SCU <input id="lot-scu" type="number" min="0"></label>
+          <label>From <input id="lot-from" type="text" list="place-list" placeholder="already aboard"></label><label>To <input id="lot-to" type="text" list="place-list" required></label><button class="primary">Add</button></form></div></aside></div>
+      <div class="card"><div class="card-head"><h2>Cargo</h2></div><p class="muted small" style="margin-top:0">Deliveries come from your contracts. The game's log often leaves out where to pick up and how much, so fill in what's missing.</p><table class="tbl" id="haul-lots"></table></div>
+    </div>
+    <div data-sub-of="industry" data-sub-name="trade" hidden><div class="card">
+      <div class="card-head"><h2>Best runs for your hold</h2></div>
+      <form class="row trade-form" id="trade-form"><label>Hold <input id="tr-scu" type="number" min="1" value="46" style="width:80px"> SCU</label><label>Money <input id="tr-budget" type="number" min="0" placeholder="no limit" style="width:120px"></label>
+        <label>Buy in <select id="tr-sys"><option value="">Any system</option></select></label><label>Starting at <input id="tr-start" type="text" list="place-list" placeholder="anywhere"></label>
+        <label class="toggle"><input id="tr-same" type="checkbox"> stay in one system</label><label class="toggle"><input id="tr-ill" type="checkbox"> include illegal goods</label><button class="primary">Find runs</button></form>
+      <p class="small muted" id="trade-msg"></p><table class="tbl" id="trade-list"></table></div></div>
+    <div data-sub-of="industry" data-sub-name="timers" hidden><div class="halves"><div class="card half-main"><div class="card-head"><h2>Timers</h2></div><table class="tbl" id="timer-list"></table></div>
+      <aside class="half-side"><div class="card"><div class="card-head"><h2>New timer</h2></div><form class="form" id="timer-add">
+        <label>For <select id="ti-kind"><option value="refinery">Refinery job</option><option value="rental">Ship rental</option><option value="other">Something else</option></select></label>
+        <label>Name <input id="ti-label" type="text" maxlength="80" placeholder="32 SCU Quantainium"></label><label>Where <input id="ti-place" type="text" list="place-list" maxlength="60"></label>
+        <label>Time left <span class="row"><input id="ti-d" type="number" min="0" style="width:52px" aria-label="Days"> d <input id="ti-h" type="number" min="0" style="width:52px" aria-label="Hours"> h <input id="ti-m" type="number" min="0" style="width:52px" aria-label="Minutes"> m</span></label>
+        <button class="primary">Start</button></form></div>
+        <div class="card"><div class="card-head"><h2>Saving up</h2></div><div class="form"><label>I want <span class="row"><input id="goal-amt" type="number" min="0" style="width:130px"> aUEC</span></label></div><div id="goal-now" class="small"></div></div></aside></div></div>
+    <div data-sub-of="industry" data-sub-name="items" hidden><div class="card"><div class="card-head"><h2>Where I left my things</h2><span class="row"><input id="items-q" type="search" placeholder="Search items or places..."><button class="small-btn ghost" id="items-wipe" title="Start counting from now, for example after a wipe">Start over from today</button></span></div>
+      <p class="small muted" id="items-note"></p><div id="items-list"></div></div></div>
+    <div data-sub-of="industry" data-sub-name="gear" hidden><div class="card"><div class="card-head"><h2>Get back in the fight</h2><button class="primary small-btn" id="gear-prices">Find the cheapest shops</button></div><p class="small" id="gear-note"></p><table class="tbl" id="gear-list"></table></div></div>
+    <div data-sub-of="industry" data-sub-name="rock" hidden><div class="card"><div class="card-head"><h2>Can my laser break this rock?</h2></div>
+      <form class="row" id="rock-form"><label>Mass <input id="rock-mass" type="number" min="1" value="5000" style="width:110px"> kg</label><label>Resistance <input id="rock-res" type="number" min="0" max="100" value="30" style="width:80px"> %</label><button class="primary">Check</button></form>
+      <p class="small muted" id="rock-note">Type in what the scanner says about the rock.</p><table class="tbl" id="rock-list"></table><div id="rock-mods" class="small" style="margin-top:10px"></div></div></div>
+  </section>
+  <!-- CAREER: all your logs added up (work.js, app/career.py) -->
+  <section id="tab-career" class="tab">
+    <div class="chips subchips" data-subtabs="career"><button class="chip" data-sub="recap">Last session</button><button class="chip" data-sub="stats">Record</button><button class="chip" data-sub="worth">Is each ship worth it?</button><button class="chip" data-sub="land">Landings</button><button class="chip" data-sub="deaths">Deaths</button><button class="chip" data-sub="probs">What went wrong</button></div>
+    <div data-sub-of="career" data-sub-name="recap"><div class="card"><div class="card-head"><h2>Last session</h2><button class="small-btn" id="recap-copy">Copy as text</button></div><div id="recap" class="muted">Adding up your session...</div></div></div>
+    <div data-sub-of="career" data-sub-name="stats" hidden><div class="tiles" id="car-tiles"></div><div class="card"><div id="car-days"></div></div>
+      <div class="card"><div class="card-head"><h2>Your ships</h2></div><table class="tbl" id="car-ships"></table></div>
+      <div class="grid2"><div class="card"><div class="card-head"><h2>Favourite places</h2></div><table class="tbl" id="car-places"></table></div><div class="card"><div class="card-head"><h2>Work you do most</h2></div><table class="tbl" id="car-jobs"></table></div></div></div>
+    <div data-sub-of="career" data-sub-name="worth" hidden><div class="card"><div class="card-head"><h2>Does each ship earn its keep?</h2></div><p class="muted small" style="margin-top:0">Money that came in while you were flying it, minus its claims and repairs. Mission pay lands in your balance without a label, so it's credited to the ship you were in.</p><table class="tbl" id="car-worth"></table></div></div>
+    <div data-sub-of="career" data-sub-name="land" hidden><div class="tiles" id="land-tiles"></div><div class="card"><div class="card-head"><h2>Latest landing</h2></div><div id="land-last"></div></div><div class="card"><div class="card-head"><h2>Logbook</h2></div><table class="tbl" id="land-list"></table></div></div>
+    <div data-sub-of="career" data-sub-name="deaths" hidden><div class="card"><div class="card-head"><h2>What your deaths have in common</h2></div><div id="death-pat"></div></div><div class="card"><div class="card-head"><h2>Every death card</h2></div><table class="tbl" id="death-cards"></table></div></div>
+    <div data-sub-of="career" data-sub-name="probs" hidden><div class="card"><div class="card-head"><h2>Mark this moment</h2><span class="row"><input id="mark-note" type="text" maxlength="200" placeholder="What just happened?"><button class="primary small-btn" id="mark-now">Mark</button></span></div><table class="tbl" id="mark-list"></table></div>
+      <div class="card"><div class="card-head"><h2>Crashes and lost connections</h2></div><div id="prob-list"></div></div></div>
+  </section>
   <section id="tab-blueprints" class="tab">
     <div class="card">
-      <div class="card-head"><h2>Blueprint log (all sessions)</h2>
+      <div class="card-head"><h2>Collection</h2><span class="muted small" id="bk-n"></span></div>
+      <div id="bk-sum" class="small"></div>
+      <div class="row" style="margin:10px 0"><input id="bk-q" type="search" placeholder="Search blueprints or materials..."><select id="bk-type" aria-label="Kind"></select>
+        <select id="bk-show" aria-label="Show"><option value="missing">Missing</option><option value="have">I have it</option><option value="all">All</option></select></div>
+      <table class="tbl" id="bk-list"></table>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Received (all sessions)</h2>
         <input id="bp-search" placeholder="Search blueprints..." type="search"></div>
       <table class="tbl" id="blueprints"></table>
     </div>
@@ -581,7 +643,10 @@
       <div class="card">
         <div class="card-head"><h2>Settings</h2></div>
         <div class="form">
-          <label>Theme <select id="set-theme" title="Kept in this browser, so a paired phone can have its own. OLED is true black: on an OLED screen those pixels switch off"></select></label>
+          <label>Look <select id="set-skin"></select></label>
+          <div class="row"><button type="button" class="small-btn ghost" id="skin-new">Make my own look</button><button type="button" class="small-btn ghost" id="skin-reload">Reload it</button><span class="muted small" id="skin-msg"></span></div>
+          <label>Colours <select id="set-theme" title="Kept in this browser, so a paired phone can have its own. OLED is true black: on an OLED screen those pixels switch off"></select></label>
+          <label>Language <select id="set-lang"></select></label>
           <label>Open the dashboard in <select id="set-browser"><option value="">Windows' default browser</option></select>
             <button id="set-browser-try" type="button">Open a tab now</button></label>
           <label title="So a copy left running after you quit the game doesn't keep showing you as online to your group">Close SC DataLink after this many minutes without Star Citizen (0 = never)
@@ -653,6 +718,43 @@
         <label>Port (the game's default is 2942) <input type="number" id="set-tm-port" min="1024" max="65535"></label>
       </div>
     </div>
+      <div class="card">
+        <div class="card-head"><h2>Your own alerts</h2><span class="muted small">needs the game's telemetry</span></div>
+        <div id="alert-list"></div>
+        <form class="row" id="alert-add"><label>When <select id="al-metric"></select></label><select id="al-op" aria-label="Below or above"><option value="&lt;">is below</option><option value="&gt;">is above</option></select><input id="al-value" type="number" step="any" style="width:90px" aria-label="Value">
+          <input id="al-text" type="text" maxlength="80" placeholder="Say this (optional)"><select id="al-sound" aria-label="Sound"><option value="voice">spoken</option><option value="chime">chime</option><option value="alarm">alarm</option><option value="none">pop-up only</option></select>
+          <button type="button" class="ghost" id="al-test">Test</button><button class="primary">Add alert</button></form>
+        <details><summary class="small">Limits for the built-in callouts</summary><div class="form" id="limit-list"></div></details>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>HUD over the game</h2></div>
+        <div class="form"><label class="toggle"><input type="checkbox" id="set-hud"> show a small HUD on top of Star Citizen (borderless or windowed)</label>
+          <div class="row"><label class="toggle"><input type="checkbox" data-hud="ship"> hull and shields</label><label class="toggle"><input type="checkbox" data-hud="flight"> speed and height</label><label class="toggle"><input type="checkbox" data-hud="quantum"> jump time</label><label class="toggle"><input type="checkbox" data-hud="vitals"> vitals</label><label class="toggle"><input type="checkbox" data-hud="contract"> contract</label><label class="toggle"><input type="checkbox" data-hud="alerts"> warnings</label><label class="toggle"><input type="checkbox" data-hud="timers"> timers</label></div>
+          <label>Corner <select id="set-hud-corner"><option value="top-left">Top left</option><option value="top-right">Top right</option><option value="bottom-left">Bottom left</option><option value="bottom-right">Bottom right</option></select></label>
+          <label>Text size <input type="number" id="set-hud-size" min="9" max="40"></label></div>
+        <p class="muted small">It never takes a click or a key, and nothing goes inside the game. A window over the game can add a few milliseconds.</p>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Voice commands</h2><span class="muted small" id="voice-state"></span></div>
+        <div class="form"><label class="toggle"><input type="checkbox" id="set-voice"> press the talk key, say one command, one action is sent</label><label>Talk key <input type="text" id="set-voice-key" style="width:130px"></label></div>
+        <details><summary class="small">What you can say</summary><div id="voice-phrases"></div></details>
+        <p class="muted small">Windows listens for these words only, for four seconds after you press the key. No sound leaves your PC. Ejecting and self-destruct can't be said.</p>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Streaming and privacy</h2></div>
+        <div class="form"><label class="toggle"><input type="checkbox" id="set-streamer"> streamer mode: hide my name, group code, server names and money here and in the overlays</label>
+          <label class="toggle"><input type="checkbox" id="set-discord"> show what I'm flying in my Discord status <span class="muted small" id="discord-state"></span></label>
+          <label>Discord application id <input type="text" id="set-discord-id" inputmode="numeric" placeholder="from discord.com/developers"></label>
+          <div class="row"><label class="toggle"><input type="checkbox" id="set-discord-ship"> the ship</label><label class="toggle"><input type="checkbox" id="set-discord-place"> whose space I'm in</label></div></div>
+        <p class="muted small">The Discord status uses Game.log only. The game's telemetry never leaves this PC.</p>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Home cockpit and smart lights</h2><span class="muted small" id="mqtt-state"></span></div>
+        <div class="form"><label class="toggle"><input type="checkbox" id="set-mqtt"> send live readings to my MQTT broker (Home Assistant, ESPHome, Node-RED)</label>
+          <label>Address <input type="text" id="set-mqtt-host" placeholder="192.168.1.20"></label><label>Port <input type="number" id="set-mqtt-port" min="1" max="65535"></label>
+          <label>User <input type="text" id="set-mqtt-user" autocomplete="off"></label><label>Password <input type="password" id="set-mqtt-pass" autocomplete="new-password"></label></div>
+        <p class="muted small">Only this PC or an address on your home network works. It's read-only: nothing sent back can control the game.</p>
+      </div>
     <div class="card" id="phone-settings">
       <div class="card-head"><h2>Phone or tablet</h2><span class="muted small" id="ph-status"></span></div>
       <div class="note small" style="margin-top:0">Put the <b>Ship tab</b> (hull, shields, warnings and the Controls) on your
@@ -792,5 +894,7 @@
 <div id="toasts"></div>
 <div id="tooltip" class="tooltip" hidden></div>
 <script src="/static/app.js"></script>
+<script src="/static/live.js"></script>
+<script src="/static/work.js"></script>
 </body>
 </html>

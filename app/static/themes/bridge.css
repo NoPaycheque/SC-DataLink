@@ -1,0 +1,16 @@
+/* Bridge: a calm, rounded look with soft depth. Quiet greys with a violet-blue accent; numbers are light and large. */
+:root[data-skin="bridge"] { --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; --font-head: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-num: "Segoe UI Variable Display", "Segoe UI", sans-serif; --radius: 18px; --radius-s: 11px; --gap: 20px; --pad: 20px 22px; --line: 0px; --nav-w: 212px; }
+[data-skin="bridge"][data-theme="dark"] { --page: #14161D; --surface: #1D2029; --surface-2: #282C38; --border: #353A49; --text: #EEF0F6; --text-2: #A6ADBF; --accent: #8EA2FF; --accent-2: #F2A98C;
+  --on-accent: #11142A; --series: #8EA2FF; --grid: transparent; --shadow: 0 1px 2px #0005, 0 8px 24px #0003; }
+[data-skin="bridge"][data-theme="oled"] { --surface: #08090C; --surface-2: #14161D; --border: #262A36; --accent: #8EA2FF; --accent-2: #F2A98C; --on-accent: #11142A; --series: #8EA2FF; --line: 1px; }
+[data-skin="bridge"][data-theme="light"] { --page: #ECEEF4; --surface: #FFFFFF; --surface-2: #F1F3F8; --border: #D9DDE8; --text: #191C28; --text-2: #5A6175; --accent: #4657D6; --accent-2: #B4552F;
+  --on-accent: #FFFFFF; --series: #4657D6; --shadow: 0 1px 2px #1a20401a, 0 8px 24px #1a204014; }
+[data-skin="bridge"] body { background-image: none; }
+[data-skin="bridge"] .topbar { background: transparent; backdrop-filter: blur(14px); background: color-mix(in srgb, var(--page) 82%, transparent); }
+[data-skin="bridge"] .tabs { background: transparent; border-color: transparent; }
+[data-skin="bridge"] .tabs button { border-radius: 999px; padding-left: 16px; }
+[data-skin="bridge"] .tabs button.active { background: var(--accent); color: var(--on-accent); }
+[data-skin="bridge"] :is(.tile .value, .ship-gauge .big, .bd .big) { font-weight: 350; letter-spacing: -.02em; }
+[data-skin="bridge"] button { border-radius: 999px; }
+[data-skin="bridge"] h2 { font-size: 19px; }

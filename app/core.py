@@ -312,7 +312,7 @@ class Companion(FeatureMixin):
             backups = self.install.get("backups")
             if backups:
                 threading.Thread(target=self.servers.scan_backups, name="BackupScan", daemon=True,
-                                 args=(backups, self.stop_event, self._mark_dirty)).start()
+                                 args=(backups, self.stop_event, self.scan_done)).start()
 
     # -------------------------------------------------------------- game telemetry (telemetry.py, local only)
     def _telemetry_config(self) -> tuple:
@@ -1327,7 +1327,7 @@ class Companion(FeatureMixin):
         return advisor.open_target(key)
 
     def open_folder(self, which: str) -> dict:
-        target = {"session": self.store.dir, "data": self.root}.get(which, self.store.dir)
+        target = {"session": self.store.dir, "data": self.root, "themes": self.themes_dir}.get(which, self.store.dir)
         try:
             open_path(target)
             return {"ok": True}

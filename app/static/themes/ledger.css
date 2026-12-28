@@ -1,0 +1,14 @@
+/* Ledger: quiet and made for reading. Serif headings, hairlines instead of boxes, dense tables. At its best in Light. */
+:root[data-skin="ledger"] { --font: "Segoe UI", system-ui, sans-serif; --font-head: "Sitka Heading", Constantia, Georgia, serif; --font-num: "Sitka Heading", Constantia, Georgia, serif; --radius: 0px; --radius-s: 3px; --radius-pill: 3px; --gap: 26px; --pad: 14px 0 0; --nav-w: 184px; }
+[data-skin="ledger"][data-theme="dark"] { --page: #17191A; --surface: #17191A; --surface-2: #232627; --border: #3A3F41; --text: #E9EAE6; --text-2: #A5AAA8; --accent: #9CC7A4; --accent-2: #D9A86C; --on-accent: #10180F; --series: #9CC7A4; --grid: transparent; }
+[data-skin="ledger"][data-theme="oled"] { --surface-2: #101212; --border: #2C3132; --accent: #9CC7A4; --accent-2: #D9A86C; --on-accent: #10180F; --series: #9CC7A4; }
+[data-skin="ledger"][data-theme="light"] { --page: #F7F9F8; --surface: #F7F9F8; --surface-2: #EAEEEC; --border: #C5CDC9; --text: #17201C; --text-2: #55625C; --accent: #1F5B3C; --accent-2: #8A4B12; --on-accent: #FFFFFF; --series: #1F5B3C; }
+[data-skin="ledger"] body { background-image: none; }
+[data-skin="ledger"] .card { border: 0; border-top: 2px solid var(--text); }
+[data-skin="ledger"] .card .card { border-top: 1px solid var(--border); }
+[data-skin="ledger"] .tile { border: 0; border-left: 1px solid var(--border); padding: 2px 16px; background: transparent; }
+[data-skin="ledger"] h2 { font-size: 23px; font-weight: 600; }
+[data-skin="ledger"] .tile .value { font-size: 32px; font-weight: 500; }
+[data-skin="ledger"] .tbl td, [data-skin="ledger"] .tbl th { padding: 5px 10px 5px 0; }
+[data-skin="ledger"] .tabs button.active { background: transparent; color: var(--accent); text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 2px; }
+[data-skin="ledger"] :is(.ship-gauge, .mfd, .bd, .sy-ship, .sy-bar, .sy-sec) { padding: 14px 16px; border: 1px solid var(--border); }

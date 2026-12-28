@@ -33,7 +33,7 @@ REGIONS = [("apse", "Australia"), ("apne", "Asia NE"), ("aps", "Asia South"), ("
            ("usw", "US West"), ("use", "US East"), ("usc", "US Central"),
            ("euw", "EU West"), ("euc", "EU Central"), ("eun", "EU North"), ("sae", "South America")]
 
-CACHE_VERSION = 16  # bump whenever parsing changes so old logs are re-indexed (15: only fights you were in;
+CACHE_VERSION = 17  # bump whenever parsing changes so old logs are re-indexed (15: only fights you were in;
 #                    14: lines naming other players the game doesn't show you removed - Terms of Service)
 BUILD_IN_NAME = re.compile(r"Build\((\d+)\)")   # LogBackups names: 'Game Build(13220821) 11 Dec 26 (18 33 54).log'
 LOG_SCOPES = ("all", "50", "20", "10", "5", "patch", "build")

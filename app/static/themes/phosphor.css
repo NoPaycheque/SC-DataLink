@@ -1,0 +1,13 @@
+/* Phosphor: an old green terminal. One typeface, one colour, thin frames, faint scan lines. Warnings keep their colours. */
+:root[data-skin="phosphor"] { --font: "Cascadia Mono", Consolas, "Courier New", monospace; --font-head: var(--font); --font-num: var(--font); --radius: 0px; --radius-s: 0px; --radius-pill: 0px; --gap: 14px; --nav-w: 200px; }
+[data-skin="phosphor"][data-theme="dark"] { --page: #06120B; --surface: #081A10; --surface-2: #0D2617; --border: #1D5434; --text: #A9F5C3; --text-2: #63B883; --accent: #4DFF94; --accent-2: #C8FF6B; --on-accent: #04120A; --series: #4DFF94; --grid: transparent;
+  --good: #4DFF94; --warn: #FFC857; --bad: #FF6B57; }
+[data-skin="phosphor"][data-theme="oled"] { --surface-2: #06170D; --border: #174A2C; --text: #A9F5C3; --text-2: #5FB07E; --accent: #4DFF94; --accent-2: #C8FF6B; --on-accent: #04120A; --series: #4DFF94; --good: #4DFF94; --warn: #FFC857; --bad: #FF6B57; }
+[data-skin="phosphor"][data-theme="light"] { --page: #E4EBDD; --surface: #EEF3E8; --surface-2: #DAE4D1; --border: #A3B896; --text: #12301D; --text-2: #456552; --accent: #14633A; --accent-2: #5E6B00; --on-accent: #EEF3E8; --series: #14633A; }
+[data-skin="phosphor"] body { background-image: none; font-size: 14px; }
+[data-skin="phosphor"]:not([data-theme="light"]) body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 40; background: repeating-linear-gradient(0deg, #0003 0 1px, transparent 1px 3px); }
+[data-skin="phosphor"] h2::before { content: "> "; color: var(--accent); }
+[data-skin="phosphor"] .tabs button.active { background: var(--accent); color: var(--on-accent); }
+[data-skin="phosphor"]:not([data-theme="light"]) :is(.tile .value, .big, .brand) { text-shadow: 0 0 12px color-mix(in srgb, currentColor 45%, transparent); }
+[data-skin="phosphor"] .card { border-style: dashed; }
+[data-skin="phosphor"] .logo { filter: grayscale(1) sepia(1) hue-rotate(80deg) saturate(4); }

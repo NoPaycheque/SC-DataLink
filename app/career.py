@@ -72,6 +72,7 @@ class CareerBuilder:
         self.places, self.givers = Counter(), Counter()
         self.deaths: list[dict] = []
         self.problems: list[dict] = []
+        self.blueprints: list[list] = []
         self.place = self.ship = self.server = None
         self.joined = None
 
@@ -102,6 +103,7 @@ class CareerBuilder:
             self.deaths.append({"ts": ts, "place": self.place, "ship": self.ship})
         elif t == "blueprint":
             self.c["blueprints"] += 1
+            self.blueprints.append([ts, ev["name"]])
         elif t == "join_pu":
             self.server, self.joined = ev.get("shard"), ts
         elif t in ("client_crash", "disconnect", "error_popup"):
@@ -119,7 +121,7 @@ class CareerBuilder:
 
     def result(self) -> dict:
         return {"first": self.first, "last": self.last, "c": dict(self.c), "places": dict(self.places),
-                "givers": dict(self.givers), "deaths": self.deaths[-60:], "problems": self.problems[-60:]}
+                "givers": dict(self.givers), "deaths": self.deaths[-60:], "problems": self.problems[-60:], "blueprints": self.blueprints}
 
 
 def merge_career(chunks: list[dict], visits: list[dict], ships: list[dict], place_name) -> dict:

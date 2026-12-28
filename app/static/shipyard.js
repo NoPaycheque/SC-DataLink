@@ -43,6 +43,11 @@ export async function init(helpers) {
   U.$("#sy-builds").addEventListener("change", onBuildPick);
   const main = U.$("#sy-main");
   main.addEventListener("click", onClick);
+  main.addEventListener("change", (e) => {
+    if (e.target.id !== "sy-foe") return;
+    const q = e.target.value.trim().toLowerCase(), c = Object.keys(D.ships).find((k) => D.ships[k].n.toLowerCase() === q);
+    if (c) { foeCls = c; localStorage.setItem("scdl-sy-foe", c); draw(); }
+  });
   main.addEventListener("input", (e) => { if (e.target.id === "sy-pick-q") { pickFilter = e.target.value.toLowerCase(); drawPickRows(); } });
   main.addEventListener("keydown", (e) => { if (e.key === "Escape" && openKey) { openKey = null; draw(); } });
   U.$("#sy-src").textContent = `Data: Star Citizen Wiki (api.star-citizen.wiki), game ${D.game_version || "?"}, built ${D.built || "?"}. ` +
@@ -185,6 +190,40 @@ function dmgTags(it) {
 }
 
 // ------------------------------------------------------------ totals
+// What the last patch did to this build: the same parts with last patch's numbers (ships.json "prev").
+function patchChange() {
+  const P = D.prev; if (!P || !P.items || !P.v) return "";
+  const old = { dps: 0, missiles: 0, shield: 0, cost: 0 }, t = { dps: 0, missiles: 0, shield: 0, cost: 0 };
+  let known = true;
+  for (const sl of ship.slots || []) {
+    const cls = fit[sl.id], it = D.items[cls]; if (!it) continue;
+    const was = P.items[cls]; if (!was) { known = false; continue; }
+    if (it.buy && it.buy[0] && was.aUEC) { t.cost += it.buy[0][2]; old.cost += was.aUEC; }
+    if (sl.k === "gun") { t.dps += it.dps || 0; old.dps += was.dps || 0; }
+    if (sl.k === "shield") { t.shield += it.hp || 0; old.shield += was.hp || 0; }
+    if (sl.k === "rack") { const m = fit[sl.id + MISSILE], n = it.mc || sl.mc || 0; if (D.items[m] && P.items[m]) { t.missiles += D.items[m].dmg * n; old.missiles += (P.items[m].dmg || 0) * n; } }
+  }
+  const row = (label, a, b, unit = "") => { if (!a || !b) return ""; const p = Math.round(100 * (b / a - 1));
+    return `<tr><td>${label}</td><td class="num">${n0(a)}${unit}</td><td class="num"><b>${n0(b)}${unit}</b></td><td class="num ${p > 0 ? "good-text" : p < 0 ? "bad-text" : "muted"}">${p > 0 ? "+" : ""}${p}%</td></tr>`; };
+  const s0 = P.ships[shipCls] || {}, short = (v) => String(v).split("-")[0];
+  const rows = row("Gun DPS, all guns", old.dps, t.dps) + row("Missile damage", old.missiles, t.missiles) + row("Shield HP", old.shield, t.shield) + row("Hull HP, all parts", s0.hp, ship.hp)
+    + (s0.arm && ship.arm ? row("Armour", s0.arm[0], ship.arm[0]) : "") + row("SCM speed", s0.scm, ship.scm, " m/s") + row("Price of the parts", old.cost, t.cost);
+  return rows ? `<details class="card sy-more"><summary>What ${esc(short(D.game_version))} did to this build</summary><table class="tbl"><thead><tr><th></th><th class="num">${esc(short(P.v))}</th><th class="num">${esc(short(D.game_version))}</th><th class="num">Change</th></tr></thead><tbody>${rows}</tbody></table>
+    ${known ? "" : `<p class="muted small">Parts that are new in this patch are left out.</p>`}</details>` : "";
+}
+// A rough time to kill: pilot guns, every shot hits, no shield regeneration. Shields, then armour, then the hull part that destroys it.
+let foeCls = localStorage.getItem("scdl-sy-foe") || "";
+function killTime(t) {
+  const foe = D.ships[foeCls] || ship, dps = Object.values(t.dmg).reduce((a, b) => a + b, 0);
+  let out = "This build has no pilot guns.";
+  if (dps > 0) {
+    const m = foe.arm || [0, 1, 1, 1], through = (t.dmg.physical || 0) * (m[1] ?? 1) + (t.dmg.energy || 0) * (m[2] ?? 1) + (t.dmg.distortion || 0) * 0;
+    const a = (foe.shp || 0) / dps, b = through ? (m[0] || 0) / through : null, c = through && (foe.body || foe.hp) ? (foe.body || foe.hp) / through : null;
+    out = b == null || c == null ? "These guns can't hurt its hull." : `<b class="sy-ttk">${n0(a + b + c)} s</b> <span class="muted">shields ${n0(a)} s, armour ${n0(b)} s, hull ${n0(c)} s</span>`;
+  }
+  return `<details class="card sy-more"><summary>How long to destroy a ship?</summary><div class="row"><label>Against <input id="sy-foe" type="text" list="sy-foes" value="${esc(foe.n)}"></label><span>${out}</span></div>
+    <datalist id="sy-foes">${Object.values(D.ships).map((x) => `<option value="${esc(x.n)}">`).join("")}</datalist><p class="muted small">Rough: every shot hits, the pilot's guns only, no shield regeneration.</p></details>`;
+}
 function totals(f) {
   const t = { pilot: 0, pilotA: 0, turret: 0, turretA: 0, dmg: {}, missiles: 0, mcount: 0, shield: 0, regen: 0,
               gen: 0, cool: 0, draw: 0, qspd: null };
@@ -246,6 +285,8 @@ function draw() {
       ${ship.cargo ? stat(n0(ship.cargo), "SCU cargo") : ""}
       ${ship.hfuel ? stat(n1(ship.hfuel), "hydrogen fuel") : ""}
       ${ship.qfuel ? stat(n1(ship.qfuel), "quantum fuel") : ""}
+      ${ship.arm ? stat(n0(ship.arm[0]), "armour") : ""}
+      ${ship.sig ? stat(`${n0(ship.sig[0])}<span class="muted"> / ${n0(ship.sig[2] || ship.sig[1])}</span>`, "IR / EM signature, stock") : ""}
     </div>
     ${ship.buy || ship.rent ? `<details class="sy-buy"><summary>Where to buy or rent it</summary><div class="sy-shops">
       ${ship.buy ? `<div><div class="muted small">BUY (aUEC)</div>${shop(ship.buy)}</div>` : ""}
@@ -294,7 +335,9 @@ function draw() {
   });
   const body = slots.length ? `<div class="sy-cols"><div>${left.join("") || ""}</div><div>${right.join("")}</div></div>`
     : `<div class="card muted">This vehicle has no parts you can change in the data.</div>`;
-  U.html("#sy-main", header + bar + actions + body);
+  const wasOpen = [...U.$("#sy-main").querySelectorAll("details.sy-more")].map((d) => d.open);
+  U.html("#sy-main", header + bar + actions + `<div class="sy-mores">${patchChange()}${killTime(t)}</div>` + body);
+  U.$("#sy-main").querySelectorAll("details.sy-more").forEach((d, i) => { if (wasOpen[i]) d.open = true; });
   if (openKey) {
     drawPickRows();
     const q = U.$("#sy-pick-q");
