@@ -35,6 +35,14 @@ guaranteed to be empty.
 
 **Your spots:** name a stop and save it to plan to it, or from it, later.
 
+**Dead drops:** hide a note at a spot and give someone the code. Pick a spot, write a title, a clue and a note, and click
+**Make the code**. Whoever gets it pastes it under *Find one*, plans the way there, and opens the note when they arrive (it
+opens by itself when *Guide me* gets them there). **Add to a trail** before the last one makes a treasure hunt of up to 10
+drops: each note holds the next code. Lock a drop with a word, and only someone who knows the word can read it, so a clue can
+ask for the word. Without a word, anyone with the code can read all of it. A code holds only what you typed and the spot
+you picked, never where you are, and the app sends it to nobody: you do. Nothing is placed in the game, so there's no crate to
+find, unless you leave one.
+
 ### How exact is it?
 - At 200 Mm/s, half a second is 0.1 Gm (100,000 km). Stops are planned to 0.1 Gm, and each route says how close it should
   land. Meet friends by joining their party marker, not by flying to the same numbers.
@@ -57,4 +65,6 @@ guaranteed to be empty.
 - `GET /api/quantum` (map, ships, your areas and spots), `POST /api/quantum` (`do`: `reach`, `around`, `quiet`, `route`,
   `after`, `keep`). Not on the phone. Areas and spots are kept in `quantum.json`.
 - The countdown is `quantumGuide` in `quantum.js`. It reads `ship.qt` from the telemetry view and has no way to act.
-- Tests: `tests/test_quantum.py`.
+- Dead drops: `app/drops.py` (`make`, `read`), `app/static/drops.js`, `POST /api/drop`. A code is `SCDROP1:` + packed JSON; a word
+  encrypts it (scrypt, ChaCha20-Poly1305). Never fill the spot in from the telemetry (tested).
+- Tests: `tests/test_quantum.py`, `tests/test_ship_voice.py`.

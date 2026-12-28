@@ -10,8 +10,9 @@ from __future__ import annotations
 from collections import deque
 
 GRADES = ((1.0, "S"), (2.0, "A"), (4.0, "B"), (7.0, "C"))      # sink rate at or under -> grade, else D
-MIN_AIR_S, MIN_HEIGHT, TRACE_S = 8.0, 12.0, 25.0
+MIN_AIR_S, MIN_HEIGHT, TRACE_S = 8.0, 12.0, 90.0
 SLIDE_MS = 12.0
+APPROACH_M, POINTS = 150.0, 70          # the kept trace starts here (your ghost, school.py), thinned to this many points
 
 
 def grade(sink: float, slide: float, gear_ok: bool) -> str:
@@ -60,7 +61,10 @@ class LandingWatcher:
         slide = round(max(0.0, (end[3] or 0) ** 2 - (end[2] or 0) ** 2) ** 0.5, 1)
         gear_ok = end[4] in (None, "deployed", "deploying")
         me = view.get("me") or {}
-        step = max(1, len(self.trace) // 50)
-        self.on_landing({"t": int(t * 1000), "ship": sh.get("name"), "place": (me.get("where") or [None])[-1], "sink": sink,
+        pts = list(self.trace)
+        high = [i for i, p in enumerate(pts) if p[1] is None or p[1] > APPROACH_M]
+        pts = pts[high[-1] if high and pts[high[-1]][1] is not None else high[-1] + 1 if high else 0:]
+        step = max(1, len(pts) // POINTS)
+        self.on_landing({"t": int(t * 1000), "ship": sh.get("name"), "ship_class": self.ship, "place": (me.get("where") or [None])[-1], "sink": sink,
                          "slide": slide, "gear": gear_ok, "grade": grade(sink, slide, gear_ok),
-                         "trace": [[round(p[0] - t, 1), p[1], p[2]] for p in list(self.trace)[::step]]})
+                         "trace": [[round(p[0] - t, 1), p[1], p[2]] for p in pts[::step]]})

@@ -58,7 +58,8 @@ def sri(sha256_hex: str) -> str:
 class AiPack:
     """The downloaded model files: status, a download thread with progress, removal, and which files may be served."""
 
-    def __init__(self, base: Path | None = None, manifest: dict | None = None, opener=None):
+    def __init__(self, base: Path | None = None, manifest: dict | None = None, opener=None, sources: tuple = SOURCES):
+        self.sources = sources
         self.base = Path(base) if base else data_dir() / "ai"
         self.manifest = manifest if manifest is not None else load_manifest()
         self.models = {m["id"]: m for m in self.manifest.get("models", [])}
@@ -114,7 +115,7 @@ class AiPack:
         m = self.models.get(mid)
         if not m:
             return {"ok": False, "error": "unknown model"}
-        if any(not f["url"].startswith(SOURCES) for f in m["files"]):
+        if any(not f["url"].startswith(self.sources) for f in m["files"]):
             return {"ok": False, "error": "the model list points somewhere unexpected"}
         with self._lock:
             if self.job and not self.job.get("finished"):

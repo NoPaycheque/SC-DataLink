@@ -31,7 +31,7 @@ let feedCat = "all";
 let killFilter = "all";
 let activeTab = location.hash.slice(1) || localStorage.getItem("scc-tab") || "overview";
 // Settings has sub-tabs; Performance and Raw log live there now (they were tabs of their own before 0.17.5).
-const SUBS = ["general", "history", "gamecfg", "perf", "advisor", "raw"];
+const SUBS = ["general", "shipvoice", "history", "gamecfg", "perf", "advisor", "raw"];
 let settingsSub = localStorage.getItem("scc-sub") || "general";
 if (SUBS.includes(activeTab) && activeTab !== "general") { settingsSub = activeTab; activeTab = "settings"; }
 const view = () => (activeTab === "settings" ? settingsSub : activeTab);   // what's on screen
@@ -128,6 +128,7 @@ function connect() {
     tmCallouts(S.telemetry);
     ownAlerts(S.telemetry);
     quantumGuide(S.telemetry);
+    ghostTick(S.telemetry);
     if (!visible()) return;
     if (activeTab === "overview") renderTelemetry();
     else if (activeTab === "ship") renderShip();
@@ -136,6 +137,8 @@ function connect() {
   });
   es.addEventListener("landing", (e) => onLanding(e));      // live.js, loaded after this file
   es.addEventListener("voice", (e) => onVoice(e));
+  es.addEventListener("ship_says", (e) => onShipSays(e));
+  es.addEventListener("medal", (e) => onMedal(e));
   es.addEventListener("raw", (e) => {
     raw.push(...JSON.parse(e.data)); if (raw.length > 1500) raw = raw.slice(-1500);
     if (view() === "raw" && visible()) renderRaw();
@@ -197,6 +200,7 @@ function render() {
   renderHistory();
   ({ group: renderGroup, overview: renderOverview, ship: renderShip, combat: renderCombat, servers: renderServers, economy: renderEconomy, blueprints: () => { renderBlueprints(); renderBpBook(); },
      perf: renderPerf, mining: renderMining, raw: renderRaw, general: renderSettings, history: renderSettings,
+     shipvoice: () => { if (!SV) loadShipVoice(); else drawShipVoice(); },
      gamecfg: () => { if (ucfg === null) loadUcfg(); },
      advisor: () => { if (adv === undefined) loadAdvisor(); },
      clips: () => renderClips(S.settings), replay: renderReplay, ask: renderAsk, shipyard: renderShipyard,
@@ -295,7 +299,8 @@ function notice(text, sev = "info") {
 // Spoken callouts: the browser's own speech, on this PC or the paired phone. Nothing leaves the device, and nothing
 // here sends anything to the game (advisory only, like the pop-ups).
 function say(text) {
-  if (!S || !S.settings.tm_voice || !window.speechSynthesis) return;
+  if (!S || !S.settings.tm_voice) return;
+  if (shipSay(text) || !window.speechSynthesis) return;            // in your ship's voice, when it has one (shipvoice.js)
   try { const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u); } catch (_) { /* no voices */ }
 }
 // Ground proximity, like an aircraft's GPWS: time to impact = height above the ground / sink rate. 2 = PULL UP,

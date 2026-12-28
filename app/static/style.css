@@ -710,3 +710,29 @@ ul.plain { margin: 4px 0; padding-left: 18px; }
 .q-now { font-size: 17px; margin: 0 0 6px; }
 .q-live { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; } .q-count { font-size: 40px; line-height: 1.1; font-variant-numeric: tabular-nums; font-family: var(--font-num); } .q-count.hot { color: var(--accent-2); }
 @media (max-width: 1000px) { .q-grid { grid-template-columns: 1fr; } }
+
+/* Ship voice studio */
+.sv-form { display: grid; gap: 14px; }
+.sv-form > label, .sv-form .q-two label { display: grid; gap: 4px; }
+.sv-row { display: grid; gap: 6px; }
+.sv-slide { display: grid !important; grid-template-columns: 120px 44px minmax(0, 1fr) 44px; gap: 10px !important; align-items: center; }
+.sv-slide small { color: var(--text-2); } .sv-slide small:first-of-type { text-align: right; } .sv-slide.off { opacity: .55; }
+.sv-line { font-size: 16px; margin: 6px 0; }
+@media (max-width: 560px) { .sv-slide { grid-template-columns: 40px minmax(0, 1fr) 40px; } .sv-slide > span { grid-column: 1 / -1; } }
+/* Your ghost on the way down */
+.ship-ghost { display: flex; gap: 18px; align-items: stretch; padding: 12px 16px; margin-bottom: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.gh-rail { position: relative; width: 26px; min-height: 84px; border-left: 2px solid var(--border); border-bottom: 3px solid var(--text-2); }
+.gh-rail i { position: absolute; left: 0; width: 22px; height: 4px; margin-top: -2px; border-radius: 2px; } .gh-me { background: var(--accent); } .gh-it { background: var(--text-2); opacity: .75; }
+.gh-big { font-size: 30px; line-height: 1.15; font-weight: 700; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+/* Flight school */
+.drills { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: var(--gap); } .drills .card { margin: 0; } .drill p { margin: 6px 0 10px; }
+.medal, .mark { font-size: 13px; padding: 2px 9px; border: 1px solid var(--border); border-radius: var(--radius-pill); color: var(--text-2); }
+.medal.gold, .mark.gold.got { background: #E8B923; color: #221900; border-color: transparent; } .medal.silver, .mark.silver.got { background: #C3CCD3; color: #14191D; border-color: transparent; } .medal.bronze, .mark.bronze.got { background: #C98348; color: #1E0F03; border-color: transparent; }
+.marks { gap: 6px; }
+/* Dead drops */
+#dr-card textarea { width: 100%; resize: vertical; font-family: inherit; } #dr-code textarea { font-family: var(--font-mono); font-size: 12px; } .dr-note { white-space: pre-wrap; font-size: 16px; }
+#dr-card .form label { display: grid; gap: 4px; justify-content: stretch; align-items: start; } #dr-card .form input { width: 100%; }
+#bt-text { width: 100%; resize: vertical; font-size: 16px; }
+.bt-row { display: flex; gap: 12px; align-items: center; padding: 8px 10px; border-top: 1px solid var(--border); } .bt-row.on { background: color-mix(in srgb, var(--accent) 12%, transparent); } .bt-row .grow { flex: 1; min-width: 0; }
+#sub-shipvoice .halves { grid-template-rows: auto 1fr; } #sub-shipvoice .half-side { grid-row: 1 / span 2; grid-column: 2; }
+@media (max-width: 1000px) { #sub-shipvoice .half-side { grid-row: auto; grid-column: 1; } }

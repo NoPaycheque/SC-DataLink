@@ -98,6 +98,7 @@
     <div id="sh-live">
       <div id="sh-alerts" class="ship-alerts"></div>
       <div id="sh-land" class="ship-land" hidden></div>
+      <div id="sh-ghost" class="ship-ghost" hidden></div>
       <div class="ship-main">
         <div class="ship-gauge" id="sh-hull-g"><div class="label">HULL</div><div class="big" id="sh-hull">-</div>
           <div class="bar"><i id="sh-hull-bar"></i></div><div class="delta muted" id="sh-hull-d"></div></div>
@@ -401,6 +402,14 @@
         <div class="q-side"><div class="card"><div class="card-head"><h2>Trouble areas</h2><button class="small-btn" data-q="zadd">Add on the map</button></div>
           <p class="small muted" style="margin-top:0">Routes stay out of these. The list starts with likely ambush places: change it to what you've seen. It isn't live. SC DataLink doesn't know where other players are.</p><div id="q-zones"></div></div>
         <div class="card"><div class="card-head"><h2>My spots</h2></div><div id="q-spots"></div></div></div>
+        <div class="card" id="dr-card"><div class="card-head"><h2>Dead drops</h2></div>
+          <p class="small muted" style="margin-top:0">Leave a note at a spot in empty space and give someone the code. Several in a row make a treasure hunt.</p>
+          <div class="grid2"><div class="form"><b>Hide one</b><div class="small" id="dr-spot"></div>
+            <label>Title <input id="dr-title" type="text" maxlength="60" placeholder="The old smuggler's stash"></label><label>Clue, seen first <input id="dr-clue" type="text" maxlength="400" placeholder="optional"></label>
+            <label>Note, for whoever gets there <textarea id="dr-note" rows="2" maxlength="600"></textarea></label><label>Lock it with a word <input id="dr-lock" type="text" maxlength="60" placeholder="optional" autocomplete="off"></label>
+            <div class="row"><button class="primary small-btn" id="dr-make" data-dr="make">Make the code</button><button class="small-btn" id="dr-add" data-dr="add">Add to a trail</button></div><div id="dr-trail"></div><div id="dr-code"></div></div>
+          <div class="form"><b>Find one</b><label>Code <textarea id="dr-in" rows="3" placeholder="SCDROP1:..."></textarea></label><div class="row"><button class="primary small-btn" data-dr="open">Open it</button></div><div id="dr-found"></div></div></div>
+          <p class="small muted">A code holds only what you put in it, never where you are. Without a word, anyone who has the code can read it.</p></div>
       </div>
     </div>
     <p class="muted small" id="q-src"></p>
@@ -443,13 +452,14 @@
   </section>
   <!-- CAREER: all your logs added up (work.js, app/career.py) -->
   <section id="tab-career" class="tab">
-    <div class="chips subchips" data-subtabs="career"><button class="chip" data-sub="recap">Last session</button><button class="chip" data-sub="stats">Record</button><button class="chip" data-sub="worth">Is each ship worth it?</button><button class="chip" data-sub="land">Landings</button><button class="chip" data-sub="deaths">Deaths</button><button class="chip" data-sub="probs">What went wrong</button></div>
+    <div class="chips subchips" data-subtabs="career"><button class="chip" data-sub="recap">Last session</button><button class="chip" data-sub="stats">Record</button><button class="chip" data-sub="worth">Is each ship worth it?</button><button class="chip" data-sub="land">Landings</button><button class="chip" data-sub="school">Flight school</button><button class="chip" data-sub="deaths">Deaths</button><button class="chip" data-sub="probs">What went wrong</button></div>
     <div data-sub-of="career" data-sub-name="recap"><div class="card"><div class="card-head"><h2>Last session</h2><button class="small-btn" id="recap-copy">Copy as text</button></div><div id="recap" class="muted">Adding up your session...</div></div></div>
     <div data-sub-of="career" data-sub-name="stats" hidden><div class="tiles" id="car-tiles"></div><div class="card"><div id="car-days"></div></div>
       <div class="card"><div class="card-head"><h2>Your ships</h2></div><table class="tbl" id="car-ships"></table></div>
       <div class="grid2"><div class="card"><div class="card-head"><h2>Favourite places</h2></div><table class="tbl" id="car-places"></table></div><div class="card"><div class="card-head"><h2>Work you do most</h2></div><table class="tbl" id="car-jobs"></table></div></div></div>
     <div data-sub-of="career" data-sub-name="worth" hidden><div class="card"><div class="card-head"><h2>Does each ship earn its keep?</h2></div><p class="muted small" style="margin-top:0">Money that came in while you were flying it, minus its claims and repairs. Mission pay lands in your balance without a label, so it's credited to the ship you were in.</p><table class="tbl" id="car-worth"></table></div></div>
     <div data-sub-of="career" data-sub-name="land" hidden><div class="tiles" id="land-tiles"></div><div class="card"><div class="card-head"><h2>Latest landing</h2></div><div id="land-last"></div></div><div class="card"><div class="card-head"><h2>Logbook</h2></div><table class="tbl" id="land-list"></table></div></div>
+    <div data-sub-of="career" data-sub-name="school" hidden><p class="small muted" style="margin-top:0">Nothing to start: fly, and medals come in by themselves while the game's telemetry is on. You only ever race yourself.</p><div class="drills" id="school"></div></div>
     <div data-sub-of="career" data-sub-name="deaths" hidden><div class="card"><div class="card-head"><h2>What your deaths have in common</h2></div><div id="death-pat"></div></div><div class="card"><div class="card-head"><h2>Every death card</h2></div><table class="tbl" id="death-cards"></table></div></div>
     <div data-sub-of="career" data-sub-name="probs" hidden><div class="card"><div class="card-head"><h2>Mark this moment</h2><span class="row"><input id="mark-note" type="text" maxlength="200" placeholder="What just happened?"><button class="primary small-btn" id="mark-now">Mark</button></span></div><table class="tbl" id="mark-list"></table></div>
       <div class="card"><div class="card-head"><h2>Crashes and lost connections</h2></div><div id="prob-list"></div></div></div>
@@ -653,12 +663,29 @@
   <section id="tab-settings" class="tab">
     <nav class="subtabs" id="settings-tabs">
       <button data-sub="general" class="active">General</button>
+      <button data-sub="shipvoice">Ship voice</button>
       <button data-sub="history">History &amp; old logs</button>
       <button data-sub="gamecfg">Game settings</button>
       <button data-sub="perf">Performance</button>
       <button data-sub="advisor">PC advisor</button>
       <button data-sub="raw">Raw log</button>
     </nav>
+    <!-- SHIP VOICE: the ship that remembers you (shipvoice.js, app/shipmind.py) -->
+    <div class="subtab" id="sub-shipvoice">
+      <div class="halves"><div class="card half-main"><div class="card-head"><h2>How your ship sounds</h2><select id="sv-ship" aria-label="Ship"></select></div><div id="sv-form" class="sv-form"></div></div>
+      <div class="card half-main" id="sv-booth" style="grid-column:1"><div class="card-head"><h2>Sound booth</h2><span class="muted small" id="bt-state"></span></div>
+        <p class="small muted" style="margin-top:0">Type anything and hear it. Everything above uses these words too while there's something in the box.</p>
+        <textarea id="bt-text" rows="3" maxlength="400" placeholder="Welcome aboard. Where are we going today?" aria-label="Words to say"></textarea>
+        <div class="row" style="margin:10px 0"><button class="primary" data-bt="say">Say it</button><button class="small-btn" data-bt="voices">Try every voice</button><button class="small-btn" data-bt="blend">Try blends of my two voices</button><button class="small-btn" data-bt="fx">Try every sound</button><button class="small-btn ghost" data-bt="stop">Stop</button><button class="small-btn ghost" data-bt="clear">Clear the list</button></div>
+        <div id="bt-list"></div></div>
+      <aside class="half-side"><div class="card"><div class="card-head"><h2>A ship that remembers you</h2></div>
+        <p class="small muted" style="margin-top:0">Now and then your ship says something about what you two have been through: hours, losses, landings, the place you died last week. Every word comes from your own history. It stays quiet in a fight and near the ground.</p>
+        <div class="form"><label class="toggle"><input type="checkbox" id="sv-on"> let my ships talk to me</label>
+          <label>How often <select id="sv-how"><option value="rare">Rarely</option><option value="normal">Now and then</option><option value="chatty">Chatty</option></select></label>
+          <label>It calls me <input type="text" id="sv-you" maxlength="24"></label>
+          <label class="toggle"><input type="checkbox" id="sv-all"> use this voice for warnings and callouts too</label></div></div>
+        <div class="card"><div class="card-head"><h2>The voice</h2></div><div id="sv-pack"></div></div></aside></div>
+    </div>
     <div class="subtab active" id="sub-general">
     <div class="grid2">
       <div class="card">
@@ -914,5 +941,8 @@
 <script src="/static/live.js"></script>
 <script src="/static/work.js"></script>
 <script src="/static/quantum.js"></script>
+<script src="/static/drops.js"></script>
+<script src="/static/shipvoice.js"></script>
+<script src="/static/school.js"></script>
 </body>
 </html>

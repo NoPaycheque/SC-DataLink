@@ -18,16 +18,23 @@ from .industry import Industry, Places, UexPrices, can_break, lots_from_contract
 from .items import merge_items, place_name
 from .landings import LandingWatcher
 from .mqtt import MqttPublisher
+from . import drops
+from .ai import AiPack, load_manifest
 from .osinfo import IS_WINDOWS
 from .parsers.common import pretty_item, ts_epoch
 from .ships import merge_ships
 from .quantum import CLOSE, QuantumBook, Starmap, StarmapData, after_stop, around, describe, dist, quiet, reach, system_path
+from .school import School, compare, ghost_of
+from .shipmind import VOICES, ShipMind, clean_voice, default_voice, facts, sample, utc_now
 from .shipyard import CraftData
 from .voice import VoiceControl, available, phrases_for
 
 log = logging.getLogger(__name__)
 THEME_RE = re.compile(r"[a-z0-9][a-z0-9 _-]{0,39}", re.I)
 MAX_THEME_BYTES = 200_000
+# The ship voice's files (data/voice_model.json) may only come from here.
+VOICE_SOURCES = ("https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/", "https://cdn.jsdelivr.net/npm/onnxruntime-web@",
+                 "https://raw.githubusercontent.com/hexgrad/misaki/")
 LANG_RE = re.compile(r"[a-z]{2}(-[A-Za-z]{2,4})?|my-language")
 
 
@@ -56,6 +63,9 @@ class FeatureMixin:
         self.voice = VoiceControl(self.settings, self.actions.press, self._voice_note)      # reached only from the talk key
         self._voice_key: Hotkey | None = None
         self.mqtt = MqttPublisher(self.stop_event, self._mqtt_config, self._live_view)
+        self.voice_pack = AiPack(self.root / "voice", load_manifest(resource_path("app", "data", "voice_model.json")), sources=VOICE_SOURCES)
+        self.mind = ShipMind(self.root / "shipmind.json", self._ship_facts, lambda r: self.broadcaster.send("ship_says", r), self._mind_config)
+        self.school = School(self.root / "school.json", lambda m: self.broadcaster.send("medal", m))
         self.themes_dir = self.root / "themes"
         self.state.timers_view = self.industry.timers
 
@@ -80,10 +90,105 @@ class FeatureMixin:
         landings = getattr(self, "landings", None)
         if landings is not None:
             landings.feed(now, view)
+            self.school.feed(now, view)
+            self.mind.feed(now, view)
 
     def _landing(self, rec: dict):
+        before = self.landing_log.list()
+        ghost = ghost_of(before, rec["ship"], rec["place"])
+        if ghost:
+            rec["vs"] = compare(rec, ghost)
         self.landing_log.add(rec)
-        self.broadcaster.send("landing", {k: rec[k] for k in ("t", "ship", "place", "sink", "slide", "grade", "gear")})
+        now = rec["t"] / 1000
+        self.school.landing(rec, before, now)
+        self.broadcaster.send("landing", {k: rec.get(k) for k in ("t", "ship", "place", "sink", "slide", "grade", "gear", "vs")})
+        self.mind.landed(now, rec, rec.get("ship_class") or "", rec["ship"] or "")
+
+    # ---------------------------------------------------------------- the ship that remembers you (docs/ship-voice.md)
+    def _mind_config(self) -> dict:
+        s = self.settings
+        return {"on": bool(s.get("ship_talk")), "how": s.get("ship_talk_how") or "normal", "you": s.get("ship_talk_you") or "Captain",
+                "voices": s.get("ship_voices") or {}}
+
+    def _ship_facts(self, cls: str, name: str) -> dict:
+        """What this ship can remember: your own logs, landings and wallet, nothing else."""
+        with self.servers.lock:
+            files = self.servers.used_files()
+            old = merge_ships([[v for f in files for v in f.get("ships", [])]])
+            chunks = [f.get("career") or {} for f in files]
+        c = self.career_info()
+        been: dict[str, int] = {}
+        for x in chunks:
+            for p in {place_name(p) for p in (x.get("places") or {})}:
+                been[p] = been.get(p, 0) + 1
+        deaths = [{**d, "place": place_name(d["place"]) if d.get("place") else None} for d in c["deaths"]]
+        return facts(cls, name, utc_now(), old, deaths, list(been.items()), c["worth"], self.landing_log.list())
+
+    def ship_voice_info(self) -> dict:
+        """GET /api/ship_voice: the download, the voices to mix, and your ships with how each one sounds."""
+        with self.servers.lock:
+            vs = [v for f in self.servers.used_files() for v in f.get("ships", [])] + self.servers.live_ships.result()
+            cur = (self.servers.live_ships.current() or {}).get("class")
+        sh = (self._live_view() or {}).get("ship") or {}
+        mine = {r["class"]: r["ship"] for r in merge_ships([vs])[:60]}
+        cur = sh.get("class") or cur
+        names = {k: v["n"] for k, v in (self.ship_data.data.get("ships") or {}).items()}
+        if cur and cur not in mine:
+            mine[cur] = names.get(cur) or sh.get("name") or cur
+        own = self.settings.get("ship_voices") or {}
+        for k in own:
+            mine.setdefault(k, names.get(k, k))
+        return {"pack": self.voice_pack.status(), "voices": VOICES, "current": cur, "ships": mine, "all": names,
+                "sound": {k: clean_voice(k, own.get(k)) for k in mine}, "own": sorted(own)}
+
+    def ship_voice_act(self, b: dict) -> dict:
+        a, mid = b.get("action"), next(iter(self.voice_pack.models), "")
+        if a == "download":
+            return self.voice_pack.download(mid)
+        if a == "cancel":
+            return self.voice_pack.cancel()
+        if a == "remove":
+            return self.voice_pack.remove(mid)
+        cls = str(b.get("ship") or "")
+        if a == "sample":
+            v = clean_voice(cls, b.get("voice"))
+            return {"ok": True, "text": sample(cls, v, self.settings.get("ship_talk_you") or "Captain")}
+        if a == "default":
+            return {"ok": True, "voice": default_voice(cls)}
+        if a == "memory":                       # what this ship would say, for trying it out on the ground
+            from .shipmind import LINES, fill, remarks
+            f = self._ship_facts(cls, str(b.get("name") or ""))
+            v = clean_voice(cls, b.get("voice"))
+            you = self.settings.get("ship_talk_you") or "Captain"
+            return {"ok": True, "lines": [fill(LINES[k][v["who"]][0], n, you) for k, n in remarks("board", f, {})]}
+        return {"ok": False, "error": "unknown action"}
+
+    # ---------------------------------------------------------------- your ghost and flight school (docs/flight-school.md)
+    def school_info(self, ship: str = "", place: str = "") -> dict:
+        """GET /api/school?ship=&place=: the drills, and the landing to beat in that ship."""
+        g = ghost_of(self.landing_log.list(), ship, place or None) if ship else None
+        return {"drills": self.school.info(), "beats": self.school.beats,
+                "ghost": {k: g.get(k) for k in ("t", "ship", "place", "sink", "grade", "trace")} if g else None}
+
+    def school_stop(self, b: dict) -> dict:
+        """POST /api/school: how close a planned jump was ended to its mark (the Quantum tab's guide)."""
+        try:
+            off = abs(float(b.get("off")))
+        except (TypeError, ValueError):
+            return {"ok": False}
+        view = self._live_view() or {}
+        if not view.get("ship") or not off < 50:
+            return {"ok": False}
+        return {"ok": True, "best": self.school.record("stop", off, view["ship"].get("name"), time.time())}
+
+    # ---------------------------------------------------------------- dead drops (drops.py): codes the player types and copies
+    def drop_act(self, b: dict) -> dict:
+        try:
+            if b.get("do") == "make":
+                return {"ok": True, "code": drops.make(b.get("steps"))}
+            return {"ok": True, "drop": drops.read(str(b.get("code") or ""), str(b.get("word") or ""), bool(b.get("there")))}
+        except ValueError as e:
+            return {"ok": False, "error": str(e)}
 
     def _telemetry_death(self, card: dict, view: dict):
         """Keeps what a death looked like, for the patterns on the Career tab."""

@@ -123,6 +123,7 @@ function drawCareer() {
   table("#car-jobs", ["Kind of contract", "Done#"], d.givers.map(([g, n]) => `<tr><td>${esc(g)}</td><td class="num">${n}</td></tr>`), "");
   table("#car-worth", ["Ship", "Came in#", "Claims and repairs#", "Net#", "Per hour#"], d.worth.map((w) => `<tr><td>${esc(w.ship)}</td><td class="num priv">${fmtN(w.income)}</td><td class="num priv">${fmtN(w.cost)}</td>
       <td class="num priv ${w.net < 0 ? "lv-bad" : "lv-good"}">${fmtN(w.net)}</td><td class="num priv">${w.per_hour == null ? "-" : fmtN(w.per_hour)}</td></tr>`), "Needs your balance: turn on the game's telemetry, or let the app read the mobiGlas.");
+  renderSchool();
   // landings
   const L = d.landings, last = d.last_landing, order = "SABCD";
   html("#land-tiles", [...order].map((g) => tile(g, fmtN(L.filter((x) => x.grade === g).length), { S: "1 m/s or less", A: "up to 2", B: "up to 4", C: "up to 7", D: "harder, or gear up" }[g])).join(""));

@@ -90,6 +90,11 @@ DEFAULT_SETTINGS = {
     "alerts": [],               # your own alerts: [{"id", "metric", "op", "value", "text", "sound", "on"}] (alerts.py)
     "callout_limits": {},       # your own limits for the built-in callouts; empty = the built-in ones (alerts.py)
     "streamer_mode": False,     # hide your name, group code, server names and money from pages and overlays (privacy.py)
+    "ship_talk": False,         # your ship makes a remark now and then, from your own history (shipmind.py)
+    "ship_talk_how": "normal",  # rare, normal, chatty
+    "ship_talk_you": "Captain", # what it calls you
+    "ship_voices": {},          # {ship class: {a, b, mix, pace, life, depth, fx, who, name}}; missing = by its maker
+    "ship_voice_all": True,     # the built-in callouts use the ship's voice too, once it's been downloaded
     "voice_control": False,     # push-to-talk ship commands (voice.py; also needs ship_controls and the game's switch)
     "voice_key": "ctrl+space",  # the talk key
     "voice_phrases": {},        # {phrase: action name} on top of the built-in ones; "" switches a phrase off

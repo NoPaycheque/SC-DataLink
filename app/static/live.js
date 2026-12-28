@@ -150,7 +150,7 @@ function alarm() {
     }
   } catch (_) { /* audio blocked until the page is clicked once */ }
 }
-function sayAlways(text) { try { const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u); } catch (_) { /* no voices */ } }
+function sayAlways(text) { if (shipSay(text)) return; try { const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u); } catch (_) { /* no voices */ } }
 const alertText = (a) => a.text || `${METRICS[a.metric][0]} ${a.op === "<" ? "below" : "above"} ${a.value}${METRICS[a.metric][1] === "%" ? " percent" : ""}`;
 // Says an alert once when its line is crossed, and again only after the value has come back past the line by a twentieth.
 function ownAlerts(T) {
@@ -280,7 +280,7 @@ setInterval(timersTick, 1000);
 // ------------------------------------------------------------------ events pushed by the app
 function onLanding(e) {
   const x = JSON.parse(e.data);
-  toast(`Landing ${x.grade}: ${x.sink} m/s down${x.gear ? "" : ", gear up"}${x.place ? ` at ${x.place}` : ""}`, x.grade <= "B" || x.grade === "S" ? "good" : "warn");
+  toast(`Landing ${x.grade}: ${x.sink} m/s down${x.gear ? "" : ", gear up"}${x.place ? ` at ${x.place}` : ""}.${ghostWord(x)}`, x.grade <= "B" || x.grade === "S" ? "good" : "warn");
   if (S && S.settings.tm_voice && S.settings.tm_voice_land !== false) sayAlways(`Landing grade ${x.grade}`);
 }
 function onVoice(e) {

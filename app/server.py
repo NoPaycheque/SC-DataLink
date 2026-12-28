@@ -188,7 +188,7 @@ def make_handler(app: "Companion"):
             """/ai/<model>/resolve/main/<file>: a file of a downloaded model, streamed (only names the pinned
             list knows; WebLLM checks the config, library and tokenizer against their hashes again)."""
             m = re.fullmatch(r"/ai/([\w.\-]+)/resolve/main/([\w.\-]+)", path)
-            f = app.ai.file(m.group(1), m.group(2)) if m else None
+            f = (app.ai.file(m.group(1), m.group(2)) or app.voice_pack.file(m.group(1), m.group(2))) if m else None
             if not f:
                 return self.send_error(404)
             ctype = ("application/wasm" if f.suffix == ".wasm" else "application/json" if f.suffix == ".json"
@@ -353,6 +353,11 @@ def make_handler(app: "Companion"):
                 return self._json(app.links_info())
             if path == "/api/quantum":
                 return self._json(app.quantum_info())
+            if path == "/api/ship_voice":
+                return self._json(app.ship_voice_info())
+            if path == "/api/school":
+                q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+                return self._json(app.school_info(q.get("ship", ""), q.get("place", "")))
             if path == "/api/languages":
                 return self._json({"languages": app.languages()})
             if path.startswith("/lang/") and path.endswith(".json"):        # a translation, bundled or the player's own
@@ -412,6 +417,12 @@ def make_handler(app: "Companion"):
                 return self._json(app.career_act(body))
             if path == "/api/quantum":                     # the quantum planner: works out routes, keeps your areas and spots
                 return self._json(app.quantum_act(body if isinstance(body, dict) else {}))
+            if path == "/api/ship_voice":                  # the ship voice: download / remove, try one out
+                return self._json(app.ship_voice_act(body if isinstance(body, dict) else {}))
+            if path == "/api/school":
+                return self._json(app.school_stop(body if isinstance(body, dict) else {}))
+            if path == "/api/drop":                        # pack or open a dead drop's code
+                return self._json(app.drop_act(body if isinstance(body, dict) else {}))
             if path == "/api/language_template":
                 return self._json(app.language_template())
             if path == "/api/theme_template":

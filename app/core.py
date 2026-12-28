@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import APP_NAME, __version__, advisor, browsers
+from .shipmind import GAP_S, clean_name, clean_voice
 from .osinfo import IS_WINDOWS, open_path
 from .config import JsonFile, Settings, data_dir
 from .game_paths import find_installs, pick_install
@@ -816,6 +817,13 @@ class Companion(FeatureMixin):
             changes.pop("hud_corner")
         if "language" in changes and changes["language"] != "en" and changes["language"] not in self.languages():
             changes.pop("language")
+        if "ship_talk_how" in changes and changes["ship_talk_how"] not in GAP_S:
+            changes.pop("ship_talk_how")
+        if "ship_talk_you" in changes:
+            changes["ship_talk_you"] = clean_name(changes["ship_talk_you"], 24) or "Captain"
+        if "ship_voices" in changes:
+            v = changes["ship_voices"] if isinstance(changes["ship_voices"], dict) else {}
+            changes["ship_voices"] = {k: clean_voice(k, x) for k, x in list(v.items())[:400] if isinstance(k, str) and re.fullmatch(r"\w{2,80}", k)}
         for k in ("mqtt_host", "mqtt_user", "mqtt_password"):
             if k in changes:
                 changes[k] = str(changes[k] or "").strip()[:128]
@@ -849,7 +857,7 @@ class Companion(FeatureMixin):
                                        for k, v in raw.items() if k in SHIP_LAYOUTS and isinstance(v, list)}
         for k in ("fight_clips", "fight_gunfire", "fight_markers", "tm_notices", "tm_notice_sound", "tm_voice", "tm_gpws",
                   "tm_land_view", "tm_voice_land", "tm_voice_combat", "tm_voice_qt", "tm_record", "streamer_mode",
-                  "voice_control", "mqtt_on", "hud_on"):
+                  "voice_control", "mqtt_on", "hud_on", "ship_talk", "ship_voice_all"):
             if k in changes:
                 changes[k] = bool(changes[k])
         for k, lo, hi in (("clip_seconds", 10, 600), ("clip_delay", 5, 30), ("fight_foot_dmg", 2, 80),
