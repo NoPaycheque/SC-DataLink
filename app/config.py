@@ -94,6 +94,7 @@ DEFAULT_SETTINGS = {
     "ship_talk_how": "normal",  # rare, normal, chatty
     "ship_talk_you": "Captain", # what it calls you
     "ship_voices": {},          # {ship class: {a, b, mix, pace, life, depth, fx, who, name}}; missing = by its maker
+    "ship_voice_default": "",   # the studio voice of every ship without its own ("" = none; studio.py)
     "ship_voice_all": True,     # the built-in callouts use the ship's voice too, once it's been downloaded
     "voice_control": False,     # push-to-talk ship commands (voice.py; also needs ship_controls and the game's switch)
     "voice_key": "ctrl+space",  # the talk key

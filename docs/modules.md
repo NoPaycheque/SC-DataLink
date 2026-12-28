@@ -66,6 +66,7 @@ Every file, what it owns, and its main entry points. Each file also has a module
 | `app/quantum.py`, `app/static/quantum.js` | The quantum planner: routes to a spot, around trouble, quiet spots; the map and the countdown | [quantum.md](quantum.md) |
 | `app/static/power.js` | The Shipyard's power screen: plain sums, no page | [shipyard.md](shipyard.md) |
 | `app/shipmind.py`, `app/static/shipvoice.js` | What a ship remembers and when it says so; the voice studio and playback | [ship-voice.md](ship-voice.md) |
+| `app/studio.py`, `app/static/studio.js` | The voice studio: describe, write, render, share, and play finished files | [ship-voice.md](ship-voice.md) |
 | `app/static/voice-worker.js`, `say-words.js`, `melody.js` | The speech model, text to sounds, expressiveness | [ship-voice.md](ship-voice.md) |
 | `app/school.py`, `app/static/school.js` | Your ghost, drills and medals | [flight-school.md](flight-school.md) |
 | `app/drops.py`, `app/static/drops.js` | Dead drops: spots, clues and notes in a code | [quantum.md](quantum.md) |

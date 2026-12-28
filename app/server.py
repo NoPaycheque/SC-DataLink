@@ -355,6 +355,17 @@ def make_handler(app: "Companion"):
                 return self._json(app.quantum_info())
             if path == "/api/ship_voice":
                 return self._json(app.ship_voice_info())
+            if path == "/api/studio":                      # the voice studio; ?short=1 is only what changes while it works
+                if "defaults=1" in (urlparse(self.path).query or ""):
+                    return self._json({"defaults": app.studio.defaults()})
+                return self._json(app.studio.status() if "short=1" in (urlparse(self.path).query or "") else app.studio.info())
+            if path == "/api/studio_lines":                # ?voice=: the finished sound files a voice can play
+                q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+                return self._json(app.studio.lines(q.get("voice", "")))
+            if path.startswith("/studio/"):                # one of them: /studio/<voice>/<file>.wav
+                bits = path.split("/")
+                f = app.studio.file(bits[2], bits[3]) if len(bits) == 4 else None
+                return self._raw(f.read_bytes(), "audio/wav") if f else self.send_error(404)
             if path == "/api/school":
                 q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
                 return self._json(app.school_info(q.get("ship", ""), q.get("place", "")))
@@ -419,6 +430,8 @@ def make_handler(app: "Companion"):
                 return self._json(app.quantum_act(body if isinstance(body, dict) else {}))
             if path == "/api/ship_voice":                  # the ship voice: download / remove, try one out
                 return self._json(app.ship_voice_act(body if isinstance(body, dict) else {}))
+            if path == "/api/studio":
+                return self._json(app.studio_act(body if isinstance(body, dict) else {}))
             if path == "/api/school":
                 return self._json(app.school_stop(body if isinstance(body, dict) else {}))
             if path == "/api/drop":                        # pack or open a dead drop's code

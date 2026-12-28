@@ -672,10 +672,23 @@
     </nav>
     <!-- SHIP VOICE: the ship that remembers you (shipvoice.js, app/shipmind.py) -->
     <div class="subtab" id="sub-shipvoice">
-      <div class="halves"><div class="card half-main"><div class="card-head"><h2>How your ship sounds</h2><select id="sv-ship" aria-label="Ship"></select></div><div id="sv-form" class="sv-form"></div></div>
+      <div class="halves"><div class="card half-main"><div class="card-head"><h2>How your ship sounds</h2><select id="sv-ship" aria-label="Ship"></select></div>
+        <div class="row st-top"><label>Voice <select id="st-pick"></select></label><label class="toggle"><input type="checkbox" id="st-all"> all my ships use it</label></div>
+        <div id="sv-form" class="sv-form"></div></div>
+      <div class="card" style="grid-column:1"><div class="card-head"><h2>Make a voice</h2></div>
+        <p class="small muted" style="margin-top:0">Say who's speaking and how they sound. You get three takes to choose from. Real people aren't yours to copy: describe a voice, don't name one.</p>
+        <textarea id="st-desc" rows="2" maxlength="300" placeholder="An older British woman with a warm, low, calm voice, slightly amused" aria-label="Describe the voice"></textarea>
+        <div class="chips" id="st-ideas" style="margin:8px 0"></div>
+        <div class="row"><button class="primary" data-st="takes">Make three takes</button><label>Name <input type="text" id="st-name" maxlength="30" placeholder="Iris"></label><button class="small-btn ghost" data-st="packs">Add a voice someone sent me</button></div>
+        <div id="st-busy" aria-live="polite" style="margin-top:12px"></div><div id="st-takes"></div></div>
+      <div class="card" id="st-words" style="grid-column:1" hidden><div class="card-head"><h2>What it says</h2><select id="st-which" aria-label="Voice"></select></div>
+        <div id="st-info"></div><div class="row" id="st-do" style="margin:10px 0 14px"></div>
+        <p class="small muted">Change the words, say how they should sound, and add as many versions as you like: one is picked each time. Changed lines need rendering again. In flight, only finished files are played.</p>
+        <div id="st-list"></div></div>
       <div class="card half-main" id="sv-booth" style="grid-column:1"><div class="card-head"><h2>Sound booth</h2><span class="muted small" id="bt-state"></span></div>
         <p class="small muted" style="margin-top:0">Type anything and hear it. Everything above uses these words too while there's something in the box.</p>
         <textarea id="bt-text" rows="3" maxlength="400" placeholder="Welcome aboard. Where are we going today?" aria-label="Words to say"></textarea>
+        <label id="bt-how-l" style="display:flex;gap:10px;align-items:center;margin-top:8px">How <input type="text" id="bt-how" maxlength="120" placeholder="urgent, whispering, amused..." style="flex:1"></label>
         <div class="row" style="margin:10px 0"><button class="primary" data-bt="say">Say it</button><button class="small-btn" data-bt="voices">Try every voice</button><button class="small-btn" data-bt="blend">Try blends of my two voices</button><button class="small-btn" data-bt="fx">Try every sound</button><button class="small-btn ghost" data-bt="stop">Stop</button><button class="small-btn ghost" data-bt="clear">Clear the list</button></div>
         <div id="bt-list"></div></div>
       <aside class="half-side"><div class="card"><div class="card-head"><h2>A ship that remembers you</h2></div>
@@ -684,7 +697,8 @@
           <label>How often <select id="sv-how"><option value="rare">Rarely</option><option value="normal">Now and then</option><option value="chatty">Chatty</option></select></label>
           <label>It calls me <input type="text" id="sv-you" maxlength="24"></label>
           <label class="toggle"><input type="checkbox" id="sv-all"> use this voice for warnings and callouts too</label></div></div>
-        <div class="card"><div class="card-head"><h2>The voice</h2></div><div id="sv-pack"></div></div></aside></div>
+        <div class="card"><div class="card-head"><h2>Voice studio</h2></div><div id="st-pack"></div></div>
+        <div class="card"><div class="card-head"><h2>Quick voice</h2></div><div id="sv-pack"></div></div></aside></div>
     </div>
     <div class="subtab active" id="sub-general">
     <div class="grid2">
@@ -943,6 +957,7 @@
 <script src="/static/quantum.js"></script>
 <script src="/static/drops.js"></script>
 <script src="/static/shipvoice.js"></script>
+<script src="/static/studio.js"></script>
 <script src="/static/school.js"></script>
 </body>
 </html>

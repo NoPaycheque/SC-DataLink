@@ -52,7 +52,7 @@ def clean_voice(cls: str, v) -> dict:
     return {"a": v.get("a") if v.get("a") in VOICES else d["a"], "b": v.get("b") if v.get("b") in VOICES else d["b"],
             "mix": num("mix", 0, 100), "pace": num("pace", 60, 150), "life": num("life", 0, 200), "depth": num("depth", -6, 6),
             "fx": v.get("fx") if v.get("fx") in EFFECTS else d["fx"], "who": v.get("who") if v.get("who") in PERSONAS else d["who"],
-            "name": clean_name(v.get("name"))}
+            "name": clean_name(v.get("name")), **({"pack": v["pack"]} if isinstance(v.get("pack"), str) and re.fullmatch(r"[a-f0-9]{8}|quick", v["pack"]) else {})}
 
 
 def clean_name(s, n: int = 30) -> str:
@@ -186,12 +186,13 @@ def remarks(kind: str, f: dict, ctx: dict) -> list[tuple[str, dict]]:
             out.append(("earn" if f["net"] > 0 else "owe", {"money": money(f["net"])}))
     elif kind == "arrive":
         place = ctx.get("place")
-        d = min((d["days"] for d in f["deaths"] if same_place(d["place"], place) and d["days"] > 0.02), default=None)
+        # named as in your logs, so a line made ahead of time matches
+        d = min((d for d in f["deaths"] if same_place(d["place"], place) and d["days"] > 0.02), key=lambda d: d["days"], default=None)
         if d is not None:
-            out.append(("died_here", {"place": place, "ago": ago(d)}))
-        n = next((n for p, n in f["visits"].items() if same_place(p, place)), 0)
-        if n >= 10:
-            out.append(("regular", {"place": place, "n": n}))
+            out.append(("died_here", {"place": d["place"], "ago": ago(d["days"])}))
+        known = next(((p, n) for p, n in f["visits"].items() if same_place(p, place)), None)
+        if known and known[1] >= 10:
+            out.append(("regular", {"place": known[0], "n": known[1]}))
     elif kind == "landing":
         s = ctx["sink"]
         if f["best_sink"] is not None and f["landings"] > 3 and s < f["best_sink"] and ctx["grade"] in "SA":
@@ -199,7 +200,7 @@ def remarks(kind: str, f: dict, ctx: dict) -> list[tuple[str, dict]]:
         elif ctx["grade"] == "D":
             out.append(("landing_bad", {"sink": s}))
     elif kind == "close":
-        out.append(("close", {"hull": round(ctx["hull"])}))
+        out.append(("close", {"hull": max(5, 5 * round(ctx["hull"] / 5))}))
     return out
 
 
@@ -291,11 +292,12 @@ class ShipMind:
     def choose(self, kind: str, now: float, cls: str, f: dict, ctx: dict) -> dict | None:
         c = self.config()
         who = clean_voice(cls, c["voices"].get(cls))["who"]
+        made = c["made"](cls) if c.get("made") else None            # a studio voice says only what has been rendered
         fits = []
         for line, nums in remarks(kind, f, ctx):
             for i, text in enumerate(LINES[line][who]):
                 key = f"{cls}|{line}|{nums.get('place', '')}|{i}"
-                if now - self.said.get(key, 0) > REPEAT_DAYS.get(line, 6) * 86400:
+                if now - self.said.get(key, 0) > REPEAT_DAYS.get(line, 6) * 86400 and (made is None or fill(text, nums, c["you"]) in made):
                     fits.append((-WORTH[line], self.said.get(key, 0), key, line, text, nums))
         if not fits:
             return None
@@ -311,6 +313,27 @@ class ShipMind:
             except OSError:
                 pass
         return {"text": fill(text, nums, c["you"]), "ship": cls, "kind": line, "id": hashlib.sha1(f"{key}{now}".encode()).hexdigest()[:12]}
+
+
+def could_say(f: dict, who: str, you: str) -> list[str]:
+    """Everything a ship might say with your history as it stands, to be made ahead of time (studio.py). Lines with a number
+    nobody can know yet (how hard you'll land) are left out."""
+    out = []
+
+    def add(kind, nums):
+        for t in LINES[kind][who]:
+            if "{sink}" not in t:
+                out.append(fill(t, nums, you))
+    for kind, nums in remarks("board", f, {}):
+        add(kind, nums)
+    for p in list(dict.fromkeys([d["place"] for d in sorted(f["deaths"], key=lambda d: d["days"])][:10] + [p for p, n in sorted(f["visits"].items(), key=lambda x: -x[1]) if n >= 10][:10])):
+        for kind, nums in remarks("arrive", f, {"place": p}):
+            add(kind, nums)
+    add("landing_best", {})
+    add("landing_bad", {})
+    for hull in range(5, 40, 5):
+        add("close", {"hull": hull})
+    return list(dict.fromkeys(out))
 
 
 def fill(text: str, nums: dict, you: str) -> str:

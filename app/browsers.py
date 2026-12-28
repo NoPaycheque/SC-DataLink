@@ -95,33 +95,66 @@ if IS_WINDOWS:   # Win32 structures for run_as_user (the types don't exist elsew
                     ("dwThreadId", wt.DWORD)]
 
 
+class UserProcess:
+    """A program started by start_as_user: wait for it, or end it."""
+
+    def __init__(self, handle):
+        self._h = handle
+
+    def wait(self, timeout: float) -> int:
+        k32 = ctypes.windll.kernel32
+        if k32.WaitForSingleObject(wt.HANDLE(self._h), int(timeout * 1000)) != 0:
+            raise subprocess.TimeoutExpired("program", timeout)
+        code = wt.DWORD()
+        k32.GetExitCodeProcess(wt.HANDLE(self._h), ctypes.byref(code))
+        k32.CloseHandle(wt.HANDLE(self._h))
+        self._h = None
+        return code.value
+
+    def kill(self) -> None:
+        if self._h:
+            ctypes.windll.kernel32.TerminateProcess(wt.HANDLE(self._h), 1)
+
+
+def start_as_user(command_line: str, cwd: str) -> UserProcess | None:
+    """A program without a window, with the desktop shell's (non-admin) token, at low priority. None if it didn't start."""
+    pi = _start_with_shell_token(command_line, cwd, 0x08000000 | 0x00004000)      # CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY
+    return UserProcess(pi.hProcess) if pi else None
+
+
 def run_as_user(command_line: str) -> bool:
     """Start a program with the desktop shell's (non-admin) token. True if it started."""
+    pi = _start_with_shell_token(command_line)
+    if pi:
+        ctypes.windll.kernel32.CloseHandle(wt.HANDLE(pi.hProcess))
+    return bool(pi)
+
+
+def _start_with_shell_token(command_line: str, cwd: str | None = None, flags: int = 0):
     user32, k32, adv = ctypes.windll.user32, ctypes.windll.kernel32, ctypes.windll.advapi32
     k32.OpenProcess.restype = wt.HANDLE
     hwnd = user32.GetShellWindow()
     if not hwnd:
-        return False
+        return None
     pid = wt.DWORD()
     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
     proc = k32.OpenProcess(0x1000, False, pid.value)           # PROCESS_QUERY_LIMITED_INFORMATION
     if not proc:
-        return False
+        return None
     tok, dup = wt.HANDLE(), wt.HANDLE()
     try:
         if not adv.OpenProcessToken(wt.HANDLE(proc), 0x0002, ctypes.byref(tok)):   # TOKEN_DUPLICATE
-            return False
+            return None
         # TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY | TOKEN_ADJUST_DEFAULT | TOKEN_ADJUST_SESSIONID
         if not adv.DuplicateTokenEx(tok, 0x0008 | 0x0002 | 0x0001 | 0x0080 | 0x0100, None, 2, 1, ctypes.byref(dup)):
-            return False
+            return None
         si, pi = _STARTUPINFO(), _PROCESS_INFORMATION()
         si.cb = ctypes.sizeof(si)
         buf = ctypes.create_unicode_buffer(command_line)
-        if not adv.CreateProcessWithTokenW(dup, 0, None, buf, 0, None, None, ctypes.byref(si), ctypes.byref(pi)):
-            return False
-        k32.CloseHandle(pi.hThread)
-        k32.CloseHandle(pi.hProcess)
-        return True
+        if not adv.CreateProcessWithTokenW(dup, 0, None, buf, flags, None, cwd, ctypes.byref(si), ctypes.byref(pi)):
+            return None
+        k32.CloseHandle(wt.HANDLE(pi.hThread))
+        return pi
     finally:
         for h in (dup, tok):
             if h:

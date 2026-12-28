@@ -18,35 +18,50 @@ sure it's fine now."* Each ship has its own voice and character. Off until you s
   voice.
 - **What do you remember?** shows and says what a ship has on you right now.
 
-### Making a voice
-Without the download, your browser's own voice reads the lines, with pace and size. For the rest, click **Download the
-voice** (120 MB, once). Then:
+### The voice studio: a voice of your own
+The studio makes voices that sound like people. It's a 3 GB download (**Download the studio**) and needs a graphics card with
+Vulkan and about 5 GB free: most gaming cards of the last years. It runs on your PC only.
 
-| Setting | What it does |
-|---|---|
-| First and second voice, **Blend** | Mixes two of the 14 voices into a new one |
-| **Pace** | How fast it talks |
-| **Expressiveness** | How much the melody goes up and down, from flat to lively |
-| **Size** | A bigger or smaller speaker, deeper or higher |
-| **Sound** | Clean, cockpit speaker, radio, or old computer |
+1. **Describe the voice:** who's speaking and how they sound. *"A gruff middle-aged American man, dry and tired of everything."*
+   You get three takes. Play them, change the description, try again, and **Keep this voice**.
+2. **Write its words.** *What it says* lists every moment it can speak: warnings, landing, quantum, gear, power. Change the
+   words, say *how* they should sound (urgent, sleepy, amused), and add more versions: one is picked each time. Remove them all
+   and it stays silent there.
+3. **Render.** About 2 to 3 seconds a line on a fast card. &#8635; makes a line again, a little different.
+4. **Fly.** Only finished sound files are played then, so a warning comes at once and nothing works on your graphics card.
 
-**For the most natural sound,** use one voice (*Blend* at first), expressiveness in the middle and *Clean*. The three voices
-marked *best* have the most training behind them. Everything you add on top costs a little naturalness.
+Your first voice speaks for all your ships. Pick another one per ship, or give a ship the quick voice.
 
-*Surprise me* rolls the dice, *As built* goes back to the maker's voice. It's kept per ship when you press **Save**.
+**Remarks from your history** are rendered too, while you're not playing: after the app starts, after each session and once a
+day. A ship with a studio voice only says what's ready.
 
-**Sound booth:** type any words and hear them. *Try every voice*, *Try blends of my two voices* and *Try every sound* say the
-same words one after another and list them, so you can play them again side by side and pick one with **Use this**.
+**Sound booth:** type any words, say how, and hear them. *Use for...* adds the line to a moment.
 
-**Warnings too:** with *use this voice for warnings and callouts too*, "Pull up" and the others come in your ship's voice.
-They're made ahead of time and kept, so they play at once. Until one is ready, the browser's voice says it.
+**Sharing:** *Share it as a file* saves the voice, its words and finished lines as a `.scvoice` file. Someone else puts it in
+their studio folder and clicks *Add a voice someone sent me*. They don't need the studio or a graphics card to use it. Your
+remarks are never in the file, because they're about you.
 
-**How heavy is it?** It runs on one core of your processor and leaves the graphics card alone. A sentence takes a few
-seconds to make, longer next to the game, so a remark starts a little after its moment.
+**Describe voices, don't copy people.** Making a real person's voice without their consent isn't what this is for.
 
-**English only.** Names it doesn't know are read from their letters, so some come out odd. Tell us which.
+### The quick voice
+Smaller (120 MB) and works on any PC, but it sounds more like a machine. Blend two of 14 voices, and set pace, expressiveness,
+size and sound. For the most natural result, use one voice (*Blend* at first), expressiveness in the middle and *Clean*. The
+voices marked *best* have the most training behind them. Without either download, your browser's own voice reads the lines.
+In the sound booth, *Try every voice*, *Try blends* and *Try every sound* let you compare.
+
+**English works best.** Names it doesn't know can come out odd: write them the way they sound.
 
 ## For developers
+- **The studio** (`app/studio.py`): VoxCPM2 through audio.cpp's command line tool, one process per line, no port. `Engine._run`
+  starts it with the desktop's normal token when the app runs as administrator, and refuses to run it otherwise. The graphics
+  card is chosen **by name** (`find_card`): Windows can change the order, and the processor's own graphics is many times slower.
+- A voice is `<data>/studio/voices/<id>/`: `voice.json`, `ref.wav` (the kept take) and `lines/<hash of words, how, retake>.wav`.
+  `memory.json` holds the remarks and never goes into a pack. Imported recordings are read and written again.
+- A line that's silent, far too long or too short is made again, up to three times. An engine error stops the queue.
+- `static/studio.js`: `stAct` plays an action's line, `ACT_OF` maps the built-in callouts to actions, `stMoments` covers gear, power
+  and the start of a jump. A new action goes in `ACTIONS` with words to start with.
+- **Why VoxCPM2:** it keeps one voice while following directions, and it's Apache-2.0. The owner preferred it to Ming 3.0 in a blind
+  comparison (2026-12-28). Breeze TTS 2 forbids commercial use even of its sound files, which would catch streamers.
 - **Memory:** `facts()` collects what there is, `remarks()` returns what's true at this moment, `ShipMind.choose` picks the most
   personal line that hasn't been said lately (`shipmind.json`). `ShipMind.feed` gets every telemetry view and decides on
   the moment. The text goes to the page as the `ship_says` event. A new line belongs in `LINES`, for all four characters.

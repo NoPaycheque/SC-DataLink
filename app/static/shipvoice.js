@@ -21,8 +21,8 @@ async function loadShipVoice() {
     const r = svShip && await post("/api/ship_voice", { action: "default", ship: svShip });
     if (r && r.ok) { d.sound[svShip] = r.voice; d.ships[svShip] = d.all[svShip]; }
   }
-  if (svInstalled()) svStart();
-  drawShipVoice();
+  if (svInstalled() && !(S && S.settings.ship_voice_default)) svStart();
+  drawShipVoice(); drawStudio();
   clearTimeout(svTimer);
   if (d.pack.job && !d.pack.job.finished) svTimer = setTimeout(loadShipVoice, 1000);
 }
@@ -63,7 +63,7 @@ async function svStore(mode, f) {
 let svPreparing = "";
 async function svPrepare() {
   const st = (S && S.settings) || {}, cls = svAboard(), v = svSound(cls);
-  if (!svReady || !v || !st.ship_talk || !st.ship_voice_all || svPreparing === svKey("", v)) return;
+  if (!svReady || !v || stPack(cls) || !st.ship_talk || !st.ship_voice_all || svPreparing === svKey("", v)) return;
   svPreparing = svKey("", v);
   const mine = svPreparing;
   for (const text of URGENT) {
@@ -129,7 +129,9 @@ const svAboard = () => { const sh = S && S.telemetry && S.telemetry.live && S.te
 // app.js and live.js ask here first: the built-in callouts in your ship's voice. False: use the browser's voice as before.
 function shipSay(text) {
   const st = (S && S.settings) || {};
-  if (PHONE || !st.ship_talk || !st.ship_voice_all || !svReady) return false;
+  if (PHONE || !st.ship_talk || !st.ship_voice_all) return false;
+  if (stSay(text)) return true;                                    // a finished file in its studio voice
+  if (!svReady) return false;
   const v = svSound(svAboard());
   if (!v) return false;
   const kept = svKept.get(svKey(String(text), v));
@@ -146,7 +148,7 @@ function onShipSays(e) {
     if (!SV) await loadShipVoice();
     const v = svSound(m.ship) || (SV && SV.sound[m.ship]);
     toast(`${(v && v.name) || "Your ship"}: ${m.text}`);
-    await svSpeak(m.text, v);
+    if (!(await stRemark(m.ship, m.text, v))) await svSpeak(m.text, v);
   };
   if (navigator.locks) navigator.locks.request("scdl-say-" + m.id, { ifAvailable: true }, async (l) => { if (l) { await go(); await new Promise((r) => setTimeout(r, 4000)); } });
   else go();
@@ -171,12 +173,13 @@ function drawShipVoice() {
   if (svDraft && $("#sv-form").contains(document.activeElement) && document.activeElement.type === "range") return;      // don't redraw under your finger
   const pick = (k) => `<select data-sv="${k}">${Object.entries(SV.voices).map(([id, l]) => `<option value="${id}" ${v[k] === id ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
   const opts = (k, o) => `<div class="chips">${Object.entries(o).map(([id, l]) => `<button class="chip ${v[k] === id ? "on" : ""}" data-svp="${k}:${id}">${l}</button>`).join("")}</div>`;
+  btDraw();
   html("#sv-form", `<label>Its name <input type="text" data-sv="name" maxlength="30" value="${esc(v.name)}" placeholder="optional"></label>
     <div class="sv-row"><span>Character</span>${opts("who", WHO)}</div>
-    <div class="q-two"><label>First voice ${pick("a")}</label><label>Second voice ${pick("b")}</label></div>
-    ${svSlide("mix", "Blend", 0, 100, 5, "first", "second", !has)}${svSlide("pace", "Pace", 60, 150, 5, "slow", "fast")}${svSlide("life", "Expressiveness", 0, 200, 10, "flat", "lively", !has)}${svSlide("depth", "Size", -6, 6, 1, "big", "small")}
+    ${stPack(svShip) ? "" : `<div class="q-two"><label>First voice ${pick("a")}</label><label>Second voice ${pick("b")}</label></div>
+    ${svSlide("mix", "Blend", 0, 100, 5, "first", "second", !has)}${svSlide("pace", "Pace", 60, 150, 5, "slow", "fast")}${svSlide("life", "Expressiveness", 0, 200, 10, "flat", "lively", !has)}`}${svSlide("depth", "Size", -6, 6, 1, "big", "small")}
     <div class="sv-row"><span>Sound</span>${opts("fx", FX)}</div>
-    <div class="row"><button class="primary" data-sva="try">Hear it</button><button class="small-btn" data-sva="save" ${svDraft ? "" : "disabled"}>Save</button><button class="small-btn ghost" data-sva="dice">Surprise me</button><button class="small-btn ghost" data-sva="default">As built</button><button class="small-btn ghost" data-sva="memory">What do you remember?</button></div>
+    <div class="row">${stPack(svShip) ? "" : `<button class="primary" data-sva="try">Hear it</button>`}<button class="small-btn" data-sva="save" ${svDraft ? "" : "disabled"}>Save</button>${stPack(svShip) ? "" : `<button class="small-btn ghost" data-sva="dice">Surprise me</button><button class="small-btn ghost" data-sva="default">As built</button>`}<button class="small-btn ghost" data-sva="memory">What do you remember?</button></div>
     <div id="sv-lines" class="small"></div>`);
 }
 if (!PHONE) {
@@ -192,6 +195,7 @@ if (!PHONE) {
     if (t.id === "sv-you") saveSettings({ ship_talk_you: t.value });
     if (k && t.tagName === "SELECT") { edit(k, t.value); drawShipVoice(); }
     if (k && t.type === "range") svTry();
+    if (k && stPack(svShip)) $("[data-sva=save]").disabled = false;
   });
   box.addEventListener("click", async (e) => {
     const c = e.target.closest("[data-svp]"), b = e.target.closest("[data-sva]");
@@ -206,7 +210,7 @@ if (!PHONE) {
     }
     if (a === "try") svTry();
     if (a === "save") {
-      const r = await saveSettings({ ship_voices: { ...(S.settings.ship_voices || {}), [svShip]: svNow() } });
+      const r = await saveSettings({ ship_voices: { ...(S.settings.ship_voices || {}), [svShip]: { ...svNow(), pack: ((S.settings.ship_voices || {})[svShip] || {}).pack } } });
       if (r && r.ok === false) { toast(r.error, "warn"); return; }
       SV.sound[svShip] = svNow(); svDraft = null; toast("Saved"); drawShipVoice(); svPrepare();
     }
@@ -220,7 +224,7 @@ if (!PHONE) {
       html("#sv-lines", "Thinking back...");
       const r = await post("/api/ship_voice", { action: "memory", ship: svShip, name: SV.ships[svShip] || "", voice: svNow() });
       html("#sv-lines", r && r.ok ? (r.lines.length ? r.lines.map((l) => `<p class="sv-line">“${esc(l)}”</p>`).join("") : "Nothing worth saying yet. Fly together a little more.") : "That didn't work.");
-      if (r && r.lines && r.lines[0]) { svHush(); svSpeak(r.lines[0], svNow()); }
+      if (r && r.lines && r.lines[0]) { svHush(); if (!(await stRemark(svShip, r.lines[0], svNow()))) svSpeak(r.lines[0], svNow()); }
     }
   });
   loadShipVoice();
@@ -231,14 +235,17 @@ const btText = () => $("#bt-text").value.trim();
 const btName = (v) => `${v.mix < 100 ? SV.voices[v.a] : ""}${v.mix > 0 && v.mix < 100 ? ` + ${v.mix}% ` : ""}${v.mix > 0 ? SV.voices[v.b] : ""}`;
 const btMore = (v) => [`pace ${v.pace}`, `expressiveness ${v.life}`, v.depth ? `size ${v.depth > 0 ? "+" : ""}${v.depth}` : "", FX[v.fx].toLowerCase()].filter(Boolean).join(", ");
 function btDraw(state) {
+  const stu = !!stPack(svShip);
+  $("#bt-how-l").hidden = !stu; for (const k of ["voices", "blend", "fx"]) $(`[data-bt=${k}]`).hidden = stu;
   if (state != null) $("#bt-state").textContent = state;
-  html("#bt-list", btRows.map((r) => `<div class="bt-row ${r.playing ? "on" : ""}"><button class="small-btn" data-bt="play" data-n="${r.n}" ${r.parts || r.text0 ? "" : "disabled"} aria-label="Play ${esc(btName(r.v))}">${r.parts || r.text0 ? "&#9654;" : "..."}</button>
-    <div class="grow"><b>${esc(btName(r.v))}</b><div class="small muted">${esc(btMore(r.v))} · “${esc(r.text.slice(0, 60))}${r.text.length > 60 ? "..." : ""}”</div></div><button class="small-btn ghost" data-bt="use" data-n="${r.n}">Use this</button></div>`).join(""));
+  html("#bt-list", btRows.map((r) => `<div class="bt-row ${r.playing ? "on" : ""}"><button class="small-btn" data-bt="play" data-n="${r.n}" ${r.parts || r.text0 || r.file ? "" : "disabled"} aria-label="Play ${esc(btName(r.v))}">${r.parts || r.text0 || r.file ? "&#9654;" : "..."}</button>
+    <div class="grow"><b>${esc(r.vid ? ((ST && ST.voices.find((x) => x.id === r.vid)) || { name: "Studio voice" }).name : btName(r.v))}</b><div class="small muted">${esc(r.vid ? r.how || "natural" : btMore(r.v))} · “${esc(r.text.slice(0, 60))}${r.text.length > 60 ? "..." : ""}”</div></div>${r.vid ? `<select data-bta="${r.n}" aria-label="Use for"><option value="">Use for...</option>${ST ? Object.entries(ST.actions).map(([a, x]) => `<option value="${a}">${esc(x.when)}</option>`).join("") : ""}</select>` : `<button class="small-btn ghost" data-bt="use" data-n="${r.n}">Use this</button>`}</div>`).join(""));
 }
 async function btPlay(r) {
   svHush(); try { speechSynthesis.cancel(); } catch { /* none */ }
   for (const x of btRows) x.playing = x === r;
   btDraw();
+  if (r.file) { stPlay("takes", r.file, r.v, true); return 0; }
   if (!r.parts) { svBrowser(r.text, r.v); return 0; }
   const chain = svChain(r.v.fx);
   for (const p of r.parts) svPlay(p, r.v, chain);
@@ -248,6 +255,15 @@ async function btPlay(r) {
 async function btTry(list) {
   const text = btText() || "Welcome aboard. Where are we going today?", run = ++btRun;
   btForget();
+  const vid = stPack(svShip);
+  if (vid) {
+    const how = $("#bt-how").value.trim(), r = { n: ++btNo, v: { ...list[0] }, text, vid, how };
+    btRows = [r, ...btRows].slice(0, 40); btDraw("Making it...");
+    r.file = await stBooth(vid, text, how);
+    if (!r.file) { btRows = btRows.filter((x) => x !== r); btDraw("That didn't work."); return; }
+    if (run === btRun) btPlay(r);
+    btDraw(""); return;
+  }
   if (!svReady) { const r = { n: ++btNo, v: list[0], text, text0: true }; btRows = [r, ...btRows].slice(0, 40); btPlay(r); btDraw(svInstalled() ? "The voice is still waking up." : "Your browser's voice: download the voice to hear blends."); return; }
   svAudio();
   let free = 0;                                                    // when the last one has finished playing
@@ -268,6 +284,12 @@ function btForget() { const ids = [...svJobs].filter(([, j]) => j.trying).map(([
 if (!PHONE) {
   $("#bt-text").value = localStorage.getItem("scdl-booth") || "";
   $("#bt-text").addEventListener("input", (e) => localStorage.setItem("scdl-booth", e.target.value));
+  $("#sv-booth").addEventListener("change", async (e) => {
+    const r = e.target.dataset.bta && btRows.find((x) => x.n === +e.target.dataset.bta), a = e.target.value;
+    if (!r || !a) return;
+    stVoice = r.vid; e.target.value = "";
+    if (await stDo({ do: "edit", voice: r.vid, phrases: { [a]: [...stRows(a), { text: r.text, how: r.how, n: 0 }] } })) toast("Added to its words. Press Render to make the final file.");
+  });
   $("#sv-booth").addEventListener("click", (e) => {
     const b = e.target.closest("[data-bt]"); if (!b || !SV) return;
     const k = b.dataset.bt, v = svNow(), r = btRows.find((x) => x.n === +b.dataset.n);
@@ -283,6 +305,7 @@ if (!PHONE) {
 }
 let svTryNo = 0;
 async function svTry() {
+  if (stPack(svShip)) { const l = await stFetch(stPack(svShip)), f = l && Object.values(l.actions).flat()[0]; svHush(); stPlay(stPack(svShip), f || "ref.wav", svNow(), true); return; }
   const no = ++svTryNo, v = svNow(), own = btText(), r = own ? { ok: true, text: own } : await post("/api/ship_voice", { action: "sample", ship: svShip, voice: v });
   if (no !== svTryNo || !r || !r.ok) return;
   btRun++; btForget(); svHush(); try { speechSynthesis.cancel(); } catch { /* none */ }
@@ -292,4 +315,4 @@ async function svTry() {
   svMake(r.text, v, (pcm) => { if (no === svTryNo) svPlay(pcm, v, chain); }, true).catch((e) => { if (e !== "stopped") svBrowser(r.text, v); }).finally(() => { const x = $("[data-sva=try]"); if (x && no === svTryNo) x.textContent = "Hear it"; });
 }
 let svWas = "";
-setInterval(() => { const c = svAboard(); if (c && c !== svWas) { svWas = c; svPrepare(); } }, 5000);      // a new ship under you: get its callouts ready
+setInterval(() => { const c = svAboard(); if (c && c !== svWas) { svWas = c; svPrepare(); stPrepareAboard(); } }, 5000);      // a new ship under you: get its callouts ready

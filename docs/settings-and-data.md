@@ -18,6 +18,7 @@
 | `ship_data.json` | `ShipData.refresh` | The latest Shipyard data from GitHub (`app/data/ships.json`), at most a day old. Used when newer than the bundled copy; safe to delete |
 | `craft_data.json` | `CraftData.refresh` | The latest blueprint and mining data from GitHub; safe to delete |
 | `voice\` | `AiPack` | The ship voice, if you downloaded it (120 MB). Remove it in Settings > Ship voice |
+| `studio\\` | `Studio` | The voice studio: `voices\\` (yours: keep them), `shared\\`, `download\\` and `engine\\` (3 GB, can be downloaded again) |
 | `shipmind.json` | `ShipMind` | Which remarks were said when, so they don't repeat. Safe to delete |
 | `school.json` | `School` | Your medals and bests. Not in any log: keep it |
 | `quantum.json` | `QuantumBook` | Your trouble areas and saved spots ([quantum.md](quantum.md)). Not in any log: keep it |
@@ -90,6 +91,7 @@
 | `tm_voice_land` | true | With `tm_voice`: landing callouts (height on the way down, check gear, sink rate, touchdown) |
 | `tm_voice_combat` | true | With `tm_voice`: shields low / down, hull at fifty percent / critical, missile, shields powered off |
 | `ship_talk`, `ship_talk_how`, `ship_talk_you` | false, "normal", "Captain" | Your ship talks to you; how often (rare, normal, chatty); what it calls you ([ship-voice.md](ship-voice.md)) |
+| `ship_voice_default` | "" | The studio voice of every ship without its own |
 | `ship_voices`, `ship_voice_all` | {}, true | Each ship's voice; use it for the built-in callouts too |
 | `tm_voice_qt` | true | With `tm_voice`: quantum ready, arriving, quantum travel complete |
 | `tm_land_view` | true | The Ship tab leads with height, descent rate and gear below 150 m |

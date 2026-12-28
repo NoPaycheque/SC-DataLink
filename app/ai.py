@@ -40,6 +40,7 @@ HELP_DOCS = ("README.md", "docs/settings-and-data.md", "docs/telemetry.md", "doc
              "docs/intel.md", "docs/usercfg.md", "docs/quantum.md", "docs/shipyard.md", "docs/terms-of-service.md")
 BRIEF_CHARS = 4500          # the notes for one question: a short read keeps answers quick, with room for the answer
 CHUNK_CHARS = 700
+RESUME_FROM = 200_000_000     # files from this size on carry on after a dropped connection
 UA = {"User-Agent": "SC-DataLink"}
 
 
@@ -159,15 +160,25 @@ class AiPack:
     def _fetch(self, f: dict, dest: Path, job: dict):
         tmp = dest.with_name(dest.name + ".part")
         h = hashlib.sha256()
-        start = job["done"]
+        start, got = job["done"], 0
         try:
-            with self._open(f["url"]) as r, open(tmp, "wb") as out:
-                while chunk := r.read(1 << 20):
-                    if job.get("cancel"):
-                        raise RuntimeError("cancelled")
-                    h.update(chunk)
-                    out.write(chunk)
-                    job["done"] += len(chunk)
+            with open(tmp, "wb") as out:
+                for attempt in range(6):
+                    try:
+                        with self._open(f["url"]) if not got else self._resume(f["url"], got) as r:
+                            while chunk := r.read(1 << 20):
+                                if job.get("cancel"):
+                                    raise RuntimeError("cancelled")
+                                h.update(chunk)
+                                out.write(chunk)
+                                got += len(chunk)
+                                job["done"] = start + got
+                        if got >= f["size"] or f["size"] < RESUME_FROM:
+                            break
+                    except OSError:
+                        if attempt == 5 or not got or f["size"] < RESUME_FROM:
+                            raise
+                    time.sleep(2 * attempt)                      # cut short: go on from where it stopped
             if h.hexdigest() != f["sha256"]:
                 raise ValueError(f"{f['name']} didn't match its checksum")
             tmp.replace(dest)
@@ -175,6 +186,14 @@ class AiPack:
             job["done"] = start
             tmp.unlink(missing_ok=True)
             raise
+
+    @staticmethod
+    def _resume(url: str, at: int):
+        r = urllib.request.urlopen(urllib.request.Request(url, headers={**UA, "Range": f"bytes={at}-"}), timeout=60)
+        if r.status != 206:
+            r.close()
+            raise ValueError("the server can't go on where the download stopped")
+        return r
 
 
 def _sha256(p: Path) -> str:

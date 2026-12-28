@@ -1,0 +1,27 @@
+{
+ "models": [
+  {
+   "id": "voxcpm2-q8",
+   "label": "VoxCPM2 studio",
+   "lib": "voxcpm2-q8_0.gguf",
+   "vram_mb": 5000,
+   "context": 0,
+   "licence": "Apache-2.0 (model and engine)",
+   "source": "openbmb/VoxCPM2, 0xShug0/audio.cpp",
+   "files": [
+    {
+     "name": "audiocpp-v0.9.9-windows-x64-vulkan.zip",
+     "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.9/audio-v0.9.9-bin-windows-x64-vulkan-portable.zip",
+     "size": 59411087,
+     "sha256": "99e8a05111441e504b9c3df7a4f8c4a3d79abc3fd2c4ea14e50d09e11718295f"
+    },
+    {
+     "name": "voxcpm2-q8_0.gguf",
+     "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/b0cc520b36ebcf0434a97184224a670677379895/VoxCPM2-GGUF/voxcpm2-q8_0.gguf",
+     "size": 2955007488,
+     "sha256": "8df1faf274e1bdeedef1fd9ddd6aba6632536f66f2e080991d2352af35ceef72"
+    }
+   ]
+  }
+ ]
+}

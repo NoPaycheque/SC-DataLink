@@ -216,6 +216,7 @@ class Companion(FeatureMixin):
         if self.stop_event.is_set():
             return
         self.stop_event.set()
+        self.studio.stop()       # the voice engine is a program of its own
         self.telemetry.close()
         self.recorder.end()
         self.fps.stop()  # PresentMon is also in a kill-on-close job object, this is the polite path
@@ -821,6 +822,8 @@ class Companion(FeatureMixin):
             changes.pop("ship_talk_how")
         if "ship_talk_you" in changes:
             changes["ship_talk_you"] = clean_name(changes["ship_talk_you"], 24) or "Captain"
+        if "ship_voice_default" in changes and not re.fullmatch(r"([a-f0-9]{8})?", str(changes["ship_voice_default"] or "")):
+            changes.pop("ship_voice_default")
         if "ship_voices" in changes:
             v = changes["ship_voices"] if isinstance(changes["ship_voices"], dict) else {}
             changes["ship_voices"] = {k: clean_voice(k, x) for k, x in list(v.items())[:400] if isinstance(k, str) and re.fullmatch(r"\w{2,80}", k)}
@@ -1309,7 +1312,7 @@ class Companion(FeatureMixin):
         return advisor.open_target(key)
 
     def open_folder(self, which: str) -> dict:
-        target = {"session": self.store.dir, "data": self.root, "themes": self.themes_dir, "languages": self.root / "languages"}.get(which, self.store.dir)
+        target = {"session": self.store.dir, "data": self.root, "themes": self.themes_dir, "languages": self.root / "languages", "studio": self.root / "studio", "studio_shared": self.root / "studio" / "shared"}.get(which, self.store.dir)
         try:
             open_path(target)
             return {"ok": True}

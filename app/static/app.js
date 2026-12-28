@@ -129,6 +129,7 @@ function connect() {
     ownAlerts(S.telemetry);
     quantumGuide(S.telemetry);
     ghostTick(S.telemetry);
+    stMoments(S.telemetry);
     if (!visible()) return;
     if (activeTab === "overview") renderTelemetry();
     else if (activeTab === "ship") renderShip();
@@ -200,7 +201,7 @@ function render() {
   renderHistory();
   ({ group: renderGroup, overview: renderOverview, ship: renderShip, combat: renderCombat, servers: renderServers, economy: renderEconomy, blueprints: () => { renderBlueprints(); renderBpBook(); },
      perf: renderPerf, mining: renderMining, raw: renderRaw, general: renderSettings, history: renderSettings,
-     shipvoice: () => { if (!SV) loadShipVoice(); else drawShipVoice(); },
+     shipvoice: () => { if (!SV) loadShipVoice(); else drawShipVoice(); if (!ST) loadStudio(); else drawStudio(); },
      gamecfg: () => { if (ucfg === null) loadUcfg(); },
      advisor: () => { if (adv === undefined) loadAdvisor(); },
      clips: () => renderClips(S.settings), replay: renderReplay, ask: renderAsk, shipyard: renderShipyard,

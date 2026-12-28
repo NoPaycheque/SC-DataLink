@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
 import time
 from datetime import datetime, timezone
 
@@ -25,8 +26,9 @@ from .parsers.common import pretty_item, ts_epoch
 from .ships import merge_ships
 from .quantum import CLOSE, QuantumBook, Starmap, StarmapData, after_stop, around, describe, dist, quiet, reach, system_path
 from .school import School, compare, ghost_of
-from .shipmind import VOICES, ShipMind, clean_voice, default_voice, facts, sample, utc_now
+from .shipmind import VOICES, ShipMind, clean_voice, could_say, default_voice, facts, sample, utc_now
 from .shipyard import CraftData
+from .studio import MOOD, Studio
 from .voice import VoiceControl, available, phrases_for
 
 log = logging.getLogger(__name__)
@@ -64,6 +66,8 @@ class FeatureMixin:
         self._voice_key: Hotkey | None = None
         self.mqtt = MqttPublisher(self.stop_event, self._mqtt_config, self._live_view)
         self.voice_pack = AiPack(self.root / "voice", load_manifest(resource_path("app", "data", "voice_model.json")), sources=VOICE_SOURCES)
+        self.studio = Studio(self.root / "studio", load_manifest(resource_path("app", "data", "studio_model.json")), playing=lambda: bool(self.state.game_running))
+        self._studio_made: tuple = (None, {})
         self.mind = ShipMind(self.root / "shipmind.json", self._ship_facts, lambda r: self.broadcaster.send("ship_says", r), self._mind_config)
         self.school = School(self.root / "school.json", lambda m: self.broadcaster.send("medal", m))
         self.themes_dir = self.root / "themes"
@@ -71,6 +75,8 @@ class FeatureMixin:
 
     def start_features(self):
         self.mqtt.start()
+        self.studio.start()
+        threading.Thread(target=self._remember_loop, name="voice-memories", daemon=True).start()
         self.sync_voice_key()
 
     def scan_done(self):
@@ -108,7 +114,96 @@ class FeatureMixin:
     def _mind_config(self) -> dict:
         s = self.settings
         return {"on": bool(s.get("ship_talk")), "how": s.get("ship_talk_how") or "normal", "you": s.get("ship_talk_you") or "Captain",
-                "voices": s.get("ship_voices") or {}}
+                "voices": s.get("ship_voices") or {}, "made": self._made}
+
+    def _studio_voice(self, cls: str) -> str:
+        """The studio voice this ship speaks with, "" for the quick one."""
+        own = clean_voice(cls, (self.settings.get("ship_voices") or {}).get(cls)).get("pack")
+        return "" if own == "quick" else own or self.settings.get("ship_voice_default") or ""
+
+    def _made(self, cls: str):
+        """The remarks that are ready for this ship, or None when it has no studio voice and any line will do."""
+        vid = self._studio_voice(cls)
+        return set(self.studio.lines(vid)["texts"]) if vid and self.studio.voice(vid) else None
+
+    def remember_ahead(self) -> int:
+        """Makes what your ships might say with your history as it stands now. Only while the game isn't running."""
+        if not self.settings.get("ship_talk") or not self.studio.engine.ready() or self.state.game_running:
+            return 0
+        with self.servers.lock:
+            rows = merge_ships([[v for f in self.servers.used_files() for v in f.get("ships", [])] + self.servers.live_ships.result()])
+        rows.sort(key=lambda r: r["last"] or "", reverse=True)                # the ones you flew last
+        n, you = 0, self.settings.get("ship_talk_you") or "Captain"
+        for r in [r for r in rows if self._studio_voice(r["class"])][:6]:
+            who = clean_voice(r["class"], (self.settings.get("ship_voices") or {}).get(r["class"]))["who"]
+            lines = could_say(self._ship_facts(r["class"], r["ship"]), who, you)
+            n += self.studio.remember(self._studio_voice(r["class"]), [(t, MOOD[who]) for t in lines], r["class"])
+        return n
+
+    def _remember_loop(self):
+        """Once after the start, after each time you've played, and once a day."""
+        last, was, day = 0.0, False, None
+        while not self.stop_event.wait(20):
+            on, today = bool(self.state.game_running), time.strftime("%Y-%m-%d")
+            if (was and not on) or day != today:
+                last, day = time.time() + 40, today
+            was = on
+            if last and time.time() > last and not on and "scanning" not in str(self.servers.scan_status):
+                last = 0.0
+                try:
+                    self.remember_ahead()
+                except Exception:  # noqa: BLE001 - a voice extra must never take the app down
+                    log.exception("making remarks ahead of time failed")
+
+    def studio_act(self, b: dict) -> dict:
+        """POST /api/studio: the voice studio's buttons."""
+        st, do, vid = self.studio, b.get("do"), str(b.get("voice") or "")
+        try:
+            if do == "download":
+                return st.engine.pack.download(st.engine.mid)
+            if do == "stop_download":
+                return st.engine.pack.cancel()
+            if do == "remove":
+                st.cancel()
+                return st.engine.remove()
+            if do == "cancel":
+                st.cancel()
+                return {"ok": True}
+            if do in ("takes", "render", "line", "try") and not st.engine.ready():
+                raise ValueError("Download the studio first.")
+            if do == "takes":
+                st.make_takes(str(b.get("desc") or ""))
+            elif do == "use":
+                return {"ok": True, "voice": st.use_take(str(b.get("f") or ""), str(b.get("name") or ""))["id"]}
+            elif do == "edit":
+                st.edit(vid, b.get("name"), b.get("phrases"))
+            elif do == "render":
+                return {"ok": True, "n": st.render(vid)}
+            elif do == "line":
+                return {"ok": True, "n": st.render(vid, str(b.get("f") or ""))}
+            elif do == "try":
+                return {"ok": True, "f": st.try_line(vid, str(b.get("text") or ""), str(b.get("how") or ""))}
+            elif do == "memories":
+                if self.state.game_running:
+                    raise ValueError("Star Citizen is running. This waits until you've stopped playing.")
+                return {"ok": True, "n": self.remember_ahead()}
+            elif do == "delete":
+                st.delete(vid)
+            elif do == "export":
+                p = st.export(vid)
+                self.open_folder("studio_shared")
+                return {"ok": True, "file": p.name}
+            elif do == "packs":
+                st.base.mkdir(parents=True, exist_ok=True)
+                got = st.load_packs()
+                if not got:
+                    self.open_folder("studio")
+                return {"ok": True, "got": got, "folder": str(st.base)}
+            else:
+                return {"ok": False, "error": "unknown action"}
+        except (ValueError, OSError) as e:
+            return {"ok": False, "error": str(e)}
+        return {"ok": True}
 
     def _ship_facts(self, cls: str, name: str) -> dict:
         """What this ship can remember: your own logs, landings and wallet, nothing else."""
