@@ -690,6 +690,7 @@ ul.plain { margin: 4px 0; padding-left: 18px; }
 .q-scale { position: absolute; left: 12px; bottom: 10px; display: flex; gap: 6px; align-items: center; pointer-events: none; }
 .q-scale i { height: 5px; border: 1px solid var(--text-2); border-top: 0; }
 .q-star { fill: var(--accent-2); } .q-orbit { fill: none; stroke: var(--border); opacity: .7; }
+.q-edge { fill: none; stroke: var(--text-2); opacity: .6; }
 .q-pl { fill: var(--text-2); } .q-pl.planet { fill: var(--accent); } .q-pl.gateway { fill: var(--accent-2); } .q-pl.station { fill: var(--text); } .q-pl.asteroid { opacity: .6; }
 .q-name { fill: var(--text-2); font-family: var(--font); pointer-events: none; } .q-name.planet, .q-name.gateway { fill: var(--text); } .q-name.stop, .q-name.me { fill: var(--accent); font-weight: 700; }
 .q-danger { fill: var(--bad); fill-opacity: .16; stroke: var(--bad); }

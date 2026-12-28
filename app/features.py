@@ -21,7 +21,7 @@ from .mqtt import MqttPublisher
 from .osinfo import IS_WINDOWS
 from .parsers.common import pretty_item, ts_epoch
 from .ships import merge_ships
-from .quantum import QuantumBook, Starmap, StarmapData, after_stop, around, describe, dist, quiet, reach, system_path
+from .quantum import CLOSE, QuantumBook, Starmap, StarmapData, after_stop, around, describe, dist, quiet, reach, system_path
 from .shipyard import CraftData
 from .voice import VoiceControl, available, phrases_for
 
@@ -364,9 +364,13 @@ class FeatureMixin:
             spot = point(b.get("spot"))
             if not spot:
                 return {"ok": False, "error": "Click a spot on the map first."}
-            ways = [{**page(w["jumps"]), "miss": round(w["miss"], 2), "slip": round(w["slip"], 2)} for w in reach(sm, system, start, spot, zones)]
+            found = reach(sm, system, start, spot, zones)
+            ways = [{**page(w["jumps"]), "miss": round(w["miss"], 2), "slip": round(w["slip"], 2)} for w in found["ways"]]
             ways.sort(key=lambda w: (w.get("fuel") or 0) > 100)
-            return {"ok": True, "ways": ways, "error": None if ways else "Two jumps can't reach that spot from here. Points outside the ring of planets and stations often can't be reached: try one further in."}
+            if not ways:
+                return {"ok": True, "ways": [], "error": "No way there found from here. If a trouble area is in the way, switch it off or make it smaller."}
+            return {"ok": True, "ways": ways, "count": len(ways[0]["jumps"]), "aim": dict(zip("xyz", found["aim"])), "moved": round(found["moved"], 1),
+                    "near_only": ways[0]["miss"] > CLOSE}
         if do == "quiet":
             ways = [page(w["jumps"]) for w in quiet(sm, system, start, zones)]
             ways.sort(key=lambda w: (w.get("fuel") or 0) > 100)

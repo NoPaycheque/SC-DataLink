@@ -35,7 +35,7 @@ function placeOptions(sel, sy) {
 }
 function modeForm(spots) {
   if (qp.mode === "spot") {
-    return `<p class="small muted">Click an empty part of the map${spots.length ? ", or pick one of your saved spots" : ""}.</p>
+    return `<p class="small muted">Click an empty part of the map${spots.length ? ", or pick one of your saved spots" : ""}. You get the routes with the fewest jumps. Jumps can reach anything inside the dashed line.</p>
       ${spots.length ? `<label>Saved spot <select id="q-spot"><option value="">-</option>${spots.map((p) => `<option value="${p.i}" ${qp.spot && qp.spot.i === p.i ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>` : ""}
       <div class="small">${qp.spot ? `Spot: <b>${esc(qp.spot.name || `${qp.spot.x.toFixed(1)}, ${qp.spot.y.toFixed(1)}`)}</b>` : "No spot picked yet."}</div>`;
   }
@@ -111,6 +111,11 @@ function drawResults() {
       ${p.ways.length ? "" : `<p class="small muted">No better way than straight there.</p>`}
       ${[p.direct, ...p.ways].map((w, k) => wayCard(w, qp.picks[i] === k, `data-part="${i}" data-pick="${k}"`, k ? `Way around ${k}` : "Straight there")).join("")}`).join("");
   } else out = r.ways.map((w, k) => wayCard(w, k === qp.sel, `data-way="${k}"`, r.kind === "own" ? "Your route" : `Option ${k + 1}`)).join("");
+  if (r.kind === "spot") {
+    const n = `${r.count} jump${r.count === 1 ? "" : "s"}`;
+    out = `<p class="small ${r.moved || r.near_only ? "warn-text" : "muted"}">${r.moved ? `No number of jumps gets to that spot: every jump ends between you and a place, so you can't get outside the dashed line. These go to the closest point you can reach, ${gmT(r.moved)} away, in ${n}.`
+      : r.near_only ? `Couldn't hit that spot exactly. This is the closest found, in ${n}.` : `${n}: the fewest that get there${Q.zones.some((z) => z.on && z.system === qp.system) ? " and stay out of your trouble areas" : ""}.`}</p>` + out;
+  }
   const w = qPlan(), end = w && !r.parts && w[w.length - 1].left != null;
   html("#q-res", `<div class="row q-do"><button class="primary" data-q="guide">Guide me</button><button class="small-btn" data-q="copy">Copy as text</button>
     ${end ? `<input id="q-name" type="text" maxlength="60" placeholder="Name this spot"><button class="small-btn" data-q="save">Save spot</button>` : ""}</div>` + out);
@@ -138,6 +143,7 @@ function drawMap() {
   const ps = qPlaces(), X = (v) => v.toFixed(4), P = (x, y) => `${X(x)} ${X(-y)}`;
   let s = `<circle class="q-star" cx="0" cy="0" r="${Math.max(0.7, 7 * u)}"/>`;
   for (const p of ps) if (p.k === "planet") s += `<circle class="q-orbit" cx="0" cy="0" r="${X(Math.hypot(p.x, p.y))}" stroke-width="${X(u)}"/>`;
+  if (qp.mode === "spot") s += `<path class="q-edge" d="M${qHull([...ps.filter((p) => p.k !== "star"), startPos()].filter(Boolean)).map((p) => P(p.x, p.y)).join(" L")} Z" stroke-width="${X(1.2 * u)}" stroke-dasharray="${X(3 * u)} ${X(5 * u)}"><title>The edge of what jumps can reach</title></path>`;
   for (const z of Q.zones) {
     const c = z.system === qp.system && z.on && (z.place ? ps.find((p) => p.n === z.place) : z);
     if (c) s += `<circle class="q-danger" cx="${X(c.x)}" cy="${X(-c.y)}" r="${X(Math.max(z.r, 9 * u))}" stroke-width="${X(u)}"><title>${esc(z.name)}</title></circle>`;
@@ -166,6 +172,12 @@ function drawMap() {
   if (qp.mode === "spot" && qp.spot) { const { x, y } = qp.spot, k = 6 * u; s += `<path class="q-x" stroke-width="${X(2 * u)}" d="M${P(x - k, y - k)} L${P(x + k, y + k)} M${P(x - k, y + k)} L${P(x + k, y - k)}"/>`; }
   html(box, `<svg viewBox="${X(qv.x - w / 2)} ${X(-qv.y - h / 2)} ${X(w)} ${X(h)}" role="img" aria-label="Map of ${esc(qp.system)} from above">${s}${names.join("")}</svg>
     <span class="q-scale small muted"><i style="width:${Math.round(10 / u)}px"></i>10 Gm</span>`);
+}
+// The outline around all places: jumps can't end outside it.
+function qHull(pts) {
+  const p = [...pts].sort((a, b) => a.x - b.x || a.y - b.y), cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const half = (list) => { const h = []; for (const q of list) { while (h.length > 1 && cross(h[h.length - 2], h[h.length - 1], q) <= 0) h.pop(); h.push(q); } h.pop(); return h; };
+  return [...half(p), ...half([...p].reverse())];
 }
 function qAtMouse(e) {
   const b = $("#q-map").getBoundingClientRect(), u = qv.w / Math.min(b.width, b.height);
@@ -265,7 +277,7 @@ function startGuide() {
   if (!steps) return;
   const bad = steps.find((j) => j.error || j.blocked);
   if (bad) { toast(bad.error || `${bad.blocked} is in the way of that jump`, "warn"); return; }
-  qg = { steps, i: 0, spot: qp.res.kind === "spot" ? { x: qp.spot.x, y: qp.spot.y, z: qp.spot.z || 0 } : null };
+  qg = { steps, i: 0, spot: qp.res.kind === "spot" ? qp.res.aim : null };
   gMsg = ""; gq = { on: false }; saveGuide(); drawGuide();
   $("#q-guide").scrollIntoView({ block: "center", behavior: "smooth" });
 }

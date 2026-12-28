@@ -3,6 +3,7 @@ power screen (app/static/power.js), checked against the wiki's own totals when N
 from __future__ import annotations
 
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -13,8 +14,8 @@ from types import SimpleNamespace
 
 from app.features import FeatureMixin
 from app.phone import PHONE_GET
-from app.quantum import (QuantumBook, Starmap, StarmapData, after_stop, around, describe, dist, gates, lane_angle, off_line,
-                         quiet, reach, system_path)
+from app.quantum import (CLOSE, QuantumBook, Starmap, StarmapData, after_stop, around, describe, dist, gates, lane_angle,
+                         nearest_reachable, off_line, quiet, reach, system_path)
 from app.shipyard import ShipBuilds, ShipData, _bundled_path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -52,19 +53,53 @@ class GeometryTests(unittest.TestCase):
         self.assertEqual(j["blocked"], "The star")
         self.assertIsNone(self.sm.jump("Stanton", self.hurston.pos, self.sm.find("Stanton", "Crusader"), None)["blocked"])
 
+    def check(self, system, start, spot, zones=()):
+        r = reach(self.sm, system, start, spot, zones)
+        self.assertTrue(r["ways"], (system, spot))
+        for w in r["ways"]:
+            at = start
+            for j in w["jumps"]:
+                self.assertEqual(j["start"], at)
+                self.assertIsNone(j["blocked"])
+                at = j["end"]
+            self.assertAlmostEqual(dist(at, r["aim"]), w["miss"])
+        self.assertEqual(len({len(w["jumps"]) for w in r["ways"]}), 1)       # only the shortest kind is offered
+        return r
+
     def test_reach_lands_on_the_spot(self):
         for spot in ((-6, 9, 0), (0, 20, 0), (30, -10, 0), (5, -3, 0)):
-            ways = reach(self.sm, "Stanton", self.hurston.pos, spot)
-            self.assertTrue(ways, spot)
-            for w in ways:
-                self.assertLess(dist(w["jumps"][-1]["end"], spot), 1.1)
-                self.assertFalse([j for j in w["jumps"] if j["blocked"]])
-            self.assertLess(ways[0]["miss"], 0.3)
-        self.assertEqual(reach(self.sm, "Stanton", self.hurston.pos, (200, 200, 0)), [])
+            r = self.check("Stanton", self.hurston.pos, spot)
+            self.assertEqual(r["moved"], 0)
+            self.assertLessEqual(r["ways"][0]["miss"], CLOSE)
+            self.assertLessEqual(len(r["ways"][0]["jumps"]), 2)
+
+    def test_the_fewest_jumps(self):
+        a, b = self.hurston.pos, self.sm.find("Stanton", "Crusader").pos
+        half = tuple((x + y) / 2 for x, y in zip(a, b))
+        self.assertEqual(len(self.check("Stanton", a, half)["ways"][0]["jumps"]), 1)       # on a line: one is enough
+        wall = [{"name": "Wall", "pos": half, "r": 4.0}]
+        self.assertEqual(len(self.check("Stanton", a, tuple(0.8 * y + 0.2 * x for x, y in zip(a, b)), wall)["ways"][0]["jumps"]), 2)
+
+    def test_more_jumps_when_two_cant(self):
+        # shut in: only a gap toward MIC-L5 is open, so it takes a detour of several stops to get behind the ring
+        start = self.hurston.pos
+        ring = [{"name": f"Z{i}", "pos": (12.85 + 9 * math.cos(math.radians(a)), 9 * math.sin(math.radians(a)), 0.0), "r": 3.0} for i, a in enumerate(range(20, 341, 20))]
+        r = self.check("Stanton", start, (-6, 9, 0), ring)
+        self.assertGreater(len(r["ways"][0]["jumps"]), 2)
+        self.assertLessEqual(r["ways"][0]["miss"], CLOSE)
+        for j in r["ways"][0]["jumps"]:
+            self.assertFalse(self.sm.hits(j["start"], j["end"], ring))
+
+    def test_outside_the_places_no_jump_gets_there(self):
+        r = self.check("Stanton", self.hurston.pos, (0, 200, 0))
+        self.assertGreater(r["moved"], 100)
+        self.assertLessEqual(r["ways"][0]["miss"], CLOSE)
+        inside = nearest_reachable(self.sm, "Stanton", self.hurston.pos, (3, 4, 0))
+        self.assertLess(dist(inside, (3, 4, 0)), 0.01)
 
     def test_after_a_sloppy_stop_the_next_one_moves(self):
         spot = (-6, 9, 0)
-        jumps = next(w["jumps"] for w in reach(self.sm, "Stanton", self.hurston.pos, spot) if len(w["jumps"]) == 2)
+        jumps = next(w["jumps"] for w in reach(self.sm, "Stanton", self.hurston.pos, spot)["ways"] if len(w["jumps"]) == 2)
         t = [self.sm.find("Stanton", j["to"]) for j in jumps]
         late = jumps[0]["left"] - 0.5
         kept = self.sm.route("Stanton", self.hurston.pos, [(t[0], late), (t[1], jumps[1]["left"])])[-1]["end"]

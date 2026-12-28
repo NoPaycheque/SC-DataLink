@@ -14,6 +14,7 @@ import math
 import os
 import re
 import threading
+import time
 from pathlib import Path
 
 from .shipyard import DATA_URL, ShipData
@@ -171,67 +172,181 @@ def _ends(jumps: list[dict]) -> float:
 
 
 # ------------------------------------------------------------------ to a spot
-def reach(sm: Starmap, system: str, start, spot, zones=(), limit: int = 4) -> list[dict]:
-    """Ways to end up at `spot`, best first: one jump if the spot is on a line, else two. Each says how far off it ends."""
-    targets = [p for p in sm.spread(system) if dist(p.pos, start) > 2 * MARGIN]
-    found = []
+CLOSE = 0.3             # Gm: a route that ends this near counts as reaching the spot
+FRONTIER = 160          # stops kept per round while looking for longer routes
+SEARCH_S = 6.0          # give up looking for more jumps after this long and offer the nearest found
 
-    def keep(legs):
-        jumps = sm.route(system, start, legs)
-        if any(j.get("error") or j["blocked"] for j in jumps) or any(sm.hits(j["start"], j["end"], zones, _holding(zones, start, spot)) for j in jumps):
-            return
-        miss = dist(jumps[-1]["end"], spot)
-        found.append((miss + 0.02 * _ends(jumps) + 0.6 * (len(jumps) - 1), miss, jumps))
+
+def nearest_reachable(sm: Starmap, system: str, start, spot):
+    """The point nearest to spot that jumps can reach at all. A jump ends between where it starts and a place, so however
+    many you make, you stay inside the shape spanned by the start and the places (their convex hull)."""
+    pts = [start] + [p.pos for p in sm.targets(system)]
+    k = min(range(len(pts)), key=lambda i: dist(pts[i], spot))
+    x, weight = pts[k], {k: 1.0}
+    for _ in range(3000):                       # move weight from the worst corner in use to the best one
+        g = sub(x, spot)
+        if dot(g, g) < 1e-8:
+            break
+        to = min(range(len(pts)), key=lambda i: dot(g, pts[i]))
+        frm = max(weight, key=lambda i: dot(g, pts[i]))
+        d = sub(pts[to], pts[frm])
+        gain, n = -dot(g, d), dot(d, d)
+        if gain < 1e-7 or not n:
+            break
+        t = min(weight[frm], gain / n)
+        x = add(x, d, t)
+        weight[to] = weight.get(to, 0.0) + t
+        weight[frm] -= t
+        if weight[frm] <= 1e-12:
+            del weight[frm]
+    return x
+
+
+def reach(sm: Starmap, system: str, start, spot, zones=(), limit: int = 4) -> dict:
+    """Routes to `spot` with the fewest jumps possible: {"ways": [...], "aim": where they go, "moved": how far that is from
+    the spot asked for}. Tries one jump, then two, and so on: each round starts from every stop the last one could make."""
+    aim = nearest_reachable(sm, system, start, spot)
+    moved = dist(aim, spot)
+    if moved < 0.05:
+        aim, moved = spot, 0.0
+    targets, held, until = sm.spread(system), _holding(zones, start, aim), time.monotonic() + SEARCH_S
+
+    def clear(j) -> bool:
+        return not (j.get("error") or j["blocked"] or sm.hits(j["start"], j["end"], zones, held))
 
     def stop(a, target: Place, p):
         """The counter's reading at the point of a->target nearest to p, or None if there's no room for it."""
         full = dist(a, target.pos)
+        if full < 2 * MARGIN:
+            return None
         left = _rounded(full * (1 - along(a, target.pos, p)) - target.arrive)
         return left if MARGIN <= left <= full - target.arrive - MARGIN else None
 
-    for t in targets:
-        left = stop(start, t, spot)
-        if left is not None and off_line(start, t.pos, spot) < 0.25:
-            keep([(t, left)])
-    for second in targets:
-        back = sub(spot, second.pos)                          # the first stop must lie on this line, on the spot's far side
+    def last_one(a):
+        for t in targets:
+            if dist(a, t.pos) < 2 * MARGIN:
+                continue
+            if dist(t.pos, aim) < MARGIN + CLOSE:
+                yield [(t, None)]
+            if off_line(a, t.pos, aim) < 1.0:
+                left = stop(a, t, aim)
+                if left is not None:
+                    yield [(t, left)]
+
+    rays = []
+    for t in targets:                           # the stop before the last lies on this line, on the spot's far side
+        back = sub(aim, t.pos)
         n = math.sqrt(dot(back, back))
-        if n < MARGIN:
-            continue
-        ray = tuple(x / n for x in back)
+        if n > MARGIN:
+            rays.append((t, (back[0] / n, back[1] / n, back[2] / n)))
+
+    def last_two(a):
         for first in targets:
-            if first is second:
+            if dist(a, first.pos) < 2 * MARGIN:
                 continue
-            p = _crossing(start, first.pos, spot, ray)
-            if p is None:
-                continue
-            left = stop(start, first, p)
-            if left is None:
-                continue
-            at = sm.jump(system, start, first, left)["end"]
-            left2 = stop(at, second, spot)
-            if left2 is not None and off_line(at, second.pos, spot) < 1.0:
-                keep([(first, left), (second, left2)])
-    found.sort(key=lambda f: f[0])
-    out, used = [], set()
-    for _, miss, jumps in found:
-        key = (jumps[0]["to"], len(jumps)) if len(out) else None
-        if key and (key in used or sum(k[0] == key[0] for k in used) > 1):
-            continue
-        used.add((jumps[0]["to"], len(jumps)))
-        out.append({"jumps": jumps, "miss": miss, "slip": miss + _slip(jumps)})
-        if len(out) >= limit:
+            for second, ray in rays:
+                p = _crossing(a, first.pos, aim, ray) if first is not second else None
+                left = stop(a, first, p) if p else None
+                if left is not None:
+                    at = sm.jump(system, a, first, left)["end"]
+                    left2 = stop(at, second, aim)
+                    if left2 is not None:
+                        yield [(first, left), (second, left2)]
+
+    def polish(legs):
+        """Nudges the stops, a tenth at a time in the end, while that brings the route nearer to the spot."""
+        def score(ls):
+            js = sm.route(system, start, ls)
+            return (dist(js[-1]["end"], aim), js) if all(clear(j) for j in js) else (1e9, js)
+        best, js = score(legs)
+        for step in (1.6, 0.8, 0.4, 0.2, 0.1):
+            for _ in range(6):
+                better = False
+                for i, (t, left) in enumerate(legs):
+                    for d in (-step, step) if left is not None else ():
+                        if left + d < MARGIN:
+                            continue
+                        trial = legs[:i] + [(t, _rounded(left + d))] + legs[i + 1:]
+                        if i < len(legs) - 1 and legs[-1][1] is not None:       # an earlier stop moved: aim the last one again
+                            a = sm.route(system, start, trial[:-1])[-1]["end"]
+                            again = stop(a, legs[-1][0], aim)
+                            if again is None:
+                                continue
+                            trial[-1] = (legs[-1][0], again)
+                        got, k = score(trial)
+                        if got < best - 1e-4:
+                            best, js, legs, better = got, k, trial, True
+                            left = legs[i][1]
+                if not better:
+                    break
+        return best, js
+
+    frontier, seen, nearly = [(start, [])], set(), []
+    before: list = []                           # the stops one round back: from there, two more jumps
+    while frontier or before:
+        found = []
+        for source, finish in ((frontier, last_one), (before, last_two)):
+            for at, legs in source:
+                if time.monotonic() > until or len(found) > 4000:
+                    break
+                for end in finish(at):
+                    js = sm.route(system, at, end)
+                    if all(clear(j) for j in js):
+                        miss = dist(js[-1]["end"], aim)
+                        found.append((miss + 0.02 * _ends(js), miss, legs + end))
+        found.sort(key=lambda x: x[0])
+        # the best few of each first target, so the options differ
+        per: dict = {}
+        for _, miss, legs in found:
+            if miss < 6 and len(per.setdefault(legs[0][0].name, [])) < 2 and len(per) <= 24:
+                per[legs[0][0].name].append((miss, legs))
+        ready = []
+        for miss, legs in (x for rows in per.values() for x in rows):
+            miss, js = polish(legs) if miss > 0.08 else (miss, sm.route(system, start, legs))
+            ready.append((miss + 0.02 * _ends(js), miss, js))
+        ready.sort(key=lambda x: x[0])
+        nearly += ready[:3]
+        good, used = [], set()
+        for _, miss, js in ready:
+            if miss <= CLOSE and js[0]["to"] not in used:
+                used.add(js[0]["to"])
+                good.append({"jumps": js, "miss": miss, "slip": miss + _slip(js)})
+        if good:
+            return {"ways": good[:limit], "aim": aim, "moved": moved}
+        if time.monotonic() > until:
             break
-    return out
+        # Nothing with this many jumps: every new neighbourhood a jump can end in is a start for the next round.
+        fresh = []
+        for at, legs in frontier:
+            for t in targets:
+                shown = dist(at, t.pos) - t.arrive
+                if shown < 2 * MARGIN:
+                    continue
+                for part in (None, 0.2, 0.35, 0.5, 0.65, 0.8):
+                    left = None if part is None else _rounded(shown * (1 - part))
+                    j = sm.jump(system, at, t, left)
+                    cell = tuple(round(c / 1.5) for c in j["end"])
+                    if cell not in seen and clear(j):
+                        seen.add(cell)
+                        fresh.append((j["end"], legs + [(t, left)]))
+            if time.monotonic() > until:
+                break
+        fresh.sort(key=lambda x: dist(x[0], aim))
+        skip = max(1, len(fresh) // FRONTIER)
+        before, frontier = frontier, fresh[::skip][:FRONTIER]
+    nearly.sort(key=lambda x: x[1])
+    return {"ways": [{"jumps": js, "miss": miss, "slip": miss + _slip(js)} for _, miss, js in nearly[:1]], "aim": aim, "moved": moved}
 
 
 def _slip(jumps) -> float:
-    """Being SLIP late on a first stop moves the second line sideways; the shallower the turn, the longer the miss."""
-    if len(jumps) < 2:
-        return SLIP
-    a, b = sub(jumps[0]["end"], jumps[0]["start"]), sub(jumps[1]["end"], jumps[1]["start"])
-    c = dot(a, b) / max(1e-9, math.sqrt(dot(a, a) * dot(b, b)))
-    return SLIP * (1 + math.sqrt(max(0.0, 1 - c * c)))
+    """Being SLIP late on a stop moves the next line sideways, by more the sharper the turn."""
+    out = SLIP
+    for one, two in zip(jumps, jumps[1:]):
+        a, b = sub(one["end"], one["start"]), sub(two["end"], two["start"])
+        c = dot(a, b) / max(1e-9, math.sqrt(dot(a, a) * dot(b, b)))
+        if one["left"] is not None:
+            out += SLIP * math.sqrt(max(0.0, 1 - c * c))
+    return out
 
 
 def _crossing(a, b, origin, ray):
@@ -259,7 +374,7 @@ def after_stop(sm: Starmap, system: str, start, target: Place, left: float, rest
     With a spot to reach, the last stop moves to the new nearest point."""
     at = sm.jump(system, start, target, left)["end"]
     legs = list(rest)
-    if spot and legs:
+    if spot and legs and legs[-1][1] is not None:
         before = sm.route(system, at, legs[:-1])
         a = before[-1]["end"] if before else at
         t = legs[-1][0]

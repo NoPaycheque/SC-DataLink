@@ -5,13 +5,16 @@
 > (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
 
 Plan a stop in empty space, or a way around places you'd rather not meet people. A jump runs in a straight line and you
-can end it early. So one jump can stop anywhere on its line, and two jumps can reach almost any point between the planets
-and stations: *"Jump toward ARC-L3. Stop with 23.3 Gm left. Jump toward CRU-L5. Stop with 8.4 Gm left."*
+can end it early. So one jump can stop anywhere on its line, and a few jumps can reach any point between the planets and
+stations: *"Jump toward ARC-L3. Stop with 23.3 Gm left. Jump toward CRU-L5. Stop with 8.4 Gm left."*
 
 ## For players
 Pick the system, where you start and your ship, then one of four ways to plan:
 
-- **Reach a spot.** Click an empty part of the map. You get up to four routes there, each with how close it lands.
+- **Reach a spot.** Click an empty part of the map. You get up to four routes with the **fewest jumps** that get there: usually
+  one or two, more when the star or one of your trouble areas is in the way. Each says how close it lands. The dashed line
+  on the map is the edge: every jump ends between you and a place, so no number of jumps gets outside it. Click out there
+  and you get routes to the closest point you can reach.
 - **Avoid trouble.** Pick where you're going. Routes stay out of your trouble areas and arrive from an angle off the lines
   people usually fly, because an interdictor has to wait *on* a line (the Mantis' snare reaches 20 km). Trips to another
   system are planned leg by leg through the gateways.
@@ -45,8 +48,10 @@ guaranteed to be empty.
   radius], ...]}}`, metres. Built by `tools/update_starmap_data.py` once per patch from the wiki's published game data.
   **Hidden places are left out**: only what the player's starmap shows. `StarmapData` refreshes it from this project's GitHub
   at most once a day, when the page is opened.
-- `quantum.py` is plain geometry, no network and no game. `reach` finds first stops where the line back from the second
-  target through the spot crosses the first jump. `around` tries stops along every first jump and keeps those whose last jump
+- `quantum.py` is plain geometry, no network and no game. `reach` tries one jump, then two, and so on, and stops at the first
+  count that works. The last two jumps are exact (the line back from the last target through the spot must cross the jump
+  before it); earlier stops are sampled, so beyond two jumps a shorter route could in rare cases be missed. It gives up after
+  6 seconds and offers the nearest it found. `nearest_reachable` finds the closest point inside the shape the places span. `around` tries stops along every first jump and keeps those whose last jump
   arrives at least 2 degrees off every usual line and outside the marked areas. `quiet` scores stops by their distance to
   lanes and places. `after_stop` plans on from a stop that came out a little off.
 - `GET /api/quantum` (map, ships, your areas and spots), `POST /api/quantum` (`do`: `reach`, `around`, `quiet`, `route`,
