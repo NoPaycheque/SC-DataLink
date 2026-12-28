@@ -59,6 +59,8 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 - **Economy: the balance says where it came from.** With the game's telemetry on, the balance tile says "from the game's telemetry" instead of "read from your mobiGlas", and the hint for claims and repairs no longer tells you to open the mobiGlas. Reading the screen was already switched off while the telemetry gives the balance; the setting now says so.
   - **Why:** the telemetry's number is exact, and CIG hasn't said yet whether reading the screen is fine, so the app prefers the telemetry whenever it can.
 ### Removed
+- **SC DataLink no longer closes itself after an hour without Star Citizen**, and the setting is gone. It stays open until you close it.
+  - **Why:** the voice studio renders while you're not playing, and the timer could close the app in the middle of it. The timer was there so old versions didn't keep running. Required updates already install by themselves once the game is closed. While the app is open, your group sees you as online.
 - **Building for Linux.** `build.sh`, its page and the check on GitHub are gone. It was never supported or tested. SC DataLink is a Windows app.
 ### Fixed
 - **Shipyard power and shields were too high on many ships.** Two power plants were simply added up (the Hammerhead showed 48, it makes 30), and spare shield generators that can't run at the same time counted as shield health.

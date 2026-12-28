@@ -24,7 +24,7 @@
     - **Never while Star Citizen runs.** RTSS's hooks live inside the game. Ending RTSS by force crashed a player's
       game when an update restarted SC DataLink (0.17.6 and older), and even the gentle close below froze the owner's
       game (0.17.8, 2026-12-13: Windows closed it as "stopped interacting"). Mid-game, RTSS is left running; the
-      auto-close after the game ends (`auto_close_minutes`) takes it down with the app.
+      next close without the game takes it down.
     - **Without the game, gently:** WM_CLOSE to RTSS's own `Afx:` windows (`_close_windows`), which is what "Exit" in
       its tray menu does; its hook loader and encoder exit with it (0.6 s on the owner's PC). Force is the fallback.
     - Not at all when restarting into an update: the new version uses RTSS right away.

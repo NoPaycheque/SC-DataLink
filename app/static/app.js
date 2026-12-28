@@ -1930,7 +1930,6 @@ function renderSettings() {
   for (const [id, key] of [["#set-keep", "keep_sessions"], ["#set-port", "port"]])
     if (document.activeElement !== $(id)) $(id).value = st[key];
   $("#set-sound").checked = !!st.alert_sound;
-  if (document.activeElement !== $("#set-autoclose")) $("#set-autoclose").value = st.auto_close_minutes ?? 60;
   const U = S.update || {};
   $("#update-status").textContent = `${U.status || ""}${U.available && !U.can_install ? " (running from source)" : ""}`
     + (U.available && U.can_install ? " - use 'Update now' in the control window" : "");
@@ -2049,7 +2048,6 @@ $("#fight-card").addEventListener("change", (e) => { const el = e.target.closest
 $("#clip-delay").onchange = (e) => saveSettings({ clip_delay: Number(e.target.value) || 12 });
 $("#top-clip").onclick = () => $("#clip-save").onclick();
 $("#clip-save").onclick = async () => { const r = await post("/api/clip_save", {}); toast(r && r.ok ? "Saving a clip…" : (r && r.error) || "couldn't save", r && r.ok ? "good" : "bad"); };
-$("#set-autoclose").onchange = (e) => saveSettings({ auto_close_minutes: Math.max(0, Number(e.target.value) || 0) });
 $("#set-keep").onchange = (e) => saveSettings({ keep_sessions: Number(e.target.value) || 10 });
 $("#set-port").onchange = (e) => saveSettings({ port: Number(e.target.value) || 3970 });
 $("#set-sound").onchange = (e) => { saveSettings({ alert_sound: e.target.checked }); if (e.target.checked) beep(false); };

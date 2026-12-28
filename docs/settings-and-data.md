@@ -63,7 +63,6 @@
 | `clips_on`, `clip_seconds`, `clip_quality`, `clip_hotkey`, `clip_on_death`, `clip_on_kill`, `clip_delay` | off, 60, "Small", "alt+f10", on, on, 12 | Clips through OBS ([clips.md](clips.md)). The hotkey is checked by `parse_hotkey`; length 10-600 s, delay 5-30 s |
 | `browser` | "" | Exe path of the browser that opens the dashboard (one of `browsers.installed()`); "" = Windows' default. Anything else is refused by `update_settings` |
 | `log_scope` | "all" | Which old logs (LogBackups) feed Servers and the Economy ranges: `all`, the newest `50`/`20`/`10`/`5` (by file time), `patch` (same `Branch:` major.minor as the followed install, e.g. 4.10) or `build` (same build number as in the file name). `ServerHistory.used_files()`; nothing is deleted |
-| `auto_close_minutes` | 60 | Close SC DataLink after this long without Star Citizen running (0 = never), so a forgotten copy doesn't keep its player "online" to the group. Counted from the app's start or the game's last run (`Companion.auto_close_in`); closes like after an update (`quit_requested`) |
 | `mining_hq_quality` | 700 | A mined rock with an ore of this quality or better is a "quality rock" in the group's log, CSV and feed (0-1000; the Mining tab's slider) |
 | `mining_tally_since` | "" | Start of the group mining tally (UTC ISO), set by "Start a new tally"; "" = the last 12 hours |
 | `mining_ocr`, `mining_place` | true, "auto" | Read mining pings, rock scans and cargo off the screen; where you mine ("auto" = your last quantum jump, or a location slug) ([mining.md](mining.md)) |

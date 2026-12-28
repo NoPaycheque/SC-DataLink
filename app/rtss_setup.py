@@ -150,8 +150,8 @@ class RtssManager:
         """End RivaTuner (and its hook loader and encoder) when SC DataLink closes, so nothing is left running -
         but NEVER while Star Citizen runs. RTSS's hooks live inside the game: ending RTSS by force crashed a
         player's game (0.17.6), and even the gentle close below froze the owner's game (0.17.8, 2026-12-13; Windows
-        closed it as "stopped interacting"). Mid-game it is left running; the auto-close after the game ends (or
-        the next close without the game) takes it down.
+        closed it as "stopped interacting"). Mid-game it is left running; the next close
+        without the game takes it down.
 
         Without the game: gently first - RTSS's own windows get WM_CLOSE, which is what "Exit" in its tray menu does,
         and its helper processes exit with it (about 1 s on the user's PC) - then by force. Returns how many

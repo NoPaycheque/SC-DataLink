@@ -147,7 +147,6 @@ class Companion(FeatureMixin):
         self._update_waiting = False   # a required update waits for Star Citizen to close (see _required_update)
         self._restarting = False       # closing because the new version is starting
         self.quit_requested = False  # set after an update is installed; the control window then closes
-        self._game_seen = time.time()  # the game was last running (or the app started): see auto_close_in()
         self.state.update_info = self.updater.info
         self.parser = LineParser()
         self.broadcaster = Broadcaster()
@@ -717,11 +716,6 @@ class Companion(FeatureMixin):
             if self._update_waiting and not self.state.game_running and not self.updater.busy:
                 threading.Thread(target=self._required_update, name="RequiredUpdate", daemon=True).start()
                 self._update_waiting = False
-            left = self.auto_close_in()
-            if left is not None and left <= 0 and not self.quit_requested:
-                log.info("Star Citizen hasn't run for %s min: closing (setting auto_close_minutes)",
-                         self.settings.get("auto_close_minutes"))
-                self.quit_requested = True   # the control window closes everything, like after an update
 
     # -------------------------------------------------------------------- api
     def bootstrap(self) -> dict:
@@ -730,18 +724,6 @@ class Companion(FeatureMixin):
         return {"app": {"name": APP_NAME, "version": __version__, "build": self._build_id}, "state": self.state.snapshot(),
                 "feed": self.state.feed_list(), "raw": list(self.raw)[-800:], "samples": self.state.sample_list(), "health": self.health(),
                 "installs": self.installs_info()}
-
-    def auto_close_in(self) -> float | None:
-        """Seconds until SC DataLink closes itself because Star Citizen hasn't run for auto_close_minutes (so a
-        forgotten copy doesn't keep showing its player as online to the group). None = it won't (game running,
-        or the setting is 0)."""
-        try:
-            mins = float(self.settings.get("auto_close_minutes") or 0)
-        except (TypeError, ValueError):
-            mins = 0
-        if mins <= 0 or self.state.game_running:
-            return None
-        return self._game_seen + mins * 60 - time.time()
 
     def health(self) -> dict:
         """Cheap status summary for the control window (every second) and /api/health."""
@@ -756,7 +738,6 @@ class Companion(FeatureMixin):
                 "log_status": status, "history": dict(h) if h else None,
                 "lines": self.history_lines if h else (t.lines_read if t else 0), "events": self.events_read,
                 "game_running": self.state.game_running, "game": self.state.game_proc,
-                "auto_close_in": self.auto_close_in(),
                 "player": self.state.me.get("name"), "shard": self.state.shard,
                 "server": self._server_brief(),
                 "screen": self.screen.status if self.settings.get("screen_capture") else "off",
@@ -874,11 +855,6 @@ class Companion(FeatureMixin):
                     changes.pop(k)
         if "log_scope" in changes and str(changes["log_scope"]) not in LOG_SCOPES:
             changes.pop("log_scope")
-        if "auto_close_minutes" in changes:
-            try:
-                changes["auto_close_minutes"] = max(0, min(1440, int(changes["auto_close_minutes"])))
-            except (TypeError, ValueError):
-                changes.pop("auto_close_minutes")
         if "mining_hq_quality" in changes:
             try:
                 changes["mining_hq_quality"] = max(0, min(1000, int(changes["mining_hq_quality"])))
@@ -920,8 +896,6 @@ class Companion(FeatureMixin):
         info = dict(info)
         exe = info.pop("exe", "")
         self.state.set_game(running, info)
-        if running:
-            self._game_seen = time.time()
         if not running or not exe or info.get("pid") == self._followed_pid:
             return
         self._followed_pid = info.get("pid")

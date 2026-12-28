@@ -485,10 +485,11 @@ class Studio:
         return not v or job["no"] <= self._dropped.get((vid, kind), 0) or (kind == "line" and job["out"].name not in self._wanted(v))
 
     def _undo(self, job: dict) -> None:
-        if not self.voice(job["vid"]):
-            shutil.rmtree(self._dir(job["vid"]), ignore_errors=True)
-        elif job["out"].name not in self._wanted(self.voice(job["vid"])) or job["no"] <= self._dropped.get((job["vid"], job["kind"]), 0):
-            job["out"].unlink(missing_ok=True)
+        with self._lock:
+            if not self.voice(job["vid"]):
+                shutil.rmtree(self._dir(job["vid"]), ignore_errors=True)
+            elif job["out"].name not in self._wanted(self.voice(job["vid"])) or job["no"] <= self._dropped.get((job["vid"], job["kind"]), 0):
+                job["out"].unlink(missing_ok=True)
 
     def _cancelled(self, job: dict) -> bool:
         return job.get("no", 0) <= self._cancel
@@ -600,13 +601,14 @@ class Studio:
         return {"wav": self._dir(v["id"]) / "ref.wav", "words": v["words"], "act": v["act"]}
 
     def render(self, vid: str, only: str | None = None) -> int:
-        v = self.voice(vid)
-        if not v:
-            raise ValueError("That voice isn't here any more.")
-        rows = [r for r in self.missing(v) if only is None or r["f"] == only]
-        for r in rows:
-            self._line(vid, r["text"], r["how"], r["n"], 0 if only else 1, False)
-        return len(rows)
+        with self._lock:                                 # a voice deleted halfway would leave lines queued for nothing
+            v = self.voice(vid)
+            if not v:
+                raise ValueError("That voice isn't here any more.")
+            rows = [r for r in self.missing(v) if only is None or r["f"] == only]
+            for r in rows:
+                self._line(vid, r["text"], r["how"], r["n"], 0 if only else 1, False)
+            return len(rows)
 
     def try_line(self, vid: str, text: str, how: str) -> str:
         """The sound booth: any words in this voice. Kept with the takes, not in the voice."""
@@ -624,26 +626,26 @@ class Studio:
 
     def remember(self, vid: str, wanted: list[tuple[str, str]], ship: str) -> int:
         """Renders what a ship might say from your history, when you're not playing. wanted: [(text, how)]."""
-        v = self.voice(vid)
-        if not v:
-            return 0
         with self._lock:
+            v = self.voice(vid)
+            if not v:
+                return 0
             mem = self._memory(vid)
             keep = {t: file_for(t, h, 0, v["act"]) for t, h in wanted}
             for t in [t for t, r in mem.items() if r.get("ship") == ship and keep.get(t) != r["f"]]:
                 (self._dir(vid) / "lines" / mem.pop(t)["f"]).unlink(missing_ok=True)      # out of date: "41 days" is 42 tomorrow
             self._save_memory(vid, mem)
-        new = [(t, h) for t, h in wanted if t not in mem]
-        for t, h in new:
-            f = keep[t]
+            new = [(t, h) for t, h in wanted if t not in mem]
+            for t, h in new:
+                f = keep[t]
 
-            def after(t=t, f=f):
-                with self._lock:
-                    m = self._memory(vid)
-                    m[t] = {"f": f, "ship": ship}
-                    self._save_memory(vid, m)
-            self._line(vid, t, h, 0, 5, True, after)
-        return len(new)
+                def after(t=t, f=f):
+                    with self._lock:
+                        m = self._memory(vid)
+                        m[t] = {"f": f, "ship": ship}
+                        self._save_memory(vid, m)
+                self._line(vid, t, h, 0, 5, True, after)
+            return len(new)
 
     def _save_memory(self, vid: str, mem: dict) -> None:
         p = self._dir(vid) / "memory.json"

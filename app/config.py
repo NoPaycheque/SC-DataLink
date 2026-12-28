@@ -36,7 +36,6 @@ DEFAULT_SETTINGS = {
     "clip_delay": 12,           # s to wait after that event before saving (so the aftermath is in the clip)
     "browser": "",              # exe path of the browser that opens the dashboard; "" = Windows' default (browsers.py)
     "log_scope": "all",         # which old logs (LogBackups) feed the stats: all / 50 / 20 / 10 / 5 newest / patch / build
-    "auto_close_minutes": 60,   # close SC DataLink after this long without Star Citizen running (0 = never)
     "mining_ocr": True,         # read mining signatures, rock scans and cargo off the screen (mining.py)
     "mining_place": "auto",
     "mining_hq_quality": 700,   # a mined rock with an ore of this quality or better goes in the group's rock log
