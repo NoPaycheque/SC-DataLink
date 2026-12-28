@@ -40,6 +40,7 @@ VID = re.compile(r"[a-f0-9]{8}")
 FILE = re.compile(r"[a-f0-9]{16}\.wav")
 MAX_TEXT, MAX_HOW, MAX_DESC, MAX_PHRASES = 240, 120, 300, 8
 PACK_SUFFIX = ".scvoice"
+KEEP_TAKES = 40                                         # takes and sound booth tries on disk
 MAX_PACK = 300_000_000
 # What a voice says first: long and varied enough to carry who's speaking.
 HELLO = "Welcome back, Captain. All systems are running, and I kept your seat warm. So, where are we going today?"
@@ -273,6 +274,16 @@ class Engine:
                 pass
 
 
+def size_of(p: Path) -> int:
+    n = 0
+    for f in (p.rglob("*") if p.is_dir() else [p]):
+        try:
+            n += f.stat().st_size if f.is_file() else 0
+        except OSError:                                  # deleted a moment ago
+            pass
+    return n
+
+
 # ------------------------------------------------------------------ voices and what they say
 class Studio:
     def __init__(self, base: Path, manifest: dict, playing=lambda: False, engine: Engine | None = None):
@@ -291,6 +302,7 @@ class Studio:
         self.takes: list[dict] = []
         self._thread: threading.Thread | None = None
         self.closing = False
+        self._dropped: dict[tuple, int] = {}            # (voice, kind) -> jobs up to this number aren't wanted any more
 
     # -------------------------------------------------------------- on disk
     def _dir(self, vid: str) -> Path:
@@ -348,6 +360,7 @@ class Studio:
 
     # -------------------------------------------------------------- the queue
     def start(self) -> None:
+        self.clean()                                    # what an earlier run left: nothing on the page points to it now
         self._thread = threading.Thread(target=self._loop, name="voice-studio", daemon=True)
         self._thread.start()
 
@@ -388,13 +401,19 @@ class Studio:
                 continue
             self.now = {"text": job["text"], "voice": job.get("vid")}
             try:
+                if self._stale(job):
+                    continue
                 if not job["out"].is_file():
                     self._make(job)
-                if job.get("after"):
+                if self._stale(job):                         # deleted while it was being made
+                    self._undo(job)
+                elif job.get("after"):
                     job["after"]()
                 self.version += 1
             except Exception as e:  # noqa: BLE001 - one bad line mustn't stop the rest; the page shows it
-                if n > self._cancel and not self.closing:
+                if self._stale(job):
+                    self._undo(job)
+                elif n > self._cancel and not self.closing:
                     self.error = f"“{job['text'][:60]}”: {e}"
                     log.warning("voice line failed: %s", e)
                     if isinstance(e, (EngineError, OSError)):
@@ -403,6 +422,20 @@ class Studio:
                 with self._lock:
                     self.now = None
                     self.done = min(self.total, self.done + 1)
+
+    def _stale(self, job: dict) -> bool:
+        """Its voice is gone, its lines were deleted, or its words were changed since."""
+        vid, kind = job.get("vid"), job.get("kind")
+        if not vid:
+            return False
+        v = self.voice(vid)
+        return not v or job["no"] <= self._dropped.get((vid, kind), 0) or (kind == "line" and job["out"].name not in self._wanted(v))
+
+    def _undo(self, job: dict) -> None:
+        if not self.voice(job["vid"]):
+            shutil.rmtree(self._dir(job["vid"]), ignore_errors=True)
+        elif job["out"].name not in self._wanted(self.voice(job["vid"])) or job["no"] <= self._dropped.get((job["vid"], job["kind"]), 0):
+            job["out"].unlink(missing_ok=True)
 
     def _cancelled(self, job: dict) -> bool:
         return job.get("no", 0) <= self._cancel
@@ -433,14 +466,25 @@ class Studio:
         if len(desc) < 8:
             raise ValueError("Describe the voice first: who's speaking, and how do they sound?")
         text = clean_text(text) or HELLO
-        for p in self.takes_dir.glob("*.wav") if self.takes_dir.is_dir() else ():
-            if p.name not in {t["f"] for t in self.takes[-9:]}:
-                p.unlink(missing_ok=True)
+        self._trim_takes()
         for _ in range(count):
             seed = int.from_bytes(os.urandom(3), "big")
             f = file_for(text, desc, seed)
             take = {"f": f, "desc": desc, "t": time.time()}
             self._add(0, {"text": text, "how": desc, "out": self.takes_dir / f, "ref": None, "seed": seed, "quiet": False, "after": lambda t=take: self.takes.append(t)})
+
+    def _trim_takes(self) -> None:
+        """The newest takes and tries stay, and the nine takes the page shows."""
+        shown = {t["f"] for t in self.takes[-9:]}
+        old = sorted((p for p in self.takes_dir.glob("*.wav") if p.name not in shown), key=lambda p: p.stat().st_mtime, reverse=True)
+        for p in old[KEEP_TAKES:]:
+            p.unlink(missing_ok=True)
+
+    def drop_take(self, f: str) -> None:
+        self.takes = [t for t in self.takes if t["f"] != f]
+        p = self.file("takes", f)
+        if p:
+            p.unlink(missing_ok=True)
 
     def use_take(self, f: str, name: str) -> dict:
         take = next((t for t in self.takes if t["f"] == f), None)
@@ -471,9 +515,13 @@ class Studio:
             self.version += 1
             return v
 
+    def _wanted(self, v: dict) -> set[str]:
+        """The files its words need."""
+        return {file_for(r["text"], r["how"], r["n"]) for rows in self.said(v).values() for r in rows}
+
     def _sweep(self, v: dict) -> None:
         """Lines nothing uses any more."""
-        want = {file_for(r["text"], r["how"], r["n"]) for rows in self.said(v).values() for r in rows} | {r["f"] for r in self._memory(v["id"]).values()}
+        want = self._wanted(v) | {r["f"] for r in self._memory(v["id"]).values()}
         for p in (self._dir(v["id"]) / "lines").glob("*.wav"):
             if p.name not in want:
                 p.unlink(missing_ok=True)
@@ -491,7 +539,7 @@ class Studio:
 
     def _line(self, vid: str, text: str, how: str, n: int, prio: int, quiet: bool, after=None) -> None:
         d = self._dir(vid)
-        self._add(prio, {"vid": vid, "text": text, "how": how, "out": d / "lines" / file_for(text, how, n), "ref": d / "ref.wav", "seed": 1234 + n * 7, "quiet": quiet, "after": after})
+        self._add(prio, {"vid": vid, "kind": "memory" if quiet else "line", "text": text, "how": how, "out": d / "lines" / file_for(text, how, n), "ref": d / "ref.wav", "seed": 1234 + n * 7, "quiet": quiet, "after": after})
 
     def render(self, vid: str, only: str | None = None) -> int:
         v = self.voice(vid)
@@ -509,9 +557,10 @@ class Studio:
             raise ValueError("Type something to say first.")
         if not self.voice(vid):
             raise ValueError("That voice isn't here any more.")
+        self._trim_takes()
         seed = int.from_bytes(os.urandom(3), "big")
         f = file_for(text + vid, how, seed)
-        self._add(0, {"vid": vid, "text": text, "how": how, "out": self.takes_dir / f, "ref": self._dir(vid) / "ref.wav", "seed": seed, "quiet": False})
+        self._add(0, {"vid": vid, "kind": "try", "text": text, "how": how, "out": self.takes_dir / f, "ref": self._dir(vid) / "ref.wav", "seed": seed, "quiet": False})
         return f
 
     def remember(self, vid: str, wanted: list[tuple[str, str]], ship: str) -> int:
@@ -542,10 +591,71 @@ class Studio:
         tmp.write_text(json.dumps(mem, ensure_ascii=False), encoding="utf-8")
         os.replace(tmp, p)
 
+    # -------------------------------------------------------------- storage
     def delete(self, vid: str) -> None:
-        d = self._dir(vid)
-        shutil.rmtree(d, ignore_errors=True)
-        self.version += 1
+        """The whole voice. Its recording goes first: without it the rest is a leftover, even if a file is still in use."""
+        with self._lock:
+            d = self._dir(vid)
+            (d / "ref.wav").unlink(missing_ok=True)
+            shutil.rmtree(d, ignore_errors=True)
+            self.version += 1
+
+    def delete_lines(self, vid: str) -> None:
+        """Its finished lines. The voice and its words stay, so they can be rendered again."""
+        with self._lock:
+            v = self.voice(vid)
+            if not v:
+                raise ValueError("That voice isn't here any more.")
+            self._dropped[(vid, "line")] = self._n
+            keep = {r["f"] for r in self._memory(vid).values()}
+            for f in self._wanted(v) - keep:
+                (self._dir(vid) / "lines" / f).unlink(missing_ok=True)
+            self.version += 1
+
+    def forget(self, vid: str, ships: set[str] | None = None) -> int:
+        """Drops the remarks from your history, all of them or only those of ships that aren't in `ships`."""
+        with self._lock:
+            v = self.voice(vid)
+            if not v:
+                return 0
+            mem = self._memory(vid)
+            keep = {t: r for t, r in mem.items() if ships is not None and r.get("ship") in ships}
+            if ships is None:
+                self._dropped[(vid, "memory")] = self._n
+            if len(keep) < len(mem):
+                self._save_memory(vid, keep)
+                self._sweep(v)
+                self.version += 1
+            return len(mem) - len(keep)
+
+    def _leftovers(self) -> list[Path]:
+        """Packs that were already added, half-added ones, and folders of voices that are gone."""
+        busy = {(self.now or {}).get("voice")}
+        gone = [p for p in self.voices_dir.iterdir() if VID.fullmatch(p.name) and p.name not in busy and not (p / "ref.wav").is_file()] if self.voices_dir.is_dir() else []
+        return [*self.base.glob("*.loaded"), *(p for p in self.base.glob("in-*") if re.fullmatch(r"in-[a-f0-9]{8}", p.name)), *gone]
+
+    def clean(self) -> None:
+        """Everything that can go without losing a voice, a line or a word."""
+        with self._lock:
+            for p in self._leftovers():
+                shutil.rmtree(p, ignore_errors=True) if p.is_dir() else p.unlink(missing_ok=True)
+            if self.now is None and self.jobs.empty():
+                self.takes = []
+                for p in self.takes_dir.glob("*.wav"):
+                    p.unlink(missing_ok=True)
+            for v in self.voices():
+                if (self.now or {}).get("voice") != v["id"]:
+                    self._sweep(v)
+            self.version += 1
+
+    def delete_shared(self) -> None:
+        for p in (self.base / "shared").glob(f"*{PACK_SUFFIX}"):
+            p.unlink(missing_ok=True)
+
+    def storage(self) -> dict:
+        """Bytes on disk, by what they're for."""
+        return {"voices": {v["id"]: size_of(self._dir(v["id"])) for v in self.voices()}, "clean": size_of(self.takes_dir) + sum(map(size_of, self._leftovers())),
+                "shared": size_of(self.base / "shared"), "studio": size_of(self.base / "download") + size_of(self.base / "engine")}
 
     # -------------------------------------------------------------- sharing
     def export(self, vid: str) -> Path:
@@ -589,7 +699,7 @@ class Studio:
                 v = {"id": vid, "name": clean_name(meta.get("name")) or p.stem[:30], "desc": _clean(meta.get("desc"), MAX_DESC), "phrases": clean_phrases(meta.get("phrases"))}
                 self._save(v)
                 self._sweep(v)
-                p.rename(p.with_suffix(".loaded"))
+                p.unlink()                                                    # it's a voice now; the file would only be a second copy
                 got.append(v["name"])
             except Exception as e:  # noqa: BLE001 - a file from someone else can be anything
                 shutil.rmtree(tmp, ignore_errors=True)
@@ -615,7 +725,7 @@ class Studio:
             said, have = self.said(v), {p.name for p in (self._dir(v["id"]) / "lines").glob("*.wav")}
             out.append({**{k: v[k] for k in ("id", "name", "desc")}, "own": sorted(v["phrases"]), "memories": len(self._memory(v["id"])), "missing": len(self.missing(v)),
                         "said": {a: [{**r, "f": (f := file_for(r["text"], r["how"], r["n"])), "ok": f in have} for r in rows] for a, rows in said.items()}})
-        return {**self.status(), "voices": out, "actions": {a: {"group": g, "when": w} for a, (g, w, _) in ACTIONS.items()}}
+        return {**self.status(), "voices": out, "storage": self.storage(), "actions": {a: {"group": g, "when": w} for a, (g, w, _) in ACTIONS.items()}}
 
 
 assert set(MOOD) == set(PERSONAS)

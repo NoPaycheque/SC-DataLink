@@ -161,6 +161,72 @@ class StudioTests(Base):
         self.assertEqual(self.s.lines(new)["actions"].keys(), self.s.lines(vid)["actions"].keys())
         self.assertEqual(self.s.voice(new)["phrases"]["touchdown"][0]["text"], "Home.")
 
+    def files(self):
+        return {p.relative_to(self.s.base).as_posix() for p in self.s.base.rglob("*") if p.is_file()}
+
+    def test_deleting_lines_remarks_and_voices(self):
+        vid, other = self.voice(), self.voice("Rook")
+        self.s.edit(vid, phrases={"touchdown": [{"text": "Home.", "how": "soft", "n": 0}]})
+        for v in (vid, other):
+            self.s.render(v)
+        self.s.remember(vid, [("You died here yesterday.", "dry")], "AEGS_Gladius")
+        self.s.remember(vid, [("Still flying.", "dry")], "DRAK_Cutter")
+        self.settle()
+        kept = {f for f in self.files() if other in f}
+        before = self.s.storage()["voices"][vid]
+        self.assertEqual(self.s.forget(vid, {"DRAK_Cutter"}), 1)                       # only the ship that uses another voice now
+        self.assertEqual(set(self.s.lines(vid)["texts"]), {"Still flying."})
+        self.s.delete_lines(vid)
+        self.assertEqual(self.s.lines(vid)["actions"], {})
+        self.assertEqual(set(self.s.lines(vid)["texts"]), {"Still flying."})
+        self.assertEqual(self.s.voice(vid)["phrases"]["touchdown"][0]["text"], "Home.")     # the words stay
+        self.assertLess(self.s.storage()["voices"][vid], before)
+        self.s.forget(vid)
+        self.assertEqual({f for f in self.files() if f"{vid}/lines" in f}, set())
+        self.assertGreater(self.s.render(vid), 30)                                     # and it can all be made again
+        self.settle()
+        self.assertIn("touchdown", self.s.lines(vid)["actions"])
+        self.s.delete(vid)
+        self.assertEqual([v["id"] for v in self.s.voices()], [other])
+        self.assertEqual({f for f in self.files() if f.startswith("voices/")}, kept)
+
+    def test_deleted_while_its_being_made(self):
+        for what in (lambda v: self.s.delete(v), lambda v: self.s.delete_lines(v)):
+            vid, say, n = self.voice(), self.e.say, []
+
+            def slow(text, how, out, ref, seed):
+                say(text, how, out, ref, seed)
+                n.append(text)
+                if len(n) == 3:
+                    what(vid)
+            with mock.patch.object(self.e, "say", slow):
+                self.s.render(vid)
+                self.settle()
+            self.assertEqual(len(n), 3)                                                # the rest isn't made for nothing
+            self.assertEqual({f for f in self.files() if f"{vid}/lines" in f}, set())   # and nothing comes back
+            self.assertIsNone(self.s.status()["error"])
+
+    def test_leftovers_go_by_themselves(self):
+        vid = self.voice()
+        self.s.render(vid)
+        self.settle()
+        self.s.export(vid)
+        good = {f for f in self.files() if not f.startswith("takes/")}
+        for p in ("iris.loaded", "in-00aa11bb/ref.wav", "voices/deadbeef/lines/0123456789abcdef.wav", f"voices/{vid}/lines/0123456789abcdef.wav"):
+            (self.s.base / p).parent.mkdir(parents=True, exist_ok=True)
+            (self.s.base / p).write_bytes(b"x")
+        self.assertGreater(self.s.storage()["clean"], 0)
+        self.s.clean()
+        self.assertEqual(self.files(), good)
+        self.assertEqual((self.s.storage()["clean"], self.s.takes), (0, []))
+        self.s.delete_shared()
+        self.assertEqual(self.s.storage()["shared"], 0)
+        with mock.patch.object(studio, "KEEP_TAKES", 2):
+            for i in range(5):
+                self.s.try_line(vid, f"Try {i}", "")
+                self.settle()
+        self.assertLessEqual(len(list(self.s.takes_dir.glob("*.wav"))), 3)              # tries don't pile up
+
     def test_a_bad_pack_adds_nothing(self):
         def pack(name, files):
             with zipfile.ZipFile(self.s.base / name, "w") as z:

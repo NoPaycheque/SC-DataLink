@@ -41,6 +41,15 @@ day. A ship with a studio voice only says what's ready.
 their studio folder and clicks *Add a voice someone sent me*. They don't need the studio or a graphics card to use it. Your
 remarks are never in the file, because they're about you.
 
+**Storage:** a finished voice takes about 5 to 10 MB. The *Storage* card shows what each one uses and which ships use it.
+- *Delete lines* removes the finished sounds and keeps the voice and its words, so you can render them again.
+- *Delete remarks* removes the lines about your history. *Delete voice* removes everything.
+- *Delete unused voices* removes every voice that no ship speaks with, after showing you their names.
+- To remove a single line, use its &#10005; under *What it says*.
+- Old takes and sound booth lines go when the app starts. A changed line's old sound goes at once, and so does a voice file
+  once it's added. Remarks go when their ship changes its voice, the next time remarks are made.
+- The studio itself is the big part (3 GB). Remove it when you're done making voices: they keep working.
+
 **Describe voices, don't copy people.** Making a real person's voice without their consent isn't what this is for.
 
 ### The quick voice
@@ -57,6 +66,8 @@ In the sound booth, *Try every voice*, *Try blends* and *Try every sound* let yo
   card is chosen **by name** (`find_card`): Windows can change the order, and the processor's own graphics is many times slower.
 - A voice is `<data>/studio/voices/<id>/`: `voice.json`, `ref.wav` (the kept take) and `lines/<hash of words, how, retake>.wav`.
   `memory.json` holds the remarks and never goes into a pack. Imported recordings are read and written again.
+- **Deleting while it renders:** `Studio._stale` drops jobs whose voice, words or lines are gone, and `_undo` removes what the last one
+  wrote. `clean` runs at every start and may only delete what no voice, word or page points to.
 - A line that's silent, far too long or too short is made again, up to three times. An engine error stops the queue.
 - `static/studio.js`: `stAct` plays an action's line, `ACT_OF` maps the built-in callouts to actions, `stMoments` covers gear, power
   and the start of a jump. A new action goes in `ACTIONS` with words to start with.

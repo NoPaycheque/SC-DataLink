@@ -744,3 +744,4 @@ ul.plain { margin: 4px 0; padding-left: 18px; }
 #sub-shipvoice .half-side { grid-row: 1 / span 5; }
 @media (max-width: 1000px) { #sub-shipvoice .half-side { grid-row: auto; } }
 @media (max-width: 620px) { .st-act { grid-template-columns: 1fr; } .st-row { grid-template-columns: 62px minmax(0, 1fr) auto auto; } .st-row input[data-k=how] { grid-column: 2 / -1; grid-row: 2; } }
+.st-store { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 10px 0; border-top: 1px solid var(--border); } .st-store-do { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; } .st-store-do:empty { display: none; }

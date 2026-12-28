@@ -134,7 +134,10 @@ class FeatureMixin:
             rows = merge_ships([[v for f in self.servers.used_files() for v in f.get("ships", [])] + self.servers.live_ships.result()])
         rows.sort(key=lambda r: r["last"] or "", reverse=True)                # the ones you flew last
         n, you = 0, self.settings.get("ship_talk_you") or "Captain"
-        for r in [r for r in rows if self._studio_voice(r["class"])][:6]:
+        speak = [r for r in rows if self._studio_voice(r["class"])][:6]
+        for v in self.studio.voices() if rows else []:                       # a ship that changed its voice leaves no remarks behind
+            self.studio.forget(v["id"], {r["class"] for r in speak if self._studio_voice(r["class"]) == v["id"]})
+        for r in speak:
             who = clean_voice(r["class"], (self.settings.get("ship_voices") or {}).get(r["class"]))["who"]
             lines = could_say(self._ship_facts(r["class"], r["ship"]), who, you)
             n += self.studio.remember(self._studio_voice(r["class"]), [(t, MOOD[who]) for t in lines], r["class"])
@@ -188,7 +191,20 @@ class FeatureMixin:
                     raise ValueError("Star Citizen is running. This waits until you've stopped playing.")
                 return {"ok": True, "n": self.remember_ahead()}
             elif do == "delete":
-                st.delete(vid)
+                for i in [str(x) for x in b["voices"]][:200] if isinstance(b.get("voices"), list) else [vid]:
+                    st.delete(i)
+            elif do == "delete_lines":
+                st.delete_lines(vid)
+            elif do == "forget":
+                st.forget(vid)
+            elif do == "drop_take":
+                st.drop_take(str(b.get("f") or ""))
+            elif do == "clean":
+                if st.now or not st.jobs.empty():
+                    raise ValueError("Wait until it has finished making lines.")
+                st.clean()
+            elif do == "delete_shared":
+                st.delete_shared()
             elif do == "export":
                 p = st.export(vid)
                 self.open_folder("studio_shared")

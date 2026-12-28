@@ -118,15 +118,35 @@ function drawStudioState() {
   html("#st-busy", `${busy ? `<div class="row"><b>Making ${Math.min(ST.total, ST.done + 1)} of ${ST.total}</b><span class="small muted grow">${ST.busy ? `“${esc(ST.busy.text.slice(0, 70))}”` : ""}</span><button class="small-btn" data-st="cancel">Stop</button></div><div class="mfd-bar"><i style="width:${100 * ST.done / Math.max(1, ST.total)}%"></i></div>` : ""}
     ${ST.error ? `<p class="small bad-text">${esc(ST.error)}</p>` : ""}${busy && ST.playing ? `<p class="small warn-text">Star Citizen is running: this borrows the graphics card for a few seconds per line.</p>` : ""}`);
 }
+// Who speaks with a voice: "all your ships", "2 ships", or "" when nothing does.
+function stUsers(vid) {
+  const st = S.settings, n = Object.values(st.ship_voices || {}).filter((x) => x && x.pack === vid).length;
+  return st.ship_voice_default === vid ? "all your ships" : n ? `${n} ship${n === 1 ? "" : "s"}` : "";
+}
+const stSize = (b) => b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e5 ? `${(b / 1e6).toFixed(1)} MB` : b ? "under 0.1 MB" : "0 MB";
+const stUnused = () => ST.voices.filter((v) => !stUsers(v.id));
+function drawStorage() {
+  const r = ST.storage, un = stUnused(), sum = (l) => l.reduce((n, v) => n + (r.voices[v.id] || 0), 0);
+  const line = (name, more, size, btn) => `<div class="st-store"><div><b>${name}</b><div class="small muted">${more}</div></div><span class="num">${stSize(size)}</span><div class="st-store-do">${btn}</div></div>`;
+  $("#st-room").hidden = !(ST.voices.length || r.clean || r.shared);
+  html("#st-store", `<p class="small" style="margin-top:0">Your voices use <b>${stSize(sum(ST.voices))}</b>.${r.studio ? ` The studio itself is ${stSize(r.studio)}: remove it above when you're done making voices. They keep working.` : ""}</p>
+    ${ST.voices.map((v) => { const made = Object.values(v.said).flat().some((x) => x.ok); return line(esc(v.name), stUsers(v.id) ? `Used by ${stUsers(v.id)}` : "Not used by any ship", r.voices[v.id] || 0,
+      `${made ? `<button class="small-btn ghost" data-st="delete_lines" data-v="${v.id}">Delete lines</button>` : ""}${v.memories ? `<button class="small-btn ghost" data-st="forget" data-v="${v.id}">Delete ${v.memories} remark${v.memories === 1 ? "" : "s"}</button>` : ""}<button class="small-btn ghost" data-st="delete" data-v="${v.id}">Delete voice</button>`); }).join("")}
+    ${r.clean ? line("Takes and tries", "Old takes and sound booth lines. Cleared when the app starts, too", r.clean, `<button class="small-btn ghost" data-st="clean">Delete</button>`) : ""}
+    ${r.shared ? line("Files you shared", "Copies made by Share it as a file", r.shared, `<button class="small-btn ghost" data-st="delete_shared">Delete</button>`) : ""}
+    ${un.length ? `<button class="small-btn" data-st="delete_unused" style="margin-top:10px">Delete ${un.length} unused voice${un.length === 1 ? "" : "s"} (${stSize(sum(un))})</button>` : ""}`);
+}
+// The page's own copies go too, or a line made again would play the old sound.
+function stForgetSounds(vid) { stLines.delete(vid); for (const k of [...stSound.keys()]) if (k.startsWith(vid + "/")) stSound.delete(k); }
 function drawStudio() {
   if (!ST || !SV || !S || !$("#st-pack")) return;
-  drawStudioState();
+  drawStudioState(); drawStorage();
   const vid = stPack(svShip), own = ((S.settings.ship_voices || {})[svShip] || {}).pack || "", names = ST.voices.map((v) => `<option value="${v.id}">${esc(v.name)}</option>`).join("");
   html("#st-pick", `<option value="">${S.settings.ship_voice_default ? "Same as my other ships" : "Quick voice"}</option>${S.settings.ship_voice_default ? `<option value="quick">Quick voice</option>` : ""}${names ? `<optgroup label="Studio voices">${names}</optgroup>` : ""}`);
   $("#st-pick").value = own;
   $("#st-all").checked = !!vid && S.settings.ship_voice_default === vid; $("#st-all").disabled = !vid;
   html("#st-ideas", IDEAS.map((t, i) => `<button class="chip" data-idea="${i}">${esc(t.split(",")[0].replace(/ with .*| who .*/, ""))}</button>`).join(""));
-  html("#st-takes", ST.takes.length ? [...ST.takes].reverse().map((t, i) => `<div class="bt-row"><button class="small-btn" data-st="hear" data-v="takes" data-f="${t.f}" aria-label="Play take ${ST.takes.length - i}">&#9654;</button><div class="grow"><b>Take ${ST.takes.length - i}</b><div class="small muted">${esc(t.desc)}</div></div><button class="small-btn primary" data-st="use" data-f="${t.f}">Keep this voice</button></div>`).join("") : "");
+  html("#st-takes", ST.takes.length ? [...ST.takes].reverse().map((t, i) => `<div class="bt-row"><button class="small-btn" data-st="hear" data-v="takes" data-f="${t.f}" aria-label="Play take ${ST.takes.length - i}">&#9654;</button><div class="grow"><b>Take ${ST.takes.length - i}</b><div class="small muted">${esc(t.desc)}</div></div><button class="small-btn primary" data-st="use" data-f="${t.f}">Keep this voice</button><button class="small-btn ghost" data-st="drop_take" data-f="${t.f}" aria-label="Delete this take">✕</button></div>`).join("") : "");
   const v = ST.voices.find((x) => x.id === stVoice);
   $("#st-words").hidden = !v;
   if (!v) return;
@@ -183,7 +203,23 @@ if (!PHONE) {
     if (k === "drop") { const rows = stRows(a); rows.splice(i, 1); stKeep(a, rows); }
     if (k === "builtin") { const r = await post("/api/studio", { do: "edit", voice: stVoice, phrases: { [a]: (await getJson("/api/studio?defaults=1")).defaults[a] } }); if (r && r.ok) loadStudio(); }
     if (k === "rename") { const n = prompt("Name this voice", v.name); if (n) stDo({ do: "edit", voice: stVoice, name: n }); }
-    if (k === "delete") { if (!confirm(`Delete "${v.name}" and its sound files?`)) return; const st = S.settings, keep = Object.fromEntries(Object.entries(st.ship_voices || {}).map(([c, x]) => [c, x.pack === v.id ? { ...x, pack: undefined } : x])); await stSet({ ship_voices: keep, ...(st.ship_voice_default === v.id ? { ship_voice_default: "" } : {}) }); stLines.delete(v.id); stDo({ do: "delete", voice: v.id }); }
+    const on = ST.voices.find((x) => x.id === b.dataset.v) || v, again = ST.ready ? "You can render them again." : "Without the studio you can't make them again.";
+    if (k === "delete") {
+      const who = stUsers(on.id);
+      if (!confirm(`Delete "${on.name}" and all its lines? This can't be undone.${who ? ` It speaks for ${who}.` : ""}`)) return;
+      const st = S.settings;
+      if (who) await stSet({ ship_voices: Object.fromEntries(Object.entries(st.ship_voices || {}).map(([c, x]) => [c, x.pack === on.id ? { ...x, pack: undefined } : x])), ...(st.ship_voice_default === on.id ? { ship_voice_default: "" } : {}) });
+      stForgetSounds(on.id); await stDo({ do: "delete", voice: on.id }); drawShipVoice();
+    }
+    if (k === "delete_unused") {
+      const un = stUnused();
+      if (!un.length || !confirm(`Delete ${un.map((x) => `"${x.name}"`).join(", ")} and all their lines? This can't be undone.`)) return;
+      un.forEach((x) => stForgetSounds(x.id)); stDo({ do: "delete", voices: un.map((x) => x.id) });
+    }
+    if (k === "delete_lines") { if (!confirm(`Delete the finished lines of "${on.name}"? The voice and its words stay. ${again}`)) return; stForgetSounds(on.id); stDo({ do: k, voice: on.id }); }
+    if (k === "forget") { if (!confirm(`Delete the remarks "${on.name}" has ready? New ones are made while you're not playing, as long as a ship uses this voice.`)) return; stForgetSounds(on.id); stDo({ do: k, voice: on.id }); }
+    if (k === "drop_take") stDo({ do: k, f });
+    if (k === "clean" || k === "delete_shared") { if (k === "delete_shared" && !confirm("Delete the voice files you made for sharing? Your voices stay.")) return; if (await stDo({ do: k })) { if (k === "clean") { btRows = btRows.filter((x) => !x.file); btDraw(""); } toast("Deleted"); } }
     if (k === "export") { const r = await stDo({ do: "export", voice: stVoice }, true); if (r) toast(`Saved as ${r.file}. It holds the voice and its words, not your history.`); }
     if (k === "packs") { const r = await stDo({ do: "packs" }); if (r) toast(r.got.length ? `Added: ${r.got.join(", ")}` : "Put a .scvoice file in the folder that just opened, then press this again."); }
     if (k === "memories") { const r = await stDo({ do: "memories" }); if (r) toast(r.n ? `Making ${r.n} remarks` : "Nothing new to say yet"); }
