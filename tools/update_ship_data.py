@@ -32,6 +32,8 @@ PAUSE = 0.6
 # The wiki's item type -> our slot kind.
 ITEM_TYPES = {"WeaponGun": "gun", "Missile": "missile", "MissileLauncher": "rack", "Shield": "shield",
               "PowerPlant": "power", "Cooler": "cooler", "QuantumDrive": "qd", "Radar": "radar"}
+OWN_POWER = {"FlightController": "flight", "WheeledController": "flight", "LifeSupportGenerator": "life", "TractorBeam": "tractor",
+             "TowingBeam": "towing", "SalvageHead": "salvage", "WeaponMining": "mining", "QuantumInterdictionGenerator": "qed"}
 COMPONENTS = ("Shield", "PowerPlant", "Cooler", "QuantumDrive", "Radar")
 SKIP_CLASS = re.compile(r"_Display$|_Template|_Tutorial|_NoInterior|_Unmanned|_AI_|_PU_AI|_Wreck", re.I)
 MAX_SHOPS = 8
@@ -88,13 +90,17 @@ def label(port: dict) -> str:
     return re.sub(r"(?i)\bmountedgun\b", "Mounted Gun", s)
 
 
-def power_draw(item: dict) -> float | None:
-    for st in (item.get("resource_network") or {}).get("states") or []:
-        if st.get("name") == "Online":
-            for d in st.get("deltas") or []:
-                if d.get("type") == "Consumption" and d.get("resource") == "Power":
-                    return r1(d.get("rate"))
-    return None
+def power_use(item: dict) -> list | None:
+    """[fewest segments it runs on, most it takes, [[from this many segments, output factor], ...]]. The steps are only
+    kept where they matter (shields and coolers); radars, drives and guns have one level."""
+    rn = item.get("resource_network") or {}
+    p = (rn.get("usage") or {}).get("power") or {}
+    if not p.get("max"):
+        return None
+    out = [r1(p.get("min") or 0, 2), r1(p["max"], 2)]
+    steps = sorted({(r["start"], r["modifier"]) for s in rn.get("states") or [] if s.get("name") == "Online"
+                    for r in s.get("power_ranges") or [] if r.get("register_range")})
+    return out + [[list(x) for x in steps]] if len(steps) > 1 else out
 
 
 def shops(item: dict) -> list:
@@ -120,9 +126,10 @@ def item_record(it: dict) -> dict | None:
            "c": it.get("class") or ""}
     if it.get("required_tags"):
         rec["tags"] = it["required_tags"]
-    pw = power_draw(it)
-    if pw:
-        rec["pw"] = pw
+    pw = power_use(it)
+    if pw and kind != "power":
+        rec["pw"] = pw[1]               # segments at full power
+        rec["pr"] = pw
     if kind == "gun":
         vw = it.get("vehicle_weapon") or {}
         mode = (vw.get("modes") or [{}])[0]
@@ -256,6 +263,13 @@ def ship_record(v: dict) -> dict:
            "pgen": (v.get("power") or {}).get("generation_segments"),
            "dps": {"pilot": wp.get("pilot_dps"), "turret": wp.get("turret_dps")},
            "slots": slots_of(v)}
+    # The power screen: how many segments the guns share, how many shield generators can run at once (-1: all), and the
+    # segments of the parts that aren't in the builder (thrusters, life support, tools), as the wiki adds them up.
+    pools, used = v.get("power_pools") or {}, (v.get("power") or {}).get("used_segments_grouped") or {}
+    own = {k: used[g] for g, k in OWN_POWER.items() if used.get(g)}
+    if not any(s["k"] == "radar" for s in rec["slots"]) and used.get("Radar"):
+        own["radar"] = used["Radar"]
+    rec["pwr"] = {"guns": (pools.get("WeaponGun") or {}).get("size") or -1, "shields": (pools.get("Shield") or {}).get("size") or -1, "own": own}
     ar, em = v.get("armor") or {}, v.get("emission") or {}
     if ar.get("health"):                    # 5.0: armour has its own health and takes less from each damage type
         rec["arm"] = [round(ar["health"]), ar.get("damage_physical"), ar.get("damage_energy"), ar.get("damage_distortion")]

@@ -8,6 +8,9 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 ### Added
 - **A new look, and five more to choose from** (Settings > General > Look). The menu moved to the left side and is grouped (Fly, Plan, You, App), text is larger, tables fill their cards. Pick **Tactical**, **Bridge** (calm, rounded), **Hazard** (industrial), **Phosphor** (green terminal), **Glass** or **Ledger** (made for reading). Each works in Dark, OLED and Light.
 - **Make your own look.** *Make my own look* gives you a commented CSS file. [docs/themes.md](docs/themes.md) explains every setting. A look someone sends you can't load anything from the internet.
+- **Quantum tab: plan stops in empty space.** Click a spot on the map and get "jump toward ARC-L3, stop with 23.3 Gm left, jump toward CRU-L5, stop with 8.4 Gm left". It also finds **ways around trouble**, also through the gateways to another system, that stay out of areas you mark and arrive off the lines people usually wait on, and **quiet spots** far from everything. *Guide me* counts you down to each stop from the game's telemetry and corrects the next jump if you stopped a little early or late. Name and save your spots.
+  - **Why:** an interdictor has to sit on the line you fly. Working out a line nobody expects was paper and a calculator until now. The app doesn't know where players are, and you end each jump yourself.
+- **Shipyard: share out the power.** Click segments onto weapons, thrusters, shields, coolers, radar and the rest, or start from Balanced, Fight, Get away, Travel or Low signature. You see shield regen, gun power and cooling change, and your split is saved with the build.
 - **Industry tab:** a hauling planner fed by your contracts, trade runs with UEX prices, refinery and rental timers, where you left your items, what re-gearing costs after a death, and which mining laser breaks a rock.
 - **Career tab:** your last session on one page with its clips, hours and records from all your old logs, whether each ship earns its keep, graded landings, what your deaths have in common, and crashes and lost connections explained, with a bug report to copy.
 - **Blueprint collection:** everything you have and don't, the recipe, and which contracts can award it. Blueprints named in old logs count too.
@@ -17,8 +20,8 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 - **Voice commands:** press a key, say "landing gear", one action is sent. Offline, off by default.
 - **HUD over the game,** off by default: hull, height, jump time, warnings, timers.
 - **Streamer mode** hides your name, group code, servers and money. **Five more overlays:** money made, death counter, jump, contract, and where you are, shown two minutes late.
-- **Readings for home cockpits and smart lights** over MQTT, on your home network only. **Discord status,** from the log only.
-- **German, French and Spanish** for the menu, titles and common labels. First drafts: corrections welcome.
+- **Readings for home cockpits and smart lights** over MQTT, on your home network only.
+- **Translations by the community.** *Translate it yourself* (Settings > General) gives you a file with every English text. Fill it in, pick it, and share it on GitHub. German, French and Spanish starting points are included.
 - **Shipyard on Star Citizen 5.0 data,** with what the patch did to your build, a rough time to destroy any ship, armour, and heat and electromagnetic signatures.
 - **Player names are links** to their public page on Star Citizen's website. SC DataLink never reads that page.
   - **Why all this:** we compared SC DataLink with 60 other Star Citizen tools and closed the gaps that fit the rules. What we left out breaks CIG's terms: sharing party shields, nearby-ship alerts, automatic player lookups.
@@ -50,7 +53,10 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
   - **Why:** without it, a 4.10 DPS number looks like a 5.0 one.
 - **Economy: the balance says where it came from.** With the game's telemetry on, the balance tile says "from the game's telemetry" instead of "read from your mobiGlas", and the hint for claims and repairs no longer tells you to open the mobiGlas. Reading the screen was already switched off while the telemetry gives the balance; the setting now says so.
   - **Why:** the telemetry's number is exact, and CIG hasn't said yet whether reading the screen is fine, so the app prefers the telemetry whenever it can.
+### Removed
+- **Building for Linux.** `build.sh`, its page and the check on GitHub are gone. It was never supported or tested. SC DataLink is a Windows app.
 ### Fixed
+- **Shipyard power and shields were too high on many ships.** Two power plants were simply added up (the Hammerhead showed 48, it makes 30), and spare shield generators that can't run at the same time counted as shield health.
 - **False low-fuel warning.** Some ships report an empty tank with the engines off. The app then said "0 minutes of hydrogen left" on a full ship. It now shows no reading until the engines run.
 - **Weapon names on the MFD** read "CF-227 Badger Repeater" instead of "KLWE_LaserRepeater_S2_1003628226818".
 - **The weapons light goes out with the ship.** The game keeps reporting weapons as powered after a shutdown.

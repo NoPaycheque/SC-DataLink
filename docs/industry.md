@@ -34,5 +34,5 @@ The request to UEX holds nothing about you: a fixed address and the app's name.
   gives its id, `<Inventory Mgmt Request Queued>` is one move with item and amount. `items.ItemBuilder` runs once per log
   file, cached in `server_history.json`.
 - `industry.plan` tries every order for up to 7 places, then nearest-next improved by moving stops.
-- Update once per patch: `tools/update_craft_data.py --cache DIR`, then `tools/update_ship_data.py --cache DIR`. The ship
+- Update once per patch: `tools/update_craft_data.py --cache DIR`, then `tools/update_ship_data.py --cache DIR` and `tools/update_starmap_data.py`. The ship
   tool keeps the last patch's main numbers under `prev`, which is how the Shipyard shows what a patch did to a build.

@@ -32,7 +32,7 @@ def _build_info(version_dir: Path) -> dict:
 def _install_entry(version: str, vdir: Path) -> dict:
     log = vdir / "Game.log"
     exists = log.exists()
-    # The game writes "logbackups" (lower case) on current installs. Windows doesn't care, but Linux / Wine does.
+    # The game writes "logbackups" (lower case) on current installs. Windows doesn't care, Wine does.
     backups = next((b for b in (vdir / "LogBackups", vdir / "logbackups") if b.is_dir()), vdir / "LogBackups")
     return {
         "version": version,
@@ -45,34 +45,9 @@ def _install_entry(version: str, vdir: Path) -> dict:
     }
 
 
-def _linux_roots() -> list[Path]:
-    """StarCitizen folders inside Wine prefixes: the LUG Helper's and Lutris's default (~/Games/star-citizen),
-    any other prefix under ~/Games, $WINEPREFIX, ~/.wine and Steam/Proton prefixes. Anything else: add it under
-    Settings -> custom paths (the prefix, its drive_c, or the StarCitizen folder itself)."""
-    home = Path.home()
-    prefixes = [Path(os.environ["WINEPREFIX"])] if os.environ.get("WINEPREFIX") else []
-    prefixes += [home / "Games" / "star-citizen", home / ".wine"]
-    for pattern in ("Games/*", ".local/share/lutris/prefixes/*", ".steam/steam/steamapps/compatdata/*/pfx",
-                    ".local/share/Steam/steamapps/compatdata/*/pfx"):
-        try:
-            prefixes += sorted(home.glob(pattern))
-        except OSError:
-            continue
-    roots, seen = [], set()
-    for pre in prefixes:
-        sc = pre / "drive_c" / "Program Files" / RSI_FOLDER / "StarCitizen"
-        try:
-            if sc.is_dir() and sc not in seen:
-                seen.add(sc)
-                roots.append(sc)
-        except OSError:
-            continue
-    return roots
-
-
 def find_installs(custom_paths: list[str] | None = None) -> list[dict]:
-    roots: list[Path] = [] if os.name == "nt" else _linux_roots()
-    for drive in (_drives() if os.name == "nt" else []):
+    roots: list[Path] = []
+    for drive in _drives():
         for base in (Path(drive) / RSI_FOLDER,
                      Path(drive) / "Program Files" / RSI_FOLDER,
                      Path(drive) / "Program Files (x86)" / RSI_FOLDER):

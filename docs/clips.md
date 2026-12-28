@@ -56,7 +56,6 @@ Then:
 - **Length** (default 60 s) and **quality** are set from the dashboard. They're applied to OBS's **Simple** output mode
   (OBS: Settings -> Output -> Output Mode). In **Advanced** mode, quality stays as set in OBS; only the length is
   changed.
-- **Linux:** the same works, except the global hotkey. Set one in OBS instead: Settings -> Hotkeys -> "Save Replay".
 
 ## Stream overlays (app/static/obs.html, obs.js)
 For streamers: four see-through overlays for an OBS **Browser** source, listed with Copy buttons on the Clips tab:
@@ -86,8 +85,7 @@ page for previewing in a browser.
 - **obs-websocket v5:**
   - Hello (op 0) -> Identify (op 1) with `auth_string()`, which is base64(sha256(base64(sha256(password + salt)) + challenge)) and is tested against the protocol docs' example -> Identified (op 2).
   - Requests are op 6, responses op 7, events op 5. Subscribed to `Outputs` (1 << 6) for `ReplayBufferSaved` and `ReplayBufferStateChanged`.
-- **Port and password** come from `%APPDATA%\obs-studio\plugin_config\obs-websocket\config.json` (Linux:
-  `~/.config/obs-studio/...`). SC DataLink never writes OBS's files.
+- **Port and password** come from `%APPDATA%\obs-studio\plugin_config\obs-websocket\config.json`. SC DataLink never writes OBS's files.
 - **The `Clips` thread owns the connection.** Saves from the hotkey, the API and automatic clips go through its queue.
   It checks the replay buffer every 5 s and restarts it if it was stopped while clips are on.
 - **Settings it sets** (`SetProfileParameter`): `RecRB=true`, `RecRBTime` = clip length, and in Simple mode

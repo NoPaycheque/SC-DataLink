@@ -139,7 +139,7 @@ class ControlWindow:
         self.grp_btns.pack(side="right")
         self._grp_mode = None
 
-        # --- FPS overlay toggle (Windows: PresentMon + RivaTuner / a window on top. Linux: MangoHud does this.)
+        # --- FPS overlay toggle (PresentMon + RivaTuner / a window on top)
         self.overlay = None
         if IS_WINDOWS:
             # --- FPS overlay toggle
@@ -202,11 +202,6 @@ class ControlWindow:
             if self.app.settings.get("fps_overlay"):
                 self.root.after(800, lambda: self._apply_overlay(True))
             self.root.after(2500, self._first_launch_rtss_prompt)
-        else:
-            ov = tk.Frame(wrap, bg=PANEL, padx=12, pady=8)
-            ov.pack(fill="x", pady=(10, 0))
-            tk.Label(ov, text="FPS counter: on Linux, use MangoHud (it draws inside the game)", bg=PANEL, fg=MUTED,
-                     font=("Segoe UI", 9), anchor="w", justify="left", wraplength=330).pack(anchor="w")
 
         # --- updates
         up = tk.Frame(wrap, bg=PANEL, padx=12, pady=8)

@@ -19,7 +19,7 @@ import shutil
 import subprocess
 import webbrowser
 
-from .osinfo import IS_WINDOWS, child_env
+from .osinfo import IS_WINDOWS
 
 try:
     import ctypes.wintypes as wt
@@ -42,23 +42,8 @@ def _exe_from_command(cmd: str) -> str | None:
     return m.group(1) if m else None
 
 
-# Linux: the usual browser commands (distro packages); the first one found on PATH per name is listed.
-LINUX_BROWSERS = [("Firefox", "firefox"), ("LibreWolf", "librewolf"), ("Google Chrome", "google-chrome"),
-                  ("Google Chrome", "google-chrome-stable"), ("Chromium", "chromium"), ("Chromium", "chromium-browser"),
-                  ("Brave", "brave-browser"), ("Brave", "brave"), ("Microsoft Edge", "microsoft-edge"),
-                  ("Vivaldi", "vivaldi"), ("Opera", "opera"), ("Zen Browser", "zen-browser")]
-
-
 def installed() -> list[dict]:
-    """[{name, path}] of the installed browsers, without duplicates: the ones Windows lists, or on Linux the
-    usual browser commands found on PATH."""
-    if not IS_WINDOWS:
-        found = {}
-        for name, cmd in LINUX_BROWSERS:
-            path = shutil.which(cmd)
-            if path and name not in found:
-                found[name] = {"name": name, "path": path}
-        return sorted(found.values(), key=lambda b: b["name"].lower())
+    """[{name, path}] of the browsers Windows lists, without duplicates."""
     if winreg is None:
         return []
     found: dict[str, dict] = {}
@@ -149,22 +134,16 @@ def open_url(url: str, browser: str = ""):
     or no longer installed. Always as the normal user, never as administrator."""
     if browser and os.path.isfile(browser):
         try:
-            if IS_WINDOWS and is_admin():
+            if is_admin():
                 started = run_as_user(f'"{browser}" "{url}"')
             else:
-                started = bool(subprocess.Popen([browser, url], env=child_env(), start_new_session=not IS_WINDOWS))
+                started = bool(subprocess.Popen([browser, url]))
             if started:
                 return
         except OSError:
             pass
         log.warning("couldn't start %s - opening the default browser instead", browser)
-    if not IS_WINDOWS:
-        try:   # xdg-open, with the bundled libraries kept out of the browser's way (osinfo.child_env)
-            subprocess.Popen(["xdg-open", url], env=child_env(), start_new_session=True)
-            return
-        except OSError:
-            pass
-    elif is_admin():
+    if is_admin():
         try:
             subprocess.Popen(["explorer.exe", url])  # explorer hands it to the regular, non-elevated shell
             return

@@ -19,7 +19,7 @@ works offline and keeps your builds on your PC.
 - **The header** shows the ship's size, career, role and crew, its hull, speed, cargo and fuel, and where to buy or
   rent it.
 - **The summary bar** stays at the top while you scroll: alpha (one shot of every pilot gun), pilot DPS, turret DPS,
-  missiles and their damage, shield HP and regen, power draw against output, quantum speed, and the pilot guns' damage
+  missiles and their damage, shield HP and regen, power made against what everything together wants, quantum speed, and the pilot guns' damage
   split (physical / energy / distortion). Each total shows the change from the stock loadout.
 - **Weapons on the left** (pilot guns, each turret, missile racks), **components on the right** (shields, power
   plants, coolers, quantum drive, radar). Each part is a card: size and grade, name and maker, its main number (DPS,
@@ -28,8 +28,10 @@ works offline and keeps your builds on your PC.
   parts only on their own ship), strongest first, with the change each one makes and where it's sold. Type to filter
   it. A missile rack card has its missiles inside it: click the rack to change the rack, or the missiles to change
   them.
-- **Power** is the draw of the parts listed against what the power plants make. Other systems (thrusters, life
-  support) draw too, so treat it as a guide, not the game's own power screen.
+- **Power** works like the ship's own power screen: the power plants make a number of segments, and you decide who gets
+  them. Click a segment to set a system, or start from **Balanced, Fight, Get away, Travel** or **Low signature**. You see
+  what each split does: shield health and regen, how much of their power the guns get, cooling made against cooling needed.
+  Your split is saved with the build and is part of the build code. It only plans: it never touches your ship's power.
 - **Builds:** *Save build* keeps it in your data folder. *Copy build code* gives a short code (`SCDL1:...`) to paste
   in Discord; *Paste a code* opens one. Nothing is shared any other way.
 - **The numbers are community data,** so a new patch can change things before the data catches up. The tab says which
@@ -47,6 +49,18 @@ works offline and keeps your builds on your PC.
   use their published result, like the mining data.
 - We don't copy other loadout sites' data either (no API, their own terms).
 
+## Power: how it's worked out (app/static/power.js)
+- **Several power plants don't add up.** Each gives an equal share of its output plus its size for every other plant: two
+  24-segment size 3 plants make 30, not 48. This matches the wiki's own total on every ship whose plants are listed.
+- **Only so many shield generators run at once** (two, on nearly every ship). Others are spares, so they aren't in the totals.
+- **The guns share a pool** that belongs to the ship: the Hammerhead's 24 guns want 21.6 segments and share 10.
+- **Each part has a minimum.** Below it, it's off. Between the minimum and full, shields and coolers give their share of the
+  output times the step's factor from the game's data (0.7, 0.85, 1). How the game combines the two isn't published, so
+  the numbers below full power are estimates.
+- **Cooling needed** is every segment used, plus those of the shields, radar, drive, life support and tools again: the wiki's
+  own sum, matched on all ships.
+- Thrusters, life support and tools aren't parts you can change here, so their needs come from the ship's record (`pwr.own`).
+
 ## Updating the data each patch
 - `tools/update_ship_data.py` reads the wiki's item lists (guns, missiles, racks, shields, power plants, coolers,
   quantum drives, radars) and every vehicle's page (~320 requests, one at a time with a pause) and writes
@@ -60,12 +74,12 @@ works offline and keeps your builds on your PC.
 - `app/data/ships.json`: `{game_version, built, source, prices, ships: {class: ship}, items: {class: item}}`.
   - ship: `n` name, `m` maker, `role`, `career`, `size`, `ground`, `crew`, `hp`, `shp` (stock shields), `scm`, `max`,
     `boost`, `pitch`/`yaw`/`roll`, `cargo`, `hfuel`, `qfuel`, `pgen`, `dps` (the wiki's stock totals), `pt` (port
-    tags), `buy`/`rent` (`[shop, system, aUEC]`), `slots`.
+    tags), `pwr` (`guns` pool, `shields` that run at once, `own` systems' segments), `buy`/`rent` (`[shop, system, aUEC]`), `slots`.
   - slot: `id` (the wiki's port path), `g` group (Pilot, a turret, Missiles, Components), `l` label, `k` kind (gun,
     rack, shield, power, cooler, qd, radar), `s` [min, max] size, `i` stock part, `lock` (can't be changed), `pf` (a turret
     the pilot can slave: counted in pilot DPS, as on the wiki), `pt` (port tags); racks also `mi` stock missile, `mc` count, `ms` missile size.
   - item: `k`, `n`, `s` size, `m` maker, `g` grade, `c` class, `tags` (only fits ports with these tags), `pw` power
-    draw, `buy`; guns `wt`, `dmg` per type, `alpha`, `dps`, `rpm`, `rng`, `spd`, `ammo`; missiles `dmg`, `sig`,
+    at full, `pr` ([fewest segments, most, [[from, output factor], ...]]), `buy`; guns `wt`, `dmg` per type, `alpha`, `dps`, `rpm`, `rng`, `spd`, `ammo`; missiles `dmg`, `sig`,
     `lock`, `spd`, `rng`; racks `mc`, `ms`; shields `hp`, `regen`, `delay`, `down`; power `gen`; coolers `cool`;
     quantum drives `qspd` (Mm/s), `spool`, `cd`, `fuel`.
 - `ShipData`: loads the bundled file or the newer cached one; `refresh()` / `refresh_later()`.

@@ -148,7 +148,7 @@ CUSTOM_RE = re.compile(r"^\s*([A-Za-z_][\w.]{1,80})\s*=?\s*([^\s;=]{1,120})\s*$"
 
 
 def cfg_path(install_dir: str | Path) -> Path:
-    """USER.cfg in an install folder, whatever its case (Linux / Wine is case sensitive)."""
+    """USER.cfg in an install folder, whatever its case (Wine is case sensitive)."""
     d = Path(install_dir)
     try:
         for p in d.iterdir():

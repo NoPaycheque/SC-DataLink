@@ -53,11 +53,7 @@ Full details: **[docs/terms-of-service.md](docs/terms-of-service.md)** and **[do
 
 The app updates itself. Each update is signed, and an update is only installed if its signature checks out.
 
-### Linux
-**Not supported.** Star Citizen isn't a Linux game: it runs inside a Wine / Proton prefix, and SC DataLink is a Windows
-app like the game. Releases carry only the Windows exe, and SC DataLink never installs itself into your prefix. If you
-want to experiment, you can run the exe in your own prefix, or try the unsupported `./build.sh`, which builds a native
-AppImage. Neither is tested. See **[docs/linux.md](docs/linux.md)**.
+SC DataLink is a Windows app, and so are its releases.
 
 ## What's inside
 | Tab | What it shows |
@@ -69,7 +65,8 @@ AppImage. Neither is tested. See **[docs/linux.md](docs/linux.md)**.
 | Economy | Where your money goes: purchases, your balance (read off the mobiGlas), claims, repairs and refuels, other income, what each of your ships has cost you in losses and claims, contracts |
 | Blueprints | What you have of all 1,700 or so, what's missing, the recipe, and which contracts can award it |
 | Performance | Game CPU and RAM, FPS per level, system info, switches for the FPS counter and live charts |
-| Shipyard | A ship builder: pick a ship, swap guns, missiles and components, and see DPS, alpha, shields, power and quantum speed change against stock. Only parts that fit are offered, with the cheapest shop for each. Save builds on your PC or copy a build code for Discord. Community data from the Star Citizen Wiki, never the game's files |
+| Shipyard | A ship builder: pick a ship, swap guns, missiles and components, and see DPS, alpha, shields and quantum speed change against stock. **Share out the power** like on the ship's own screen, with presets for fighting, travel and staying quiet. Only parts that fit are offered, with the cheapest shop for each. Save builds on your PC or copy a build code for Discord. Community data from the Star Citizen Wiki, never the game's files |
+| Quantum | **Plan stops in empty space** ("jump toward HUR-L4, stop with 6.2 Gm left"), ways **around places you'd rather avoid**, and quiet spots off the usual lines. With the game's telemetry on, it counts you down to each stop |
 | Industry | **Hauling** routes from your contracts, the best **trade** runs, refinery and rental **timers**, **where you left your items**, what it costs to **re-gear** after a death, and which laser breaks a rock |
 | Career | Your **last session** on one page, hours and records from every old log, whether each ship **earns its keep**, **graded landings**, what your deaths have in common, and crashes explained |
 | Mining | Signature decoding, the group mining tally, what spawns where and the ore finder |

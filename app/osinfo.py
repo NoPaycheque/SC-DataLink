@@ -1,47 +1,21 @@
 # Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
-"""Which OS we run on, and the few things that differ between Windows and Linux (docs/linux.md).
-
-Linux runs the same app: the log reader, the dashboard, group sightings, the economy. Windows-only parts are switched off
-there: the FPS counter (PresentMon / RivaTuner - Linux players use MangoHud), Windows OCR (screen reading) and
-self-installing updates (on Linux it tells you about a new version instead).
-"""
+"""Windows helpers: opening a folder, and where the data folder goes. SC DataLink is a Windows app; IS_WINDOWS only keeps
+the modules importable elsewhere (reading the code, running a test)."""
 from __future__ import annotations
 
 import os
-import subprocess
 import sys
 from pathlib import Path
 
 IS_WINDOWS = sys.platform == "win32"
-IS_LINUX = sys.platform.startswith("linux")
 
 
 def open_path(path) -> None:
-    """Open a file or folder in the desktop's file manager (Windows: its shell; Linux: xdg-open).
-    os.startfile only exists on Windows - calling it there raises AttributeError, which is why the app
-    goes through here (docs/linux.md)."""
-    if IS_WINDOWS:
-        os.startfile(str(path))  # type: ignore[attr-defined]
-    else:
-        subprocess.Popen(["xdg-open", str(path)], env=child_env())
+    """Open a file or folder in Explorer or its own program."""
+    os.startfile(str(path))  # type: ignore[attr-defined]
 
 
 def data_root() -> Path:
-    """Where the app's data folder goes: %LOCALAPPDATA% on Windows, $XDG_DATA_HOME (~/.local/share) on Linux."""
-    if IS_WINDOWS:
-        return Path(os.environ.get("LOCALAPPDATA") or str(Path.home()))
-    return Path(os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share"))
-
-
-def child_env() -> dict:
-    """Environment for programs we start (browser, xdg-open). A PyInstaller build on Linux points LD_LIBRARY_PATH
-    at its own bundled libraries; a browser started with that can crash, so the original value is put back."""
-    env = dict(os.environ)
-    if IS_LINUX and getattr(sys, "frozen", False):
-        orig = env.pop("LD_LIBRARY_PATH_ORIG", None)
-        if orig is not None:
-            env["LD_LIBRARY_PATH"] = orig
-        else:
-            env.pop("LD_LIBRARY_PATH", None)
-    return env
+    """Where the app's data folder goes: %LOCALAPPDATA%."""
+    return Path(os.environ.get("LOCALAPPDATA") or str(Path.home()))

@@ -25,7 +25,7 @@ SC DataLink is licensed under the Apache License 2.0 (see `LICENSE` and `NOTICE`
 
 **comtypes** (MIT License, https://github.com/enthought/comtypes): Windows speech for push-to-talk commands.
 
-**Data:** the mining spawn data (`app/data/mining.json`) and the Shipyard's ship and part data (`app/data/ships.json`) come from the [Star Citizen Wiki API](https://api.star-citizen.wiki) (please credit api.star-citizen.wiki; non-commercial use). Shop prices in the Shipyard are [UEX Corp](https://uexcorp.space)'s, as relayed by the wiki. Thank you.
+**Data:** the mining spawn data (`app/data/mining.json`) and the Shipyard's ship and part data (`app/data/ships.json`), and the starmap positions (`app/data/starmap.json`, from [its published game data](https://github.com/StarCitizenWiki/scunpacked-data)) come from the [Star Citizen Wiki API](https://api.star-citizen.wiki) (please credit api.star-citizen.wiki; non-commercial use). Shop prices in the Shipyard are [UEX Corp](https://uexcorp.space)'s, as relayed by the wiki. Thank you.
 
 **Not bundled:**
 - **RivaTuner Statistics Server** (© Unwinder / Guru3D) is installed from Microsoft's winget catalogue only if the user agrees. It is not distributed with SC DataLink.

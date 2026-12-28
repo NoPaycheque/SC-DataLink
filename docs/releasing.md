@@ -26,7 +26,7 @@
    - creates the GitHub release with the exe and the manifest, using the CHANGELOG section as the body.
 7. **Optional, `--required`:** every app installs this release automatically. Use it for fixes that matter to the whole group (e.g. wrong data being shared). From 0.17.7 an app waits until Star Citizen isn't running before installing it (`Companion._required_update`).
 
-**Linux:** not supported, and releases carry no Linux build. There is no Linux CI. `build.sh` is an unsupported experiment for people who want to try ([linux.md](linux.md)).
+**Windows only:** releases carry the exe and nothing else.
 
 Apps pick up a new release at their next hourly check. The download link for people is always `https://github.com/NoPaycheque/SC-DataLink/releases/latest`.
 

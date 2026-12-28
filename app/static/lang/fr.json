@@ -1,6 +1,6 @@
 {
- "name": "Français",
- "note": "A first draft, not checked by a native speaker. Better wording is welcome: docs/languages.md",
+ "name": "Français (draft)",
+ "note": "A starting point for the community, not checked by a native speaker: docs/languages.md",
  "text": {
   "Overview": "Vue d'ensemble",
   "Ship": "Vaisseau",

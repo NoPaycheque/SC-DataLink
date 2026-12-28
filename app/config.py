@@ -100,8 +100,6 @@ DEFAULT_SETTINGS = {
     "mqtt_on": False,           # publish the telemetry to an MQTT broker on this PC or home network (mqtt.py)
     "mqtt_host": "", "mqtt_port": 1883, "mqtt_user": "",
     "mqtt_password": "",        # a secret, like the passphrase
-    "discord_on": False,        # your Discord status, from Game.log only (discord_status.py)
-    "discord_app_id": "", "discord_ship": True, "discord_place": True,
     "language": "en",           # the dashboard's language: en, or a file in app/static/lang
     "phone_access": False,      # the Ship tab on a paired phone / tablet over the home network (phone.py)
     "phone_devices": [],        # paired phones: {id, hash (of its key), name, added, seen}. Never sent to any page

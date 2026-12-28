@@ -1,5 +1,5 @@
-"""0.29.0's larger additions: items, career, hauling, trade, timers, rocks, landings, alerts, voice, HUD, MQTT, Discord
-status, streamer mode, themes, player links and languages. Names in the made-up records are made up."""
+"""0.29.0's larger additions: items, career, hauling, trade, timers, rocks, landings, alerts, voice, HUD, MQTT,
+streamer mode, themes, player links and languages. Names in the made-up records are made up."""
 import json
 import re
 import socket
@@ -10,9 +10,9 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from app import career, discord_status, hud, industry, items, landings, mqtt, privacy, voice
+from app import career, hud, industry, items, landings, mqtt, privacy, voice
 from app.alerts import LIMITS, METRICS, clean_alerts, clean_limits
-from app.features import clean_css
+from app.features import FeatureMixin, clean_css
 from app.parsers import LineParser
 from app.phone import PHONE_GET
 from app.server import phone_request_allowed
@@ -299,14 +299,9 @@ class MqttTests(unittest.TestCase):
 
 
 class PrivacyTests(unittest.TestCase):
-    def test_discord_uses_the_log_only(self):
-        src = (APP / "features.py").read_text(encoding="utf-8").split("def _discord_info", 1)[1].split("\n    def ", 1)[0]
-        self.assertNotIn("telemetry", src.lower())
-        self.assertNotIn("_live_view", src)
-        a = discord_status.activity({"playing": True, "ship": "Drake Cutlass", "place": "Crusader", "since": 5}, True, False)
-        self.assertEqual(a, {"details": "Flying a Drake Cutlass", "timestamps": {"start": 5}})
+    def test_off_by_default(self):
         cfg = (APP / "config.py").read_text(encoding="utf-8")
-        for k in ("discord_on", "mqtt_on", "voice_control", "streamer_mode"):
+        for k in ("mqtt_on", "voice_control", "streamer_mode"):
             self.assertIn(f'"{k}": False', cfg)
 
     def test_streamer_mode_hides_who_and_where(self):
@@ -365,12 +360,29 @@ class LinkAndLanguageTests(unittest.TestCase):
             if "sctelemetry" not in p.parts:
                 self.assertNotIn("robertsspaceindustries.com/", p.read_text(encoding="utf-8"), p.name)      # the app never asks that site
 
+    def test_your_own_language_file(self):
+        class App(FeatureMixin):
+            def __init__(self, root):
+                self.root = root
+        with tempfile.TemporaryDirectory() as d:
+            a = App(Path(d))
+            self.assertEqual(set(a.languages()), {"de", "fr", "es"})
+            r = a.language_template()
+            f = Path(r["folder"]) / r["file"]
+            t = json.loads(f.read_text(encoding="utf-8"))
+            self.assertGreater(len(t["text"]), 80)
+            self.assertFalse(any(t["text"].values()))
+            (f.parent / "de.json").write_text('{"name": "Deutsch", "text": {"Ship": "Raumschiff", "x": 5}}', encoding="utf-8")
+            (f.parent / "it.json").write_text("not json", encoding="utf-8")
+            self.assertEqual(a.languages()["de"], "Deutsch")
+            self.assertEqual(a.language_file("de")["text"], {"Ship": "Raumschiff"})
+            self.assertNotIn("it", a.languages())
+            self.assertIsNone(a.language_file("../settings"))
+
     def test_languages(self):
-        js = (STATIC / "live.js").read_text(encoding="utf-8")
         for code in ("de", "fr", "es"):
             d = json.loads((STATIC / "lang" / f"{code}.json").read_text(encoding="utf-8"))
             self.assertGreater(len(d["text"]), 80)
-            self.assertIn(f"{code}:", js.split("const LANGS = {", 1)[1].split("}", 1)[0])
             self.assertFalse([v for v in d["text"].values() if "<" in v])
 
 

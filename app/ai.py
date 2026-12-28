@@ -37,7 +37,7 @@ SOURCES = ("https://huggingface.co/mlc-ai/", "https://raw.githubusercontent.com/
 # Help pages the helper may quote: the player-facing ones (not the developer notes).
 HELP_DOCS = ("README.md", "docs/settings-and-data.md", "docs/telemetry.md", "docs/clips.md",
              "docs/fps-and-overlay.md", "docs/mining.md", "docs/pc-advisor.md", "docs/sharing-and-relay.md",
-             "docs/intel.md", "docs/usercfg.md", "docs/terms-of-service.md", "docs/linux.md")
+             "docs/intel.md", "docs/usercfg.md", "docs/quantum.md", "docs/shipyard.md", "docs/terms-of-service.md")
 BRIEF_CHARS = 4500          # the notes for one question: a short read keeps answers quick, with room for the answer
 CHUNK_CHARS = 700
 UA = {"User-Agent": "SC-DataLink"}

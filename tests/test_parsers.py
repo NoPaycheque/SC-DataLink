@@ -1022,7 +1022,7 @@ class UpdaterTests(unittest.TestCase):
         self.assertIsNone(info["available"])
         self.assertIn("signature INVALID", info["status"])
 
-    @unittest.skipUnless(os.name == "nt", "Windows only")  # the Linux AppImage doesn't install updates itself
+    @unittest.skipUnless(os.name == "nt", "Windows only")
     def test_install_swaps_exe_and_rejects_bad_download(self):
         import sys as _sys
         exe = Path(self.tmp.name) / "SCDataLink.exe"
@@ -1420,9 +1420,9 @@ class ClipEventTests(StateTests):
         self.assertEqual(asked, [])                               # replaying old lines never saves clips
 
 
-class LinuxPathTests(unittest.TestCase):
+class WinePathTests(unittest.TestCase):
     def test_wine_prefix_as_custom_path(self):
-        # Linux players paste their Wine prefix (LUG Helper / Lutris: ~/Games/star-citizen) or its drive_c.
+        # Wine players paste their Wine prefix (LUG Helper / Lutris: ~/Games/star-citizen) or its drive_c.
         from app.game_paths import find_installs
         with tempfile.TemporaryDirectory() as d:
             live = Path(d, "star-citizen", "drive_c", "Program Files", "Roberts Space Industries", "StarCitizen", "LIVE")
@@ -1435,20 +1435,17 @@ class LinuxPathTests(unittest.TestCase):
                 self.assertTrue(found[0]["version"] in ("LIVE", "LIVE-CUSTOM1"), found[0]["version"])
 
     def test_lower_case_logbackups_folder(self):
-        # The game writes "logbackups" (lower case, seen on 4.10 and 5.0 installs). Wine keeps that case, and Linux
-        # file names are case-sensitive, so both spellings must be found.
+        # The game writes "logbackups" (lower case, seen on 4.10 and 5.0 installs). Wine keeps that case, so both
+        # spellings must be found.
         from app.game_paths import _install_entry
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "logbackups").mkdir()
             self.assertEqual(os.path.normcase(_install_entry("LIVE", Path(d))["backups"] or ""),
                              os.path.normcase(str(Path(d) / "logbackups")))
 
-    def test_data_folder_per_os(self):
+    def test_data_folder(self):
         from app import osinfo
-        if osinfo.IS_WINDOWS:
-            self.assertEqual(osinfo.data_root(), Path(os.environ.get("LOCALAPPDATA") or str(Path.home())))
-        else:
-            self.assertTrue(str(osinfo.data_root()).endswith(".local/share") or os.environ.get("XDG_DATA_HOME"))
+        self.assertEqual(osinfo.data_root(), Path(os.environ.get("LOCALAPPDATA") or str(Path.home())))
 
 
 class DataDirTests(unittest.TestCase):
@@ -1456,7 +1453,7 @@ class DataDirTests(unittest.TestCase):
         import os
         from app import config
         with tempfile.TemporaryDirectory() as tmp:
-            var = "LOCALAPPDATA" if os.name == "nt" else "XDG_DATA_HOME"     # see osinfo.data_root
+            var = "LOCALAPPDATA"
             old_env, old_cached = os.environ.get(var), config._DATA_DIR
             try:
                 os.environ[var] = tmp

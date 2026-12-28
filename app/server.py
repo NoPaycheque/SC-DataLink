@@ -351,6 +351,13 @@ def make_handler(app: "Companion"):
                 return self._json(app.voice_info())
             if path == "/api/links":
                 return self._json(app.links_info())
+            if path == "/api/quantum":
+                return self._json(app.quantum_info())
+            if path == "/api/languages":
+                return self._json({"languages": app.languages()})
+            if path.startswith("/lang/") and path.endswith(".json"):        # a translation, bundled or the player's own
+                d = app.language_file(unquote(path[len("/lang/"):-5]))
+                return self._json(d) if d else self.send_error(404)
             if path == "/api/themes":
                 return self._json({"themes": app.themes_list()})
             if path == "/api/ships_info":
@@ -403,6 +410,10 @@ def make_handler(app: "Companion"):
                 return self._json(app.industry_act(body))
             if path == "/api/career":                      # mark a moment, a bug report draft
                 return self._json(app.career_act(body))
+            if path == "/api/quantum":                     # the quantum planner: works out routes, keeps your areas and spots
+                return self._json(app.quantum_act(body if isinstance(body, dict) else {}))
+            if path == "/api/language_template":
+                return self._json(app.language_template())
             if path == "/api/theme_template":
                 return self._json(app.theme_template())
             if path == "/api/ship_builds":                 # save / delete a build (kept on this PC)

@@ -52,32 +52,6 @@ MINING_RESEND_S = 1800      # re-send our own mining records every 30 min (and w
 log = logging.getLogger("scdatalink")
 
 
-class NoRtss:
-    """Stands in for RtssManager where RivaTuner doesn't exist (Linux): nothing installed, nothing to do."""
-    available_version = None
-
-    def installed(self) -> bool:
-        return False
-
-    def info(self) -> dict:
-        return {"installed": False, "running": False, "busy": False, "update": None, "version": None,
-                "status": "RivaTuner is Windows only - on Linux, use MangoHud for an FPS counter"}
-
-    def ensure_running(self) -> bool:
-        return False
-
-    def stop(self, game_running: bool = False) -> int:
-        return 0
-
-    def maybe_check_update(self):
-        pass
-
-    def install(self):
-        pass
-
-    update = install
-
-
 class Companion(FeatureMixin):
     """The whole app minus the Tk window: builds every component, owns the threads, and backs the HTTP API.
 
@@ -192,7 +166,7 @@ class Companion(FeatureMixin):
         self._lock = threading.RLock()
         self.server = DashboardServer(self, int(self.settings.get("port")))
         self.fps = FrameMonitor(self.stop_event)
-        self.rtss = RtssManager(self.settings, self._mark_dirty) if IS_WINDOWS else NoRtss()
+        self.rtss = RtssManager(self.settings, self._mark_dirty)
         self.init_features()
         self.procmon = ProcessMonitor(self._game_status, self._sample, self.stop_event)
         self._followed_pid = None   # the game process we already matched the followed install to
@@ -227,7 +201,7 @@ class Companion(FeatureMixin):
         # starts on its own, PresentMon's --stop_existing_session replaces the old session instead - running
         # the cleanup then could race with and end the fresh session.)
         if not self.settings.get("fps_overlay"):
-            if IS_WINDOWS:   # PresentMon / ETW: Windows only (Linux players use MangoHud)
+            if IS_WINDOWS:   # PresentMon / ETW
                 threading.Thread(target=end_trace_session, name="TraceCleanup", daemon=True).start()
         elif (self.settings.get("overlay_mode") or "auto") != "window":
             self.rtss.ensure_running()  # RivaTuner must run to draw the in-game FPS
@@ -840,10 +814,8 @@ class Companion(FeatureMixin):
             changes["hud_items"] = [k for k in changes["hud_items"] if k in HUD_ITEMS] if isinstance(changes["hud_items"], list) else []
         if changes.get("hud_corner") and changes["hud_corner"] not in CORNERS[:4]:
             changes.pop("hud_corner")
-        if "language" in changes and changes["language"] not in ("en", "de", "fr", "es"):
+        if "language" in changes and changes["language"] != "en" and changes["language"] not in self.languages():
             changes.pop("language")
-        if "discord_app_id" in changes:
-            changes["discord_app_id"] = "".join(c for c in str(changes["discord_app_id"] or "") if c.isdigit())[:25]
         for k in ("mqtt_host", "mqtt_user", "mqtt_password"):
             if k in changes:
                 changes[k] = str(changes[k] or "").strip()[:128]
@@ -877,7 +849,7 @@ class Companion(FeatureMixin):
                                        for k, v in raw.items() if k in SHIP_LAYOUTS and isinstance(v, list)}
         for k in ("fight_clips", "fight_gunfire", "fight_markers", "tm_notices", "tm_notice_sound", "tm_voice", "tm_gpws",
                   "tm_land_view", "tm_voice_land", "tm_voice_combat", "tm_voice_qt", "tm_record", "streamer_mode",
-                  "voice_control", "mqtt_on", "discord_on", "discord_ship", "discord_place", "hud_on"):
+                  "voice_control", "mqtt_on", "hud_on"):
             if k in changes:
                 changes[k] = bool(changes[k])
         for k, lo, hi in (("clip_seconds", 10, 600), ("clip_delay", 5, 30), ("fight_foot_dmg", 2, 80),
@@ -1329,7 +1301,7 @@ class Companion(FeatureMixin):
         return advisor.open_target(key)
 
     def open_folder(self, which: str) -> dict:
-        target = {"session": self.store.dir, "data": self.root, "themes": self.themes_dir}.get(which, self.store.dir)
+        target = {"session": self.store.dir, "data": self.root, "themes": self.themes_dir, "languages": self.root / "languages"}.get(which, self.store.dir)
         try:
             open_path(target)
             return {"ok": True}

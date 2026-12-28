@@ -24,18 +24,17 @@ These docs are for whoever works on the code next, a person or an LLM. They expl
 | [usercfg.md](usercfg.md) | the game's USER.cfg settings on Settings → Performance: what the game accepts, how "applied / ignored" is read from Game.log |
 | [pc-advisor.md](pc-advisor.md) | Settings → PC advisor: the on-request PC scan, every check and why it matters |
 | [telemetry.md](telemetry.md) | Star Citizen 5.0's official game telemetry: the protocol, what the app uses it for, and CIG's terms for it (local only; game actions only one per click) |
+| [quantum.md](quantum.md) | the quantum planner: stops in empty space, ways around trouble, the countdown |
 | [industry.md](industry.md) | hauling, trade prices, timers, items, re-gearing, rocks and the blueprint collection |
 | [career.md](career.md) | the Career tab: what old logs add up to, landing grades, death patterns, explained crashes |
 | [alerts.md](alerts.md) | the player's own alerts, callout limits, and the braking warning |
 | [voice.md](voice.md) | push-to-talk commands, and why they're one action per press |
 | [hardware.md](hardware.md) | readings for Home Assistant and home cockpits over MQTT |
-| [discord.md](discord.md) | the Discord status, from Game.log only |
 | [themes.md](themes.md) | **the stylesheet guide** for players who want their own look, and the built-in looks |
 | [languages.md](languages.md) | translations of the dashboard |
 | [microsoft-store.md](microsoft-store.md) | what publishing in the Microsoft Store would take |
 | [local-api.md](local-api.md) | the read-only `GET /api/live` for other programs on the PC (VoiceAttack, Stream Deck scripts): what it returns, and why there's no way to send actions |
 | [clips.md](clips.md) | game clips through OBS's replay buffer: setup, automatic clips, the OBS WebSocket protocol |
-| [linux.md](linux.md) | Linux: not supported; the Wine prefix, the unsupported `build.sh` |
 | [releasing.md](releasing.md) | building, signing and publishing a release, and the antivirus-safe build |
 | [settings-and-data.md](settings-and-data.md) | adding a setting, or looking for where something is stored |
 | [testing.md](testing.md) | running and writing tests, replaying logs, testing safely next to the user's running app |

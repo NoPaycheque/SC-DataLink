@@ -37,6 +37,7 @@
   <button data-tab="clips">Clips</button>
   <span class="nav-g">Plan</span>
   <button data-tab="shipyard">Shipyard</button>
+  <button data-tab="quantum">Quantum</button>
   <button data-tab="industry">Industry</button>
   <button data-tab="mining">Mining</button>
   <button data-tab="blueprints">Blueprints</button>
@@ -385,6 +386,26 @@
   </section>
 
   <!-- BLUEPRINTS -->
+  <!-- QUANTUM: stops in empty space, ways around trouble (quantum.js, app/quantum.py) -->
+  <section id="tab-quantum" class="tab">
+    <div id="q-guide" class="card" hidden></div>
+    <div class="q-grid">
+      <div>
+        <div class="card"><div class="card-head"><h2>Plan a trip</h2></div>
+          <div class="form"><div class="q-two"><label>System <select id="q-system"></select></label><label>Ship <select id="q-ship"></select></label></div><label>Start at <select id="q-start"></select></label></div>
+          <div class="chips q-modes" id="q-modes"></div><div class="form" id="q-form"></div></div>
+        <div class="card" id="q-res" aria-live="polite"></div>
+      </div>
+      <div>
+        <div class="card q-mapcard"><div id="q-map"></div><div class="q-zoom"><button data-q="in" title="Zoom in" aria-label="Zoom in">+</button><button data-q="out" title="Zoom out" aria-label="Zoom out">&minus;</button><button data-q="fit" title="Whole system" aria-label="Whole system">&#x2922;</button></div></div>
+        <div class="q-side"><div class="card"><div class="card-head"><h2>Trouble areas</h2><button class="small-btn" data-q="zadd">Add on the map</button></div>
+          <p class="small muted" style="margin-top:0">Routes stay out of these. The list starts with likely ambush places: change it to what you've seen. It isn't live. SC DataLink doesn't know where other players are.</p><div id="q-zones"></div></div>
+        <div class="card"><div class="card-head"><h2>My spots</h2></div><div id="q-spots"></div></div></div>
+      </div>
+    </div>
+    <p class="muted small" id="q-src"></p>
+  </section>
+
   <!-- INDUSTRY: hauling, trade, timers, items, re-gearing, rocks (work.js, app/industry.py) -->
   <section id="tab-industry" class="tab">
     <datalist id="place-list"></datalist>
@@ -646,7 +667,7 @@
           <label>Look <select id="set-skin"></select></label>
           <div class="row"><button type="button" class="small-btn ghost" id="skin-new">Make my own look</button><button type="button" class="small-btn ghost" id="skin-reload">Reload it</button><span class="muted small" id="skin-msg"></span></div>
           <label>Colours <select id="set-theme" title="Kept in this browser, so a paired phone can have its own. OLED is true black: on an OLED screen those pixels switch off"></select></label>
-          <label>Language <select id="set-lang"></select></label>
+          <label>Language <span class="row"><select id="set-lang" title="Translations are made by the community"></select><button id="lang-new" type="button">Translate it yourself</button></span></label><p class="muted small" id="lang-msg"></p>
           <label>Open the dashboard in <select id="set-browser"><option value="">Windows' default browser</option></select>
             <button id="set-browser-try" type="button">Open a tab now</button></label>
           <label title="So a copy left running after you quit the game doesn't keep showing you as online to your group">Close SC DataLink after this many minutes without Star Citizen (0 = never)
@@ -742,11 +763,7 @@
       </div>
       <div class="card">
         <div class="card-head"><h2>Streaming and privacy</h2></div>
-        <div class="form"><label class="toggle"><input type="checkbox" id="set-streamer"> streamer mode: hide my name, group code, server names and money here and in the overlays</label>
-          <label class="toggle"><input type="checkbox" id="set-discord"> show what I'm flying in my Discord status <span class="muted small" id="discord-state"></span></label>
-          <label>Discord application id <input type="text" id="set-discord-id" inputmode="numeric" placeholder="from discord.com/developers"></label>
-          <div class="row"><label class="toggle"><input type="checkbox" id="set-discord-ship"> the ship</label><label class="toggle"><input type="checkbox" id="set-discord-place"> whose space I'm in</label></div></div>
-        <p class="muted small">The Discord status uses Game.log only. The game's telemetry never leaves this PC.</p>
+        <div class="form"><label class="toggle"><input type="checkbox" id="set-streamer"> streamer mode: hide my name, group code, server names and money here and in the overlays</label></div>
       </div>
       <div class="card">
         <div class="card-head"><h2>Home cockpit and smart lights</h2><span class="muted small" id="mqtt-state"></span></div>
@@ -896,5 +913,6 @@
 <script src="/static/app.js"></script>
 <script src="/static/live.js"></script>
 <script src="/static/work.js"></script>
+<script src="/static/quantum.js"></script>
 </body>
 </html>

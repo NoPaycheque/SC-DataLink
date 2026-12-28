@@ -1,9 +1,10 @@
 # Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
-"""The parts of Companion (core.py) behind the Industry, Career and Blueprints tabs, voice control, home hardware, the
-Discord status and themes. A mixin, so core.py stays about the log, the telemetry and the app's life cycle."""
+"""The parts of Companion (core.py) behind the Industry, Career and Blueprints tabs, voice control, home hardware
+and themes. A mixin, so core.py stays about the log, the telemetry and the app's life cycle."""
 from __future__ import annotations
 
+import json
 import logging
 import re
 import time
@@ -12,7 +13,6 @@ from datetime import datetime, timezone
 from .career import JsonLog, death_patterns, issue_draft, merge_career, ship_worth
 from .clips import Hotkey, list_videos, parse_hotkey
 from .config import resource_path
-from .discord_status import DiscordStatus
 from .economy import summarize
 from .industry import Industry, Places, UexPrices, can_break, lots_from_contracts, plan, routes
 from .items import merge_items, place_name
@@ -21,17 +21,32 @@ from .mqtt import MqttPublisher
 from .osinfo import IS_WINDOWS
 from .parsers.common import pretty_item, ts_epoch
 from .ships import merge_ships
+from .quantum import QuantumBook, Starmap, StarmapData, after_stop, around, describe, dist, quiet, reach, system_path
 from .shipyard import CraftData
 from .voice import VoiceControl, available, phrases_for
 
 log = logging.getLogger(__name__)
 THEME_RE = re.compile(r"[a-z0-9][a-z0-9 _-]{0,39}", re.I)
 MAX_THEME_BYTES = 200_000
+LANG_RE = re.compile(r"[a-z]{2}(-[A-Za-z]{2,4})?|my-language")
+
+
+def _language(p) -> dict | None:
+    """A translation file: {"name", "text": {English: translation}}. Text only; the page puts it in as text, never HTML."""
+    try:
+        d = json.loads(p.read_bytes()[:500_000].decode("utf-8-sig"))
+        text = {str(k)[:300]: v[:300] for k, v in d["text"].items() if isinstance(v, str)}
+        return {"name": str(d.get("name") or p.stem)[:40], "text": text}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
 
 
 class FeatureMixin:
     def init_features(self):
         self.craft_data = CraftData(self.root / "craft_data.json")
+        self.starmap_data = StarmapData(self.root / "starmap_data.json")
+        self.quantum_book = QuantumBook(self.root / "quantum.json")
+        self._starmap: tuple | None = None
         self.industry = Industry(self.root / "industry.json")
         self.uex = UexPrices(self.root)
         self.landing_log = JsonLog(self.root / "landings.json", 400)
@@ -41,15 +56,12 @@ class FeatureMixin:
         self.voice = VoiceControl(self.settings, self.actions.press, self._voice_note)      # reached only from the talk key
         self._voice_key: Hotkey | None = None
         self.mqtt = MqttPublisher(self.stop_event, self._mqtt_config, self._live_view)
-        self.discord = DiscordStatus(self.stop_event, self._discord_config, self._discord_info)
         self.themes_dir = self.root / "themes"
         self.state.timers_view = self.industry.timers
 
     def start_features(self):
         self.mqtt.start()
         self.sync_voice_key()
-        if IS_WINDOWS:
-            self.discord.start()
 
     def scan_done(self):
         """The old logs are indexed: blueprints they name that the app never saw arrive join the collection."""
@@ -105,29 +117,14 @@ class FeatureMixin:
         table = phrases_for(self.settings.get("voice_phrases"))
         return {"problem": available() if IS_WINDOWS else "Windows only", "phrases": sorted(table.items()), "last": self.voice.last}
 
-    # ---------------------------------------------------------------- hardware and Discord
+    # ---------------------------------------------------------------- hardware
     def _mqtt_config(self) -> dict:
         s = self.settings
         return {"on": bool(s.get("mqtt_on")), "host": s.get("mqtt_host") or "", "port": s.get("mqtt_port") or 1883,
                 "user": s.get("mqtt_user") or "", "password": s.get("mqtt_password") or ""}
 
-    def _discord_config(self) -> dict:
-        s = self.settings
-        return {"on": bool(s.get("discord_on")), "app_id": s.get("discord_app_id") or "",
-                "ship": bool(s.get("discord_ship")), "place": bool(s.get("discord_place"))}
-
-    def _discord_info(self) -> dict:
-        """From Game.log only: a Discord status leaves the PC, so nothing from the game's own feed belongs in it."""
-        cur = self.servers.current_info()
-        ship = None
-        if cur:
-            with self.servers.lock:
-                ship = (self.servers.live_ships.current() or {}).get("ship")
-        return {"playing": bool(cur), "ship": ship, "place": self.state.location.get("jurisdiction"),
-                "since": ts_epoch(cur["start"]) if cur else None}
-
     def links_info(self) -> dict:
-        return {"mqtt": self.mqtt.status, "discord": self.discord.status if IS_WINDOWS else "Windows only"}
+        return {"mqtt": self.mqtt.status}
 
     # ---------------------------------------------------------------- industry
     def _places(self) -> Places:
@@ -282,6 +279,162 @@ class FeatureMixin:
                 "kills": kills, "blueprints": bps, "landings": len(lands), "clips": clips,
                 "best": {k: best[k] for k in ("grade", "sink", "ship", "place")} if best else None,
                 "deaths": [c["clues"][:1] for c in cards], "at": datetime.now(timezone.utc).isoformat()}
+
+    # ---------------------------------------------------------------- quantum planner (docs/quantum.md, this PC only)
+    def starmap(self) -> Starmap:
+        d = self.starmap_data.data
+        if self._starmap is None or self._starmap[0] is not d:
+            self._starmap = (d, Starmap(d))
+        return self._starmap[1]
+
+    def _drives(self) -> list[dict]:
+        """Ships with their stock drive: speed in Mm/s, and how far a full tank goes in Gm."""
+        d, out = self.ship_data.data, []
+        for cls, s in (d.get("ships") or {}).items():
+            q = next((d["items"].get(x.get("i")) for x in s.get("slots") or [] if x["k"] == "qd"), None)
+            if q and q.get("qspd"):
+                out.append({"c": cls, "n": s["n"], "speed": q["qspd"], "range": round(s["qfuel"] / q["fuel"], 1) if q.get("fuel") and s.get("qfuel") else None})
+        return sorted(out, key=lambda x: x["n"])
+
+    def quantum_here(self) -> dict | None:
+        """Where you are, as far as the starmap goes: the game's own telemetry when it's on, else the log's last arrival."""
+        view = self._live_view() or {}
+        hit = self.starmap().where((view.get("me") or {}).get("where") or [])
+        place = self._place_now() if not hit else None
+        if place:
+            for s in self.starmap().systems:
+                p = self.starmap().find(s, place)
+                if p:
+                    hit = (s, p)
+                    break
+        return {"system": hit[0], "place": hit[1].name} if hit else None
+
+    def quantum_info(self) -> dict:
+        """GET /api/quantum"""
+        self.starmap_data.refresh_later()
+        sm = self.starmap()
+        with self.servers.lock:
+            flying = (self.servers.live_ships.current() or {}).get("class")
+        return {"game_version": self.starmap_data.version, "here": self.quantum_here(), "flying": flying, "ships": self._drives(),
+                "zones": self.quantum_book.zones, "spots": self.quantum_book.spots,
+                "systems": {s: [{"n": p.name, "k": p.kind, "x": round(p.pos[0], 4), "y": round(p.pos[1], 4), "z": round(p.pos[2], 4), "m": p.major}
+                                for p in ps] for s, ps in sm.systems.items()}}
+
+    def quantum_act(self, b: dict) -> dict:
+        """POST /api/quantum: {do: reach | around | quiet | route | after | keep}. Plans only; nothing reaches the game."""
+        sm, do = self.starmap(), str(b.get("do") or "")
+        if do == "keep":
+            self.quantum_book.keep(b.get("zones"), b.get("spots"))
+            return {"ok": True, "zones": self.quantum_book.zones, "spots": self.quantum_book.spots}
+        system = str(b.get("system") or "")
+        if system not in sm.systems:
+            return {"ok": False, "error": "Pick a system first."}
+
+        def point(v, sy=system):
+            if not isinstance(v, dict):
+                return None
+            if v.get("place"):
+                p = sm.find(sy, str(v["place"]))
+                return p.pos if p else None
+            try:
+                xyz = tuple(float(v.get(k) or 0) for k in "xyz")
+            except (TypeError, ValueError):
+                return None
+            return xyz if all(abs(c) < 500 for c in xyz) else None
+
+        def legs(rows):
+            out = []
+            for r in rows[:8] if isinstance(rows, list) else []:
+                p = sm.find(system, str(r.get("to") or "")) if isinstance(r, dict) else None
+                if not p:
+                    return None
+                try:
+                    out.append((p, None if r.get("left") in (None, "") else float(r["left"])))
+                except (TypeError, ValueError):
+                    return None
+            return out
+
+        start = point(b.get("start"))
+        if not start:
+            return {"ok": False, "error": "Say where you start: pick a place from the list."}
+        drive = next((d for d in self._drives() if d["c"] == b.get("ship")), None)
+        zones = self.quantum_book.active(sm, system)
+        page = lambda jumps, sy=system, z=None: describe(sm, sy, jumps, zones if z is None else z, drive)     # noqa: E731
+        if do == "reach":
+            spot = point(b.get("spot"))
+            if not spot:
+                return {"ok": False, "error": "Click a spot on the map first."}
+            ways = [{**page(w["jumps"]), "miss": round(w["miss"], 2), "slip": round(w["slip"], 2)} for w in reach(sm, system, start, spot, zones)]
+            ways.sort(key=lambda w: (w.get("fuel") or 0) > 100)
+            return {"ok": True, "ways": ways, "error": None if ways else "Two jumps can't reach that spot from here. Points outside the ring of planets and stations often can't be reached: try one further in."}
+        if do == "quiet":
+            ways = [page(w["jumps"]) for w in quiet(sm, system, start, zones)]
+            ways.sort(key=lambda w: (w.get("fuel") or 0) > 100)
+            return {"ok": True, "ways": ways, "error": None if ways else "Nothing quiet within two jumps from here."}
+        if do == "route":
+            rows = legs(b.get("legs"))
+            if not rows:
+                return {"ok": False, "error": "Add a jump: pick where to jump toward."}
+            return {"ok": True, "ways": [page(sm.route(system, start, rows))]}
+        if do == "after":                                      # a stop came out a little off: the rest of the plan from there
+            done, rest, spot = legs([b.get("done")]), legs(b.get("rest")), point(b.get("spot"))
+            if not done or done[0][1] is None or rest is None:
+                return {"ok": False, "error": "No stop to go on from."}
+            jumps = after_stop(sm, system, start, done[0][0], done[0][1], rest, spot)
+            r = {"ok": True, "jumps": page(jumps)["jumps"] if jumps else []}
+            if spot and jumps:
+                r["miss"] = round(dist(jumps[-1]["end"], spot), 2)
+            return r
+        if do == "around":
+            goal = b.get("goal") if isinstance(b.get("goal"), dict) else {}
+            to = str(goal.get("system") or system)
+            path = system_path(sm, system, to) if to in sm.systems else None
+            last = sm.find(to, str(goal.get("place") or "")) if path else None
+            if not last:
+                return {"ok": False, "error": "Pick where you want to go."}
+            parts, at = [], start
+            for i, sy in enumerate(path):
+                end = last if i == len(path) - 1 else sm.find(sy, f"{path[i + 1]} Gateway")
+                if dist(at, end.pos) < 0.5:
+                    ways = {"direct": {"jumps": [sm.jump(sy, at, end, None)], "hits": []}, "ways": [], "inside": []}
+                else:
+                    ways = around(sm, sy, at, end, self.quantum_book.active(sm, sy))
+                z = self.quantum_book.active(sm, sy)
+                parts.append({"system": sy, "to": end.name, "inside": ways["inside"], "direct": {**page(ways["direct"]["jumps"], sy, z), "direct": True},
+                              "ways": [{**page(w["jumps"], sy, z), "angle": round(w["angle"])} for w in ways["ways"]]})
+                if i < len(path) - 1:
+                    at = sm.find(path[i + 1], f"{sy} Gateway").pos
+            return {"ok": True, "parts": parts}
+        return {"ok": False, "error": "Unknown request."}
+
+    # ---------------------------------------------------------------- languages (docs/languages.md)
+    def languages(self) -> dict:
+        """{code: name}: the bundled translations, and the player's own files in the data folder's "languages" folder.
+        A file of your own with the same code wins, so a translation can be tried without building the app."""
+        out = {}
+        for folder in (resource_path("app", "static", "lang"), self.root / "languages"):
+            for p in sorted(folder.glob("*.json")):
+                d = _language(p)
+                if d and LANG_RE.fullmatch(p.stem):
+                    out[p.stem] = d["name"]
+        return out
+
+    def language_file(self, code: str) -> dict | None:
+        if not LANG_RE.fullmatch(code or ""):
+            return None
+        return _language(self.root / "languages" / f"{code}.json") or _language(resource_path("app", "static", "lang", f"{code}.json"))
+
+    def language_template(self) -> dict:
+        """POST /api/language_template: a file with every English text and nothing beside it, ready to translate."""
+        folder = self.root / "languages"
+        folder.mkdir(parents=True, exist_ok=True)
+        texts = {}
+        for p in sorted(resource_path("app", "static", "lang").glob("*.json")):
+            texts.update(dict.fromkeys((_language(p) or {"text": {}})["text"], ""))
+        dst = folder / "my-language.json"
+        if not dst.exists():
+            dst.write_text(json.dumps({"name": "My language", "by": "", "text": texts}, ensure_ascii=False, indent=1), encoding="utf-8")
+        return {"ok": True, "folder": str(folder), "file": dst.name}
 
     # ---------------------------------------------------------------- the player's own themes (docs/themes.md)
     def themes_list(self) -> list[str]:

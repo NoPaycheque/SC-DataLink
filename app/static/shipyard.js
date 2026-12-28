@@ -7,6 +7,8 @@
 // scrolling; weapons on the left (pilot guns, each turret, missiles), components on the right. Each part is a card;
 // clicking it opens a list of what else fits there, with each option's number and the change it makes.
 
+import { PRESETS, effects, give, powerModel, preset, refit } from "./power.js";
+
 let U = null;                 // the dashboard's helpers: { $, html, esc, post, toast }
 let D = null;                 // { ships: {class: ship}, items: {class: item}, game_version, built, ... }
 let info = null;              // /api/ships_info: current ship, builds
@@ -17,6 +19,7 @@ const MISSILE = ".missile";   // a rack's missiles are kept as "<rack slot id>.m
 const COMP_ORDER = ["shield", "power", "cooler", "qd", "radar"];
 const COMP_TITLE = { shield: "Shields", power: "Power plants", cooler: "Coolers", qd: "Quantum drive", radar: "Radar" };
 const n0 = (v) => (v == null || isNaN(v) ? "-" : Math.round(v).toLocaleString());
+let pips = null, pipMode = "even";      // the power screen: {group: segments}, and the preset it follows ("own": set by hand)
 const n1 = (v) => (v == null || isNaN(v) ? "-" : (Math.round(v * 10) / 10).toLocaleString());
 const esc = (s) => U.esc(s == null ? "" : String(s));
 
@@ -119,8 +122,10 @@ function pickShip(cls, build) {
   shipCls = cls; ship = D.ships[cls];
   localStorage.setItem("scdl-sy-ship", cls);
   fit = stockFit(ship);
-  buildId = null; buildName = "";
+  buildId = null; buildName = ""; pips = null; pipMode = "even";
   if (build) {
+    if (build.power && typeof build.power === "object") { pips = { ...build.power }; pipMode = "own"; }
+    else if (PRESETS[build.power]) pipMode = build.power;
     for (const [k, v] of Object.entries(build.slots || {})) if (k in fit) fit[k] = v;
     buildId = build.id || null; buildName = build.name || "";
   }
@@ -195,12 +200,13 @@ function patchChange() {
   const P = D.prev; if (!P || !P.items || !P.v) return "";
   const old = { dps: 0, missiles: 0, shield: 0, cost: 0 }, t = { dps: 0, missiles: 0, shield: 0, cost: 0 };
   let known = true;
+  let live = (modelOf(fit).groups.find((g) => g.k === "shield") || { units: [] }).units.map((u) => u.it);      // the generators that run
   for (const sl of ship.slots || []) {
     const cls = fit[sl.id], it = D.items[cls]; if (!it) continue;
     const was = P.items[cls]; if (!was) { known = false; continue; }
     if (it.buy && it.buy[0] && was.aUEC) { t.cost += it.buy[0][2]; old.cost += was.aUEC; }
     if (sl.k === "gun") { t.dps += it.dps || 0; old.dps += was.dps || 0; }
-    if (sl.k === "shield") { t.shield += it.hp || 0; old.shield += was.hp || 0; }
+    if (sl.k === "shield" && live.includes(it)) { live.splice(live.indexOf(it), 1); t.shield += it.hp || 0; old.shield += was.hp || 0; }
     if (sl.k === "rack") { const m = fit[sl.id + MISSILE], n = it.mc || sl.mc || 0; if (D.items[m] && P.items[m]) { t.missiles += D.items[m].dmg * n; old.missiles += (P.items[m].dmg || 0) * n; } }
   }
   const row = (label, a, b, unit = "") => { if (!a || !b) return ""; const p = Math.round(100 * (b / a - 1));
@@ -224,13 +230,42 @@ function killTime(t) {
   return `<details class="card sy-more"><summary>How long to destroy a ship?</summary><div class="row"><label>Against <input id="sy-foe" type="text" list="sy-foes" value="${esc(foe.n)}"></label><span>${out}</span></div>
     <datalist id="sy-foes">${Object.values(D.ships).map((x) => `<option value="${esc(x.n)}">`).join("")}</datalist><p class="muted small">Rough: every shot hits, the pilot's guns only, no shield regeneration.</p></details>`;
 }
+const modelOf = (f) => powerModel(ship, (ship.slots || []).map((sl) => [sl.k, D.items[f[sl.id]]]));
+
+// The power screen: who gets how many of the power plant's segments, and what that does.
+function powerCard(m) {
+  if (!m.gen) return `<div class="card muted">The data has no power plant for this ship.</div>`;
+  pips = pipMode === "own" ? refit(m, pips || {}) : preset(m, pipMode);
+  const e = effects(m, pips), pc = (v) => `${Math.round(100 * v)}%`, has = (k) => m.groups.some((g) => g.k === k);
+  const say = { guns: `${pc(e.guns || 0)} of what the guns can take`, shield: `${n0(e.shield)} HP, regen ${n0(e.regen)}/s`, cooler: `${n0(e.cool)} cooling` };
+  const rows = m.groups.map((g) => {
+    const n = pips[g.k] || 0;
+    return `<div class="sy-pw-row ${n ? "" : "off"}"><span class="sy-pw-l">${esc(g.label)}</span>
+      <span class="sy-pips" role="group" aria-label="${esc(g.label)}"><button data-pip="${g.k}:0" class="sy-pip0" title="Off" aria-label="${esc(g.label)} off">⏻</button>${Array.from({ length: g.max }, (_, i) =>
+        `<button data-pip="${g.k}:${i + 1}" class="${i < n ? "on" : ""}" aria-label="${esc(g.label)} ${i + 1}" aria-pressed="${i < n}"></button>`).join("")}</span>
+      <b class="sy-pw-n">${n}<span class="muted">/${g.max}</span></b><span class="sy-pw-t muted small">${n ? say[g.k] || pc(e.full[g.k]) : "off"}</span></div>`;
+  }).join("");
+  const hot = e.need > e.cool, notes = [
+    m.want > m.pool + 0.05 ? `The guns could take ${n1(m.want)} segments, but this ship shares ${n0(m.pool)} between them.` : "",
+    m.spare ? `Only ${n0(m.groups.find((g) => g.k === "shield").units.length)} shield generators run at once; ${m.spare} ${m.spare === 1 ? "is" : "are"} a spare.` : "",
+    has("cooler") && hot ? `Too hot: ${n0(e.need)} cooling needed, ${n0(e.cool)} made. Give the coolers more or switch something off.` : ""].filter(Boolean);
+  return `<div class="card sy-pw"><div class="card-head"><h3>Power</h3><span class="sy-pw-sum"><b>${e.used}</b> of ${m.gen} segments used</span>
+      <span class="sy-pw-sum ${hot ? "bad-text" : ""}">cooling <b>${n0(e.need)}</b> of ${n0(e.cool)}</span>
+      <span class="sy-pw-pre">${Object.entries(PRESETS).map(([k, p]) => `<button class="small-btn ${pipMode === k ? "primary" : "ghost"}" data-pre="${k}">${p.label}</button>`).join("")}</span></div>
+    <div class="sy-pw-rows">${rows}</div>
+    ${notes.map((x) => `<p class="small warn-text">${x}</p>`).join("")}
+    <p class="muted small">Click a segment to plan your own split; it saves with the build. Output below full power is worked out from the game's data and is approximate. This only plans: it never touches your ship's power.</p></div>`;
+}
+
 function totals(f) {
   const t = { pilot: 0, pilotA: 0, turret: 0, turretA: 0, dmg: {}, missiles: 0, mcount: 0, shield: 0, regen: 0,
               gen: 0, cool: 0, draw: 0, qspd: null };
+  const m = t.m = modelOf(f);
+  t.gen = m.gen; t.draw = m.groups.reduce((a, g) => a + g.max, 0);
+  for (const u of (m.groups.find((g) => g.k === "shield") || { units: [] }).units) { t.shield += u.it.hp || 0; t.regen += u.it.regen || 0; }
   for (const sl of ship.slots || []) {
     const it = D.items[f[sl.id]];
     if (!it) continue;
-    t.draw += it.pw || 0;
     if (sl.k === "gun") {
       const pilot = sl.g === "Pilot" || sl.pf;   // a turret the pilot can slave counts as the pilot's, as on the wiki
       t[pilot ? "pilot" : "turret"] += it.dps || 0;
@@ -242,9 +277,7 @@ function totals(f) {
     } else if (sl.k === "rack") {
       const m = D.items[f[sl.id + MISSILE]], n = it.mc || sl.mc || 0;
       if (m) { t.missiles += (m.dmg || 0) * n; t.mcount += n; }
-    } else if (sl.k === "shield") { t.shield += it.hp || 0; t.regen += it.regen || 0; }
-    else if (sl.k === "power") t.gen += it.gen || 0;
-    else if (sl.k === "cooler") t.cool += it.cool || 0;
+    } else if (sl.k === "cooler") t.cool += it.cool || 0;
     else if (sl.k === "qd") t.qspd = it.qspd;
   }
   return t;
@@ -298,7 +331,7 @@ function draw() {
       ${hasTurrets ? stat(n0(t.turret), "turret DPS", delta(t.turret, s0.turret)) : ""}</div>
     ${t.mcount ? `<div class="sy-bar-g">${stat(`${t.mcount}×`, "missiles")}${stat(n0(t.missiles), "missile damage", delta(t.missiles, s0.missiles))}</div>` : ""}
     <div class="sy-bar-g">${stat(n0(t.shield || ship.shp), "shield HP", delta(t.shield, s0.shield), "hi")}${stat(n0(t.regen), "regen /s", delta(t.regen, s0.regen))}</div>
-    <div class="sy-bar-g">${stat(`${n1(t.draw)}<span class="muted"> / ${n1(t.gen)}</span>`, "power draw / output", "", t.draw > t.gen ? "over" : "")}
+    <div class="sy-bar-g">${stat(`${n0(t.gen)}<span class="muted"> / ${n0(t.draw)}</span>`, "power made / wanted by all", delta(t.gen, s0.gen))}
       ${t.qspd ? stat(n1(t.qspd), "Mm/s quantum", delta(t.qspd, s0.qspd, 1)) : ""}</div>
     ${split ? `<div class="sy-split" title="Pilot damage by type">${split}</div>` : ""}
   </div>`;
@@ -336,7 +369,7 @@ function draw() {
   const body = slots.length ? `<div class="sy-cols"><div>${left.join("") || ""}</div><div>${right.join("")}</div></div>`
     : `<div class="card muted">This vehicle has no parts you can change in the data.</div>`;
   const wasOpen = [...U.$("#sy-main").querySelectorAll("details.sy-more")].map((d) => d.open);
-  U.html("#sy-main", header + bar + actions + `<div class="sy-mores">${patchChange()}${killTime(t)}</div>` + body);
+  U.html("#sy-main", header + bar + actions + powerCard(t.m) + `<div class="sy-mores">${patchChange()}${killTime(t)}</div>` + body);
   U.$("#sy-main").querySelectorAll("details.sy-more").forEach((d, i) => { if (wasOpen[i]) d.open = true; });
   if (openKey) {
     drawPickRows();
@@ -439,6 +472,14 @@ function setPart(key, cls) {
 }
 
 async function onClick(e) {
+  const pip = e.target.closest("[data-pip]"), pre = e.target.closest("[data-pre]");
+  if (pip) {
+    const [k, n] = pip.dataset.pip.split(":"), m = modelOf(fit), before = pips[k] || 0;
+    pips = give(m, pips, k, +n);
+    if ((pips[k] || 0) === before && +n > before) U.toast("No free segments: take some from another system first", "warn");
+    pipMode = "own"; draw(); return;
+  }
+  if (pre) { pipMode = pre.dataset.pre; draw(); return; }
   const pick = e.target.closest("tr[data-pick]");
   if (pick && openKey) { setPart(openKey, pick.dataset.pick); openKey = null; draw(); return; }
   const b = e.target.closest("button[data-sy]");
@@ -457,7 +498,7 @@ async function onClick(e) {
   if (a === "stock") { fit = stockFit(ship); openKey = null; draw(); return; }
   if (a === "save" || a === "saveas") {
     const name = (U.$("#sy-name").value || "").trim() || `${ship.n} build`;
-    const r = await U.post("/api/ship_builds", { action: "save", build: { id: a === "save" ? buildId : null, name, ship: shipCls, slots: diffFromStock() } });
+    const r = await U.post("/api/ship_builds", { action: "save", build: { id: a === "save" ? buildId : null, name, ship: shipCls, slots: diffFromStock(), power: pipMode === "own" ? pips : pipMode } });
     if (!r || !r.ok) { U.toast((r && r.error) || "Couldn't save the build", "bad"); return; }
     buildId = r.build.id; buildName = r.build.name;
     U.toast(`Saved "${buildName}"`);
@@ -474,7 +515,7 @@ async function onClick(e) {
     return;
   }
   if (a === "copy") {
-    const code = "SCDL1:" + btoa(unescape(encodeURIComponent(JSON.stringify({ s: shipCls, n: U.$("#sy-name").value || "", f: diffFromStock() }))));
+    const code = "SCDL1:" + btoa(unescape(encodeURIComponent(JSON.stringify({ s: shipCls, n: U.$("#sy-name").value || "", f: diffFromStock(), p: pipMode === "own" ? pips : pipMode }))));
     try { await navigator.clipboard.writeText(code); U.toast("Build code copied"); }
     catch (_) { prompt("Copy this build code:", code); }
     return;
@@ -500,7 +541,8 @@ function loadCode(code) {
     for (const [k, v] of Object.entries(j.f || {})) {          // only real slots, only parts that exist
       if (typeof k === "string" && typeof v === "string" && (v === "" || D.items[v])) slots[k] = v;
     }
-    pickShip(j.s, { slots, name: String(j.n || "").slice(0, 60) });
+    const power = typeof j.p === "string" ? j.p : j.p && typeof j.p === "object" ? Object.fromEntries(Object.entries(j.p).filter(([, v]) => Number.isInteger(v) && v >= 0 && v < 200)) : undefined;
+    pickShip(j.s, { slots, power, name: String(j.n || "").slice(0, 60) });
     buildId = null;
     draw();
     U.toast("Build loaded: save it to keep it");

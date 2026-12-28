@@ -4,15 +4,20 @@
 > Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
 > (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
 
-Settings > General > **Language** offers English, German, French and Spanish. The translations cover the menu, page titles,
-settings and common labels. Anything without a translation stays in English.
+**Translations are made by the community.** The app ships in English. German, French and Spanish starting points come with
+it, marked *draft*, and nobody has checked them.
 
-**They're first drafts, not checked by native speakers.** Corrections are welcome.
+## Making or fixing one
+1. **Settings > General > Translate it yourself.** This puts `my-language.json` in the `languages` folder of your data folder
+   and opens it. It holds every English text the app knows how to replace, with an empty space for yours.
+2. Fill in as much as you like. Anything left empty stays in English. Put the language's own name in `name`.
+3. Pick it under Settings > General > Language. After a change, reload the page. No build needed.
+4. **To share it:** rename the file to the language's code (`it.json`, `pt-BR.json`) and add it to `app/static/lang` in a pull
+   request on GitHub. Nothing else has to change: the app lists whatever is in that folder.
 
-## Improving or adding one
-Each file in `app/static/lang` maps the exact English text to its translation. Change the right-hand side. For a new
-language, copy a file, translate it, and add its code to `LANGS` in `app/static/live.js` and to the list in
-`Companion.update_settings`. No HTML in translations.
+To fix a bundled one, copy it from `app/static/lang` into your `languages` folder: your copy wins.
 
-`live.js` replaces whole text pieces after the page draws them, and only when a language other than English is chosen. Names,
-numbers and what the game wrote aren't touched.
+## For developers
+- `FeatureMixin.languages` / `language_file` (`app/features.py`) read both folders. `GET /api/languages`, `GET /lang/<code>.json`.
+- `live.js` replaces whole text pieces after the page draws them, and only when a language other than English is chosen.
+  Names, numbers and what the game wrote aren't touched. Translations go in as text, so HTML in a file shows as typed.

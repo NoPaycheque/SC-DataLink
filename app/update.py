@@ -86,8 +86,7 @@ class Updater:
     # ---------------------------------------------------------------- helpers
     @property
     def frozen(self) -> bool:
-        """A Windows exe that can install updates itself. On Linux (the unsupported build.sh) it only says a new version
-        is out; nothing for Linux is in the signed manifest."""
+        """The built exe can install updates itself; a copy run from the source code can't."""
         return bool(getattr(sys, "frozen", False)) and IS_WINDOWS
 
     @staticmethod

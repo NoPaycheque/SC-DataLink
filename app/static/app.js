@@ -127,6 +127,7 @@ function connect() {
     tmNotices(S.telemetry);
     tmCallouts(S.telemetry);
     ownAlerts(S.telemetry);
+    quantumGuide(S.telemetry);
     if (!visible()) return;
     if (activeTab === "overview") renderTelemetry();
     else if (activeTab === "ship") renderShip();
@@ -199,7 +200,7 @@ function render() {
      gamecfg: () => { if (ucfg === null) loadUcfg(); },
      advisor: () => { if (adv === undefined) loadAdvisor(); },
      clips: () => renderClips(S.settings), replay: renderReplay, ask: renderAsk, shipyard: renderShipyard,
-     industry: () => renderIndustry(), career: () => renderCareer() }[view()] || (() => {}))();
+     industry: () => renderIndustry(), quantum: () => renderQuantum(), career: () => renderCareer() }[view()] || (() => {}))();
 }
 
 // The Ask tab's AI helper (ai.js, WebLLM) is a separate module, loaded the first time the tab is opened: its library
@@ -1977,7 +1978,7 @@ function renderClips(st) {
     : !C.obs_server_enabled ? "OBS's WebSocket server is off: in OBS, Tools → WebSocket Server Settings → tick “Enable WebSocket server”." : "";
   $("#clip-setup").style.display = setup ? "" : "none"; $("#clip-setup").textContent = setup;
   const hk = C.hotkey || {};
-  $("#clip-hotkey-state").textContent = !C.hotkey_supported ? "(Windows only - on Linux, set a hotkey in OBS: Settings → Hotkeys → Save Replay)"
+  $("#clip-hotkey-state").textContent = !C.hotkey_supported ? "(Windows only)"
     : !st.clips_on ? "" : hk.ok === false ? "not a valid hotkey" : hk.ok
       ? (hk.presses ? `active · last pressed ${tLocal(hk.last)}` : "active · works inside the game") : "";
   $("#clip-save").disabled = !C.buffer_on;

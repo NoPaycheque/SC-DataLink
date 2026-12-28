@@ -45,7 +45,7 @@ try:
 except (ImportError, ValueError):  # not Windows
     wt = None
 
-GAME_EXE = "starcitizen.exe"   # also the process name under Wine / Proton on Linux
+GAME_EXE = "starcitizen.exe"   # also the process name under Wine
 
 
 def _make_dpi_aware():
@@ -78,7 +78,7 @@ def game_pids() -> set[int]:
 
 def game_is_foreground() -> bool:
     if not IS_WINDOWS:
-        return False   # (Linux: screen reading isn't supported yet - see docs/linux.md)
+        return False
     hwnd = ctypes.windll.user32.GetForegroundWindow()
     if not hwnd:
         return False
@@ -119,7 +119,7 @@ BY_NAME = re.compile(r"\b(?:killed|downed|incapacitated|executed|shot|eliminated
 
 def available() -> tuple[bool, str]:
     if not IS_WINDOWS:
-        return False, "screen reading isn't available on Linux yet"
+        return False, "screen reading needs Windows"
     if mss is None:
         return False, "screen capture library (mss) missing"
     if OcrEngine is None:

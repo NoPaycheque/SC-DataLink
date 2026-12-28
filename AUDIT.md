@@ -64,9 +64,10 @@ JavaScript sends it from exactly one click handler.
 | Only documented fields are used | `app/telemetry.py::frame_view` | Every value read comes from a named field in CIG's schema |
 | Nothing listens beyond the PC (except a paired phone) | `app/server.py::DashboardServer`, `app/server.py::PhoneServer` | The dashboard binds to `127.0.0.1` only. The phone server binds only to a private home address (section 4) |
 | Home hardware gets readings on the local network only | `app/mqtt.py::private_host`, `app/mqtt.py::MqttPublisher` | Refuses any address that isn't this PC or private. Publishes only: no SUBSCRIBE packet exists. Off by default |
-| The Discord status never sees the telemetry | `app/features.py::FeatureMixin._discord_info`, `app/discord_status.py::activity` | Built from the log's server, ship and jurisdiction only. Off by default |
 | The HUD only draws | `app/hud.py::Hud`, `app/hud.py::hud_lines` | A click-through window on top; no input, nothing inside the game |
 | Landing grades, death patterns and own alerts are local and display only | `app/landings.py::LandingWatcher`, `app/career.py::JsonLog`, `app/alerts.py::clean_alerts`, `app/static/live.js` | Written to the data folder or shown on the page; no network and no action |
+| The quantum planner is geometry on published positions and only counts you down | `app/quantum.py::reach`, `app/quantum.py::around`, `app/static/quantum.js`, `tools/update_starmap_data.py` | No network, no game action, nothing about other players: trouble areas are typed in by the player. Places the starmap hides are left out. The countdown reads the telemetry's distance left and speaks |
+| The Shipyard's power screen only plans | `app/static/power.js`, `app/static/shipyard.js` | Sums on community data. It can't send a power setting to the game |
 | Streamer mode cleans everything a page gets | `app/privacy.py::scrubber`, `app/core.py::Companion._streamer_clean`, `app/server.py::Broadcaster` | Handle, group code, server ids and names are replaced before the page or an overlay gets them |
 | A player's theme file can't load anything | `app/features.py::clean_css` | Takes out `@import` and every `url()` except built-in data |
 | Stream overlays only show | `app/static/obs.js`, `app/server.py::Broadcaster` | `obs.js` only listens to `/events?overlay=1` and draws; it has no `fetch` or `post`. An overlay isn't counted as a dashboard tab (`Broadcaster.tabs`) |
@@ -161,9 +162,9 @@ Every outgoing connection in `app/` (search `urlopen`, `create_connection`, `soc
 | `app/update.py` | `api.github.com` (this repository's releases) | Update checks. An update is installed only if its Ed25519 signature checks out (`app/update.py::verify_manifest`) |
 | `app/mining.py` | `raw.githubusercontent.com` (this repository) | Fresh mining spawn data |
 | `app/industry.py::UexPrices` | `api.uexcorp.space` | Community prices, when the player opens Trade or asks for shop prices. Kept an hour or a day. A fixed address and the app's name; nothing about the player |
+| `app/quantum.py::StarmapData` | `raw.githubusercontent.com` (this repository) | Fresh starmap positions, at most once a day when the Quantum tab is opened. Nothing is sent |
 | `app/shipyard.py::CraftData` | `raw.githubusercontent.com` (this repository) | Fresh blueprint, contract and mining gear data, at most once a day |
 | `app/mqtt.py` | The player's own broker, private addresses only | Live readings for home hardware. Off by default |
-| `app/discord_status.py` | The Discord app on this PC | A status line from Game.log. Off by default |
 | `app/shipyard.py::ShipData` | `raw.githubusercontent.com` (this repository) | Fresh ship and part data for the Shipyard tab, at most once a day when the tab is opened. Nothing is sent |
 | `app/rtss_setup.py` | Microsoft's winget | Installs RivaTuner, only if you agree |
 | `app/ai.py::AiPack` | `huggingface.co/mlc-ai/...` and `raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/...` | The Ask tab's optional AI model, only when you click Download. Exact pinned revisions; every file's SHA-256 is checked (`app/data/ai_models.json`; `app/ai.py::AiPack` refuses any other address). Nothing is uploaded |

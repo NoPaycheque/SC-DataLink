@@ -155,6 +155,10 @@ class CraftData(ShipData):
         return self._lower.get((cls or "").lower())
 
 
+POWER_GROUPS = {"guns", "flight", "shield", "qd", "cooler", "radar", "life", "tractor", "towing", "salvage", "mining", "qed"}
+POWER_PRESETS = ("even", "fight", "run", "travel", "quiet")
+
+
 def _clean_build(b: dict, data: ShipData) -> dict | None:
     """A build from the dashboard: only a known ship, short strings, item names that look like class names."""
     if not isinstance(b, dict):
@@ -168,10 +172,15 @@ def _clean_build(b: dict, data: ShipData) -> dict | None:
         k, v = str(k), str(v or "")
         if _ID.match(k) and (v == "" or _ID.match(v)):
             slots[k] = v
+    p = b.get("power")                         # the power screen: a preset's name, or {system: segments}
+    if isinstance(p, dict):
+        p = {k: v for k, v in p.items() if k in POWER_GROUPS and isinstance(v, int) and not isinstance(v, bool) and 0 <= v < 200}
+    elif p not in POWER_PRESETS:
+        p = "even"
     bid = str(b.get("id") or "")
     if not re.match(r"^[a-z0-9]{6,20}$", bid):
         bid = os.urandom(5).hex()
-    return {"id": bid, "name": name, "ship": ship, "slots": slots,
+    return {"id": bid, "name": name, "ship": ship, "slots": slots, "power": p,
             "notes": str(b.get("notes") or "")[:500], "saved": time.strftime("%Y-%m-%d %H:%M")}
 
 

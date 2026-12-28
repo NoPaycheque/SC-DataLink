@@ -59,9 +59,10 @@ if (!PHONE) {
 }
 
 // ------------------------------------------------------------------ languages
-// lang/<code>.json maps the English text on the page to another language. A text without a translation stays English.
+// Translations come from the community (docs/languages.md): /lang/<code>.json maps the English text on the page to another
+// language. A text without a translation stays English.
 // Only the page's own words are looked up; names, numbers and what the game wrote are left alone.
-const LANGS = { en: "English", de: "Deutsch", fr: "Français", es: "Español" };
+let LANGS = { en: "English" };
 let langMap = null, langNow = "en", langObs = null;
 function trText(node) {
   const raw = node.nodeValue, t = raw.trim();
@@ -79,14 +80,33 @@ function trTree(root) {
   }
 }
 async function setLanguage(code) {
-  if (!(code in LANGS) || code === langNow) return;
+  if (!/^[A-Za-z-]{2,12}$/.test(code) || code === langNow) return;
   if (langNow !== "en") { location.reload(); return; }     // back to English (or across): start from the original page
-  try { langMap = (await (await fetch(`/static/lang/${code}.json`)).json()).text; } catch { return; }
+  try { langMap = (await (await fetch(`${PHONE ? "/static" : ""}/lang/${code}.json`)).json()).text; } catch { return; }
   langNow = code;
   document.documentElement.lang = code;
   trTree(document.body);
   langObs = new MutationObserver((list) => { for (const m of list) { if (m.type === "characterData") trText(m.target); else for (const n of m.addedNodes) trTree(n); } });
   langObs.observe(document.body, { childList: true, subtree: true });
+}
+
+function fillLangs() {
+  html("#set-lang", Object.entries(LANGS).map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join(""));
+  $("#set-lang").value = (S && S.settings && S.settings.language) || "en";
+}
+async function loadLangs() {
+  try { LANGS = { en: "English", ...(await (await fetch("/api/languages")).json()).languages }; } catch { /* English stays */ }
+  fillLangs();
+}
+if (!PHONE) {
+  loadLangs();
+  $("#lang-new").onclick = async () => {
+    const r = await post("/api/language_template", {});
+    if (!r || !r.ok) return;
+    html("#lang-msg", `Fill in <code>${esc(r.file)}</code>, then pick it under Language. To share it, add it to the project on GitHub.`);
+    await post("/api/open_folder", { which: "languages" });
+    loadLangs();
+  };
 }
 
 // ------------------------------------------------------------------ settings this file looks after
@@ -96,7 +116,7 @@ function liveSettings() {
   document.documentElement.classList.toggle("streamer", !!st.streamer_mode);
   if (st.language && st.language !== langNow) setLanguage(st.language);
   const key = JSON.stringify([st.alerts, st.callout_limits, st.streamer_mode, st.voice_control, st.voice_key, st.hud_on, st.hud_items, st.hud_corner,
-    st.hud_size, st.mqtt_on, st.mqtt_host, st.mqtt_port, st.mqtt_user, st.discord_on, st.discord_app_id, st.discord_ship, st.discord_place, st.language]);
+    st.hud_size, st.mqtt_on, st.mqtt_host, st.mqtt_port, st.mqtt_user, st.language]);
   if (key === liveSettingsKey || PHONE) return;
   liveSettingsKey = key;
   const set = (id, v) => { const el = $(id); if (el && document.activeElement !== el) { if (el.type === "checkbox") el.checked = !!v; else el.value = v ?? ""; } };
@@ -105,8 +125,7 @@ function liveSettings() {
   $$("[data-hud]").forEach((b) => { b.checked = (st.hud_items || []).includes(b.dataset.hud); });
   set("#set-mqtt", st.mqtt_on); set("#set-mqtt-host", st.mqtt_host); set("#set-mqtt-port", st.mqtt_port); set("#set-mqtt-user", st.mqtt_user);
   $("#set-mqtt-pass").placeholder = st.mqtt_password_set ? "saved" : "if your broker needs one";
-  set("#set-discord", st.discord_on); set("#set-discord-id", st.discord_app_id); set("#set-discord-ship", st.discord_ship); set("#set-discord-place", st.discord_place);
-  html("#set-lang", Object.entries(LANGS).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")); $("#set-lang").value = st.language || "en";
+  fillLangs();
   renderAlertEditor();
 }
 
@@ -190,7 +209,6 @@ if (!PHONE) {
   $$("[data-hud]").forEach((b) => { b.onchange = () => saveSettings({ hud_items: $$("[data-hud]").filter((x) => x.checked).map((x) => x.dataset.hud) }); });
   bind("#set-mqtt", "mqtt_on"); bind("#set-mqtt-host", "mqtt_host"); bind("#set-mqtt-port", "mqtt_port"); bind("#set-mqtt-user", "mqtt_user");
   $("#set-mqtt-pass").onchange = (e) => { saveSettings({ mqtt_password: e.target.value }); e.target.value = ""; };
-  bind("#set-discord", "discord_on"); bind("#set-discord-id", "discord_app_id"); bind("#set-discord-ship", "discord_ship"); bind("#set-discord-place", "discord_place");
 }
 let linksAt = 0;
 async function refreshLinks() {
@@ -199,7 +217,7 @@ async function refreshLinks() {
   setTimeout(async () => {
     try {
       const [l, v] = await Promise.all([fetch("/api/links").then((r) => r.json()), fetch("/api/voice").then((r) => r.json())]);
-      html("#mqtt-state", esc(l.mqtt)); html("#discord-state", esc(l.discord));
+      html("#mqtt-state", esc(l.mqtt));
       const need = !S.settings.ship_controls ? "Turn on Ship controls first (Ship tab, Controls)." : v.problem ? `Can't listen: ${v.problem}.` : "Ready.";
       html("#voice-state", esc(need));
       html("#voice-phrases", v.phrases.map(([p, a]) => `<span class="tag" title="${esc(a)}">${esc(p)}</span>`).join(" "));
