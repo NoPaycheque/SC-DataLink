@@ -14,7 +14,8 @@ sure it's fine now."* Each ship has its own voice and character. Off until you s
   telemetry and an open dashboard.
 - **It can't make things up.** No AI writes the lines. Each is a fixed sentence with a number or place from your own logs,
   landings and wallet. It never mentions another player.
-- **Four characters:** warm, dry, formal, cheeky. Every ship starts with one that suits its maker.
+- **Four characters:** warm, dry, formal, cheeky. Every ship starts with one that suits its maker, and one plain, untouched
+  voice.
 - **What do you remember?** shows and says what a ship has on you right now.
 
 ### Making a voice
@@ -28,6 +29,9 @@ voice** (120 MB, once). Then:
 | **Expressiveness** | How much the melody goes up and down, from flat to lively |
 | **Size** | A bigger or smaller speaker, deeper or higher |
 | **Sound** | Clean, cockpit speaker, radio, or old computer |
+
+**For the most natural sound,** use one voice (*Blend* at first), expressiveness in the middle and *Clean*. The three voices
+marked *best* have the most training behind them. Everything you add on top costs a little naturalness.
 
 *Surprise me* rolls the dice, *As built* goes back to the maker's voice. It's kept per ship when you press **Save**.
 
@@ -51,6 +55,8 @@ seconds to make, longer next to the game, so a remark starts a little after its 
   so a blend is a weighted average. The smaller `q8f16` model gives broken sound on the processor: don't switch to it.
 - **Text to sounds:** `say-words.js`, with misaki's word list and our own spellings of the game's names. The usual package
   (phonemizer) contains eSpeak NG, which is GPL: don't add it.
+- **Say a remark in one go.** Made sentence by sentence, it had stops in the wrong places. Defaults leave blend, melody, size and
+  effects off: a listener found the processed voices robotic. The full-precision model (326 MB) measured barely cleaner.
 - **Expressiveness:** `melody.js` finds the pitch and moves the pitch periods (overlap-add). Scaling the voice's own numbers
   was tried first; it changed who was speaking instead.
 - **Settings:** `ship_talk`, `ship_talk_how`, `ship_talk_you`, `ship_voices`, `ship_voice_all`. Routes: `GET` / `POST /api/ship_voice`,

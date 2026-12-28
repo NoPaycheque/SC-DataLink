@@ -135,6 +135,8 @@ class VoiceTests(unittest.TestCase):
         self.assertEqual(clean_voice("X", None), default_voice("X"))
         for cls in ("DRAK_Cutlass_Black", "ORIG_300i", "", "VNCL_Glaive"):
             self.assertEqual(clean_voice(cls, default_voice(cls)), default_voice(cls))
+            d = default_voice(cls)                                                # as natural as it gets: nothing added
+            self.assertEqual((d["mix"], d["pace"], d["life"], d["depth"], d["fx"]), (0, 100, 100, 0, "clean"))
 
     def test_the_download_is_pinned(self):
         m = json.loads((ROOT / "app" / "data" / "voice_model.json").read_text(encoding="utf-8"))["models"][0]

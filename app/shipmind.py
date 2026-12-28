@@ -21,27 +21,23 @@ from .parsers.common import ts_epoch
 
 # ------------------------------------------------------------------ voices
 # Kokoro's English voices in the download (data/voice_model.json), with what they sound like.
-VOICES = {"af_heart": "Warm, American", "af_bella": "Bright, American", "af_nicole": "Hushed, American", "af_nova": "Clear, American",
+VOICES = {"af_heart": "Warm, American (best)", "af_bella": "Bright, American (best)", "af_nicole": "Hushed, American", "af_nova": "Clear, American",
           "af_sky": "Light, American", "am_michael": "Steady, American", "am_onyx": "Deep, American", "am_fenrir": "Gravelly, American",
-          "am_puck": "Lively, American", "bf_emma": "Poised, British", "bf_isabella": "Soft, British", "bm_george": "Grand, British",
+          "am_puck": "Lively, American", "bf_emma": "Poised, British (best)", "bf_isabella": "Soft, British", "bm_george": "Grand, British",
           "bm_lewis": "Low, British", "bm_fable": "Storyteller, British"}
 EFFECTS = ("clean", "speaker", "radio", "computer")
 PERSONAS = ("warm", "dry", "formal", "cheeky")
-# How a ship sounds before you change it: by who built it, varied a little per model.
-MAKERS = {"DRAK": ("am_fenrir", "am_onyx", "cheeky", "radio", -1), "ORIG": ("bf_emma", "bf_isabella", "formal", "clean", 0),
-          "AEGS": ("bm_george", "bm_lewis", "formal", "speaker", -1), "ANVL": ("am_michael", "am_onyx", "dry", "speaker", 0),
-          "RSI": ("af_heart", "af_bella", "warm", "speaker", 0), "CRUS": ("af_nova", "af_sky", "warm", "clean", 0),
-          "MISC": ("af_heart", "am_michael", "warm", "speaker", 0), "ARGO": ("am_puck", "am_michael", "cheeky", "radio", 1),
-          "CNOU": ("af_bella", "am_puck", "cheeky", "speaker", 1), "MRAI": ("af_sky", "af_nicole", "dry", "computer", 1),
-          "XIAN": ("af_nicole", "bm_fable", "formal", "computer", 0), "XNAA": ("af_nicole", "bm_fable", "formal", "computer", 0),
-          "GAMA": ("bm_fable", "af_nicole", "formal", "computer", 1), "BANU": ("bm_fable", "am_puck", "cheeky", "computer", -1)}
+# How a ship sounds before you change it: by who built it. One voice, untouched: blends, the melody and the effects each cost
+# some naturalness, so they're for the player to add. Only voices the model's makers grade C or better.
+MAKERS = {"DRAK": ("am_fenrir", "cheeky"), "ORIG": ("bf_emma", "formal"), "AEGS": ("bm_george", "formal"), "ANVL": ("am_michael", "dry"),
+          "RSI": ("af_heart", "warm"), "CRUS": ("af_bella", "warm"), "MISC": ("af_heart", "warm"), "ARGO": ("am_puck", "cheeky"),
+          "CNOU": ("af_bella", "cheeky"), "MRAI": ("bf_emma", "dry"), "XIAN": ("af_nicole", "formal"), "XNAA": ("af_nicole", "formal"),
+          "GAMA": ("bm_fable", "formal"), "BANU": ("bm_fable", "cheeky")}
 
 
 def default_voice(cls: str) -> dict:
-    a, b, who, fx, depth = MAKERS.get((cls or "").split("_")[0].upper(), ("af_heart", "bm_george", "dry", "speaker", 0))
-    h = hashlib.sha1((cls or "").encode()).digest()
-    return {"a": a, "b": b, "mix": h[0] % 8 * 10, "pace": 95 + h[1] % 4 * 5, "life": 90 + h[2] % 5 * 10, "depth": depth + h[3] % 3 - 1,
-            "fx": fx, "who": who, "name": ""}
+    a, who = MAKERS.get((cls or "").split("_")[0].upper(), ("af_heart", "dry"))
+    return {"a": a, "b": "bf_emma" if a != "bf_emma" else "af_heart", "mix": 0, "pace": 100, "life": 100, "depth": 0, "fx": "clean", "who": who, "name": ""}
 
 
 def clean_voice(cls: str, v) -> dict:

@@ -35,9 +35,10 @@ function trim(w) {
   return w.slice(Math.max(0, a - 480), Math.min(w.length, b + 1200));
 }
 async function speak(id, text, v) {
-  const parts = String(text).match(/[^.!?]+[.!?…]*\s*/g) || [];
+  // The whole remark in one go: the model times its own pauses, and sentences made one by one sound cut apart. Only a text
+  // too long for that is split, between sentences.
   const joined = [];
-  for (const p of parts) { if (joined.length && (joined.at(-1).length < 14 || p.trim().length < 6)) joined[joined.length - 1] += p; else joined.push(p); }      // no one-word sentences on their own
+  for (const p of String(text).match(/[^.!?]+[.!?…]*\s*/g) || []) { if (joined.length && joined.at(-1).length + p.length < 260) joined[joined.length - 1] += p; else joined.push(p); }
   const said = joined.map((s) => [...toSounds(s, dict)].map((c) => vocab[c]).filter((x) => x != null).slice(0, MAX)).filter((x) => x.length);
   if (!said.length) { postMessage({ id, seq: 0, last: true, pcm: new Float32Array(0) }); return; }
   let mid = 0;

@@ -87,7 +87,7 @@ function svChain(fx) {
   const filt = (type, f, q = 0.7, g = 0) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.gain.value = g; return b; };
   const chain = (...n) => { n.reduce((a, b) => (a.connect(b), b)); };
   const echo = (time, level, back) => { const d = c.createDelay(0.5), g = c.createGain(), f = c.createGain(); d.delayTime.value = time; g.gain.value = level; f.gain.value = back; into.connect(d); d.connect(f).connect(d); d.connect(g).connect(out); };
-  if (fx === "speaker") { chain(into, filt("highpass", 220), filt("peaking", 1700, 1, 4), filt("lowpass", 5600), out); echo(0.023, 0.16, 0.25); echo(0.041, 0.1, 0.2); }
+  if (fx === "speaker") { chain(into, filt("highpass", 220), filt("peaking", 1700, 1, 4), filt("lowpass", 5600), out); echo(0.011, 0.07, 0); }
   else if (fx === "radio") {
     const w = c.createWaveShaper(), curve = new Float32Array(1024);
     for (let i = 0; i < 1024; i++) curve[i] = Math.tanh(((i / 511.5) - 1) * 3.2) * 0.75;
@@ -153,7 +153,7 @@ function onShipSays(e) {
 }
 
 // ------------------------------------------------------------------ the studio (Settings > Ship voice)
-const svNow = () => svDraft || svSound(svShip) || { a: "af_heart", b: "bm_george", mix: 0, pace: 100, life: 100, depth: 0, fx: "speaker", who: "warm", name: "" };
+const svNow = () => svDraft || svSound(svShip) || { a: "af_heart", b: "bm_george", mix: 0, pace: 100, life: 100, depth: 0, fx: "clean", who: "warm", name: "" };
 const svSlide = (k, label, lo, hi, step, left, right, off) => `<label class="sv-slide ${off ? "off" : ""}"><span>${label}</span><small>${left}</small><input type="range" data-sv="${k}" min="${lo}" max="${hi}" step="${step}" value="${svNow()[k]}" ${off ? "disabled" : ""}><small>${right}</small></label>`;
 function drawShipVoice() {
   if (PHONE || !SV || !$("#sub-shipvoice") || !S) return;
