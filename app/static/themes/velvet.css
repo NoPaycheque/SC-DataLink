@@ -1,0 +1,21 @@
+/* Velvet: a first-class cabin at night. Deep wine, rose light, thin wide type, and space instead of boxes. */
+:root[data-skin="velvet"] { --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; --font-head: "Segoe UI Light", "Segoe UI Variable Display", "Segoe UI", sans-serif; --font-num: "Segoe UI Light", "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  --radius: 3px; --radius-s: 3px; --radius-pill: 999px; --line: 0px; --gap: 24px; --pad: 24px 26px; --nav-w: 208px; }
+[data-skin="velvet"][data-theme="dark"] { --page: #1C0E17; --surface: #291622; --surface-2: #38202F; --border: #553548; --text: #F8ECEF; --text-2: #CBAAB7; --accent: #F2A7A0; --accent-2: #C9A2F0; --on-accent: #33100F;
+  --series: #F2A7A0; --grid: transparent; --good: #8FDDA6; --warn: #F5CF6B; --bad: #FF5C6C; --shadow: 0 14px 40px #0006; }
+[data-skin="velvet"][data-theme="oled"] { --surface: #0B0408; --surface-2: #1D0F18; --border: #40263A; --text: #F8ECEF; --text-2: #C0A0AD; --accent: #F2A7A0; --accent-2: #C9A2F0; --on-accent: #33100F; --series: #F2A7A0; --good: #8FDDA6; --warn: #F5CF6B; --bad: #FF5C6C; }
+[data-skin="velvet"][data-theme="light"] { --page: #F0E2E7; --surface: #FCF6F8; --surface-2: #F3E6EB; --border: #D8BECA; --text: #2B1220; --text-2: #6D4B5B; --accent: #8E2A4E; --accent-2: #6A3FA0; --on-accent: #FFFFFF;
+  --series: #8E2A4E; --good: #1F6B3C; --warn: #7F5600; --bad: #B8142E; --shadow: 0 14px 40px #5a20401a; }
+[data-skin="velvet"][data-theme="dark"] body { background: radial-gradient(90vw 70vh at 70% -20%, #4A1F3A, transparent 75%), var(--page); background-attachment: fixed; }
+[data-skin="velvet"]:is([data-theme="oled"], [data-theme="light"]) body { background-image: none; }
+[data-skin="velvet"] :is(.topbar, .tabs) { background: transparent; }
+[data-skin="velvet"] .topbar { background: color-mix(in srgb, var(--page) 86%, transparent); backdrop-filter: blur(12px); }
+[data-skin="velvet"] h2 { font-size: 24px; font-weight: 300; letter-spacing: .01em; }
+[data-skin="velvet"] :is(.tile .value, .ship-gauge .big, .bd .big) { font-weight: 300; letter-spacing: 0; }
+[data-skin="velvet"] .tile .value { font-size: 34px; }
+[data-skin="velvet"] .tile { padding: 18px 20px; }
+[data-skin="velvet"] .tabs button { padding-top: 8px; padding-bottom: 8px; }
+[data-skin="velvet"] .tabs button.active { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 26%, transparent), transparent); color: var(--text); box-shadow: inset 2px 0 0 var(--accent); }
+[data-skin="velvet"] button:not(.sy-pips button) { border-color: transparent; }
+[data-skin="velvet"] button:not(.sy-pips button):hover:not(:disabled) { border-color: var(--accent); }
+[data-skin="velvet"][data-theme="oled"] :is(.card, .tile) { box-shadow: inset 0 0 0 1px var(--border); }

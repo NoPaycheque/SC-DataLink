@@ -60,6 +60,7 @@ button:disabled { opacity: .5; cursor: default; }
 button.ghost { background: transparent; }
 :is(button, a, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+/* (:where keeps these as easy to restyle for a look as the narrow ones) */
 /* The menu: down the left side on a wide window, along the top on a narrow one. */
 .tabs { display: flex; gap: 2px; padding: 0 16px; background: var(--surface); border-bottom: var(--line) solid var(--border);
   overflow-x: auto; position: sticky; top: var(--head-h); z-index: 4; scrollbar-width: thin; }
@@ -73,10 +74,10 @@ main { padding: 20px 20px 48px; max-width: 1560px; margin: 0 auto; width: 100%; 
   html:not(.phone) :is(.topbar, .history-banner) { grid-column: 1 / -1; }
   html:not(.phone) .tabs { grid-column: 1; grid-row: 3; flex-direction: column; gap: 1px; padding: 14px 10px; border-bottom: 0; border-right: var(--line) solid var(--border);
     align-self: start; height: calc(100vh - var(--head-h)); overflow: hidden auto; }
-  html:not(.phone) .tabs button { text-align: left; padding: 7px 12px; border-radius: var(--radius-s); box-shadow: none; }
-  html:not(.phone) .tabs button.active { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--text); }
-  html:not(.phone) .nav-g { display: block; padding: 14px 12px 4px; font-size: 12px; font-weight: 600; color: var(--text-2); }
-  html:not(.phone) .nav-g:first-child { padding-top: 0; }
+  :where(html:not(.phone)) .tabs button { text-align: left; padding: 7px 12px; border-radius: var(--radius-s); box-shadow: none; }
+  :where(html:not(.phone)) .tabs button.active { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--text); box-shadow: none; }
+  :where(html:not(.phone)) .nav-g { display: block; padding: 14px 12px 4px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+  :where(html:not(.phone)) .nav-g:first-child { padding-top: 0; }
   html:not(.phone) main { grid-column: 2; grid-row: 3; margin: 0; }
   html:not(.phone) .sy-bar { top: calc(var(--head-h) + 8px); }
 }

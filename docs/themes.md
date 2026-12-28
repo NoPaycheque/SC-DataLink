@@ -20,7 +20,7 @@ the Look list. Names can use letters, digits, spaces, `-` and `_`.
 **Went too far?** Pick any built-in look in the list. Yours stays in its file.
 
 ## Look and colours are two choices
-- **Look:** shape, type and style. Built in: Tactical, Bridge, Hazard, Phosphor, Glass and Ledger.
+- **Look:** shape, type and style. Built in: Tactical, Bridge, Cockpit, Racer, Velvet, Phosphor, Glass and Ledger.
 - **Colours:** Dark, OLED (true black), Light, or follow Windows. The page puts the mode on its root element as
   `data-theme="dark"`, `"oled"` or `"light"`.
 

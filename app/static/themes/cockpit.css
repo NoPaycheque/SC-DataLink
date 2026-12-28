@@ -1,0 +1,23 @@
+/* Cockpit: a painted instrument panel. Cards are dark screens set into grey metal, buttons are keys you press, and the
+   page you're on has its lamp lit. In Light the panel is pale and the screens are printed plates. */
+:root[data-skin="cockpit"] { --font: "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif; --font-head: var(--font); --font-num: "Bahnschrift SemiCondensed", "Bahnschrift", "Segoe UI", sans-serif;
+  --radius: 9px; --radius-s: 5px; --radius-pill: 5px; --gap: 18px; --pad: 16px 18px; --nav-w: 200px; }
+[data-skin="cockpit"][data-theme="dark"] { --page: #2F3739; --surface: #0C0F10; --surface-2: #22282A; --border: #56605F; --text: #F0F3EE; --text-2: #B4BDB9; --accent: #FFB454; --accent-2: #6FD3E8; --on-accent: #241500;
+  --series: #6FD3E8; --grid: transparent; --good: #6EDB7E; --warn: #FFE066; --bad: #FF7469; --shadow: inset 0 2px 9px #000, 0 1px 0 #6C7776; }
+[data-skin="cockpit"][data-theme="oled"] { --surface-2: #14181A; --border: #333B3C; --accent: #FFB454; --accent-2: #6FD3E8; --on-accent: #241500; --series: #6FD3E8; --good: #6EDB7E; --warn: #FFE066; --bad: #FF6257; }
+[data-skin="cockpit"][data-theme="light"] { --page: #CDD5D3; --surface: #F2F4F1; --surface-2: #E0E5E2; --border: #8E9A97; --text: #14191A; --text-2: #404A48; --accent: #7E4000; --accent-2: #0A5466; --on-accent: #FFFFFF;
+  --series: #0B5F73; --good: #17602A; --warn: #6B4B00; --bad: #A31F18; --shadow: inset 0 1px 4px #0003, 0 1px 0 #DCE3E1; }
+[data-skin="cockpit"] body { background-image: none; }
+[data-skin="cockpit"]:not([data-theme="oled"]) :is(.topbar, .tabs) { background: var(--page); }
+[data-skin="cockpit"]:not([data-theme="oled"]) .nav-g { color: var(--text); }
+[data-skin="cockpit"]:not([data-theme="oled"]) .topbar { box-shadow: 0 3px 8px #0004; }
+/* keys: a lit top edge, a thick bottom one, and they go down when pressed */
+[data-skin="cockpit"] :is(button, .chip):not(.ghost, .sy-pips button) { border-bottom-width: 3px; background-image: linear-gradient(#ffffff1c, transparent 60%); }
+[data-skin="cockpit"] :is(button, .chip):not(.ghost, .sy-pips button):active { border-bottom-width: 1px; margin-top: 2px; }
+[data-skin="cockpit"] .tabs { gap: 5px; }
+[data-skin="cockpit"] .tabs button { background-color: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-bottom-width: 3px; display: flex; align-items: center; gap: 10px; }
+[data-skin="cockpit"] .tabs button::before { content: ""; flex: none; width: 14px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--text-2) 45%, transparent); }
+[data-skin="cockpit"] .tabs button.active { background-color: var(--surface-2); border-color: var(--accent); box-shadow: none; }
+[data-skin="cockpit"] .tabs button.active::before { background: var(--accent); box-shadow: 0 0 9px var(--accent); }
+[data-skin="cockpit"] h2 { font-size: 16px; font-weight: 600; }
+[data-skin="cockpit"] :is(.tile .value, .ship-gauge .big, .bd .big) { font-weight: 600; font-size-adjust: none; }

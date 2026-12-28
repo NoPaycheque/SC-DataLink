@@ -16,9 +16,10 @@ function who(name, npc = false) {
 // ------------------------------------------------------------------ themes
 // Looks (skins) are CSS files on top of style.css: the built-in ones in /static/themes, your own in the data folder's
 // "themes" folder (docs/themes.md). A look works with every colour mode (dark, OLED, light).
-const SKINS = { "": "Tactical (the original)", bridge: "Bridge: calm and rounded", hazard: "Hazard: industrial, square, loud",
-  phosphor: "Phosphor: old green terminal", glass: "Glass: see-through panels", ledger: "Ledger: quiet, made for reading" };
+const SKINS = { "": "Tactical (the original)", bridge: "Bridge: calm and rounded", cockpit: "Cockpit: grey metal, dark screens, real keys",
+  racer: "Racer: petrol, pale blue and an orange stripe", velvet: "Velvet: deep wine, thin type, lots of space", phosphor: "Phosphor: old green terminal", glass: "Glass: see-through panels", ledger: "Ledger: quiet, made for reading" };
 let skinChoice = localStorage.getItem("scc-skin") || "", ownSkins = [];
+if (!(skinChoice in SKINS) && !skinChoice.startsWith("own:")) skinChoice = "";          // a look that's gone: back to the original
 function applySkin() {
   let link = $("#skin-css");
   const own = skinChoice.startsWith("own:"), builtin = !own && skinChoice in SKINS;
