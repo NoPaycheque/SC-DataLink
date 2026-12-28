@@ -321,6 +321,10 @@ class EngineTests(unittest.TestCase):
             self.assertIn('--device-name "Some Card"', line)
             self.assertIn('"(calm)Say \\"this\\" & that"', line)                       # quoted, and no shell reads it
             self.assertIn("--voice-ref", line)
+            base = Path(d) / "voices" / "00aa11bb"
+            with mock.patch.object(browsers, "is_admin", lambda: True), mock.patch.object(browsers, "start_as_user", return_value=None) as start, self.assertRaises(EngineError):
+                e.say("w" * studio.MAX_TEXT, "h" * studio.MAX_HOW, base / "lines" / ("f" * 16 + ".wav"), base / "ref.wav", 12345678)
+            self.assertLess(len(start.call_args[0][0]) - len(str(e.exe)), 1024 - 260)   # Windows refuses more than 1024, however long the folder's name
 
     def test_downloads_are_pinned(self):
         for f in MANIFEST["models"][0]["files"]:
@@ -360,6 +364,12 @@ class RulesTests(unittest.TestCase):
             for line, nums in remarks(kind, history(), ctx):
                 self.assertTrue({fill(t, nums, "Captain") for t in LINES[line]["dry"]} & ready, line)
         self.assertFalse([t for t in ready if "{" in t])
+
+    def test_play_means_what_the_boxes_say(self):
+        js = (ROOT / "app" / "static" / "studio.js").read_text(encoding="utf-8")
+        row = js.split('<div class="st-row"', 1)[1].split("</div>`", 1)[0]
+        self.assertIn('data-st="line"', row)                                           # looked up when pressed, not a file name from the last drawing
+        self.assertNotIn("data-f=", row)
 
     def test_playing_sends_nothing(self):
         js = (ROOT / "app" / "static" / "studio.js").read_text(encoding="utf-8")

@@ -229,12 +229,13 @@ class Engine:
         raw, note = out.with_name(out.stem + ".raw.wav"), self.base / "engine" / "last.log"
         raw.unlink(missing_ok=True)
         note.unlink(missing_ok=True)
-        args = [str(self.exe), "--family", "voxcpm2", "--task", "tts", "--backend", "vulkan", "--model", str(self._file(".gguf")),
-                "--request-option", f"seed={seed}", "--text", f"({how or 'natural'}){text}", "--out", str(raw), "--log-file", str(note)]
+        near = lambda p: os.path.relpath(p, self.exe.parent)      # noqa: E731 - it runs in that folder. Windows takes 1024 characters at most here
+        args = [str(self.exe), "--family", "voxcpm2", "--task", "tts", "--backend", "vulkan", "--model", near(self._file(".gguf")),
+                "--request-option", f"seed={seed}", "--text", f"({how or 'natural'}){text}", "--out", near(raw), "--log-file", near(note)]
         if card:
             args += ["--device-name", card]
         if ref:
-            args += ["--voice-ref", str(ref)]
+            args += ["--voice-ref", near(ref)]
         try:
             code = self._run(args)
             if not raw.is_file():

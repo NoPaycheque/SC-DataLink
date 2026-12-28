@@ -2,7 +2,7 @@
 // flight. A plain script after shipvoice.js. The rendering is done by the app (studio.py) before you fly; playing is all this
 // does with a voice then. Nothing here sends anything to the game.
 "use strict";
-let ST = null, stVoice = "", stTimer = 0, stSeen = -1, stDraft = null, stWait = null;
+let ST = null, stVoice = "", stTimer = 0, stSeen = -1, stTurn = 0, stHeld = false;
 const stLines = new Map(), stSound = new Map(), stLast = {};
 // What the built-in callouts are called in the studio. Their words can be changed there.
 const ACT_OF = { "Pull up": "pull_up", Terrain: "terrain", Missile: "missile", "Shields low": "shields_low", "Shields down": "shields_down", "Hull at fifty percent": "hull_half", "Hull critical": "hull_critical",
@@ -139,7 +139,7 @@ function drawStorage() {
 // The page's own copies go too, or a line made again would play the old sound.
 function stForgetSounds(vid) { stLines.delete(vid); for (const k of [...stSound.keys()]) if (k.startsWith(vid + "/")) stSound.delete(k); }
 function drawStudio() {
-  if (!ST || !SV || !S || !$("#st-pack")) return;
+  if (!ST || !SV || !S || !$("#st-pack") || stHeld) return;
   drawStudioState(); drawStorage();
   const vid = stPack(svShip), own = ((S.settings.ship_voices || {})[svShip] || {}).pack || "", names = ST.voices.map((v) => `<option value="${v.id}">${esc(v.name)}</option>`).join("");
   html("#st-pick", `<option value="">${S.settings.ship_voice_default ? "Same as my other ships" : "Quick voice"}</option>${S.settings.ship_voice_default ? `<option value="quick">Quick voice</option>` : ""}${names ? `<optgroup label="Studio voices">${names}</optgroup>` : ""}`);
@@ -155,16 +155,59 @@ function drawStudio() {
   html("#st-do", `<button class="primary" data-st="render" ${v.missing && ST.ready ? "" : "disabled"}>${v.missing ? `Render ${v.missing} line${v.missing === 1 ? "" : "s"}` : "Everything is rendered"}</button><button class="small-btn" data-st="hear" data-v="${v.id}" data-f="ref.wav">&#9654; The voice</button>
     <button class="small-btn" data-st="rename">Rename</button><button class="small-btn" data-st="export">Share it as a file</button><button class="small-btn ghost" data-st="delete">Delete</button>
     <button class="small-btn ghost" data-st="memories" title="Lines about your own history, made while you're not playing">${v.memories} remark${v.memories === 1 ? "" : "s"} ready. Make more</button>`);
-  if ($("#st-list").contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;      // you're typing in it
+  if ($("#st-list").contains(document.activeElement) && document.activeElement.tagName === "INPUT") {      // you're typing in it: only the buttons change
+    for (const row of $$("#st-list .st-row")) {
+      const r = v.said[row.closest("[data-a]").dataset.a][+row.dataset.i];
+      if (!r) continue;
+      const b = row.querySelector("[data-st=line]");
+      b.innerHTML = stPlayText(r); b.disabled = !(r.ok || ST.ready); row.querySelector("[data-st=again]").disabled = !(r.ok && ST.ready);
+    }
+    return;
+  }
   const groups = {}, open = new Set($$("#st-list details").filter((d) => d.open).map((d) => d.dataset.g));
   for (const [a, x] of Object.entries(ST.actions)) (groups[x.group] ||= []).push([a, x.when]);
   html("#st-list", Object.entries(groups).map(([g, acts], gi) => `<details data-g="${g}" ${open.size ? (open.has(g) ? "open" : "") : gi ? "" : "open"}><summary>${g}</summary>${acts.map(([a, when]) => `<div class="st-act" data-a="${a}"><div class="st-when">${esc(when)}${v.own.includes(a) ? ` <button class="small-btn ghost" data-st="builtin" title="Back to the built-in words">Reset</button>` : ""}</div>
-      <div class="st-rows">${v.said[a].map((r, i) => `<div class="st-row" data-i="${i}"><button class="small-btn" data-st="${r.ok ? "hear" : "line"}" data-v="${v.id}" data-f="${r.f}" ${r.ok || ST.ready ? "" : "disabled"} title="${r.ok ? "Play" : "Make this one"}">${r.ok ? "&#9654;" : "Make"}</button>
+      <div class="st-rows">${v.said[a].map((r, i) => `<div class="st-row" data-i="${i}"><button class="small-btn" data-st="line" ${r.ok || ST.ready ? "" : "disabled"} title="Play these words. New ones are made first">${stPlayText(r)}</button>
         <input data-k="text" maxlength="240" value="${esc(r.text)}" aria-label="Words"><input data-k="how" maxlength="120" value="${esc(r.how)}" placeholder="how? urgent, calm, amused..." aria-label="How to say it">
         <button class="small-btn ghost" data-st="again" title="Make it again, a little different" ${r.ok && ST.ready ? "" : "disabled"}>&#8635;</button><button class="small-btn ghost" data-st="drop" aria-label="Remove this line">✕</button></div>`).join("") || `<p class="small muted">Says nothing.</p>`}
       <button class="small-btn ghost" data-st="add" ${v.said[a].length >= 8 ? "disabled" : ""}>Add another way to say it</button></div></div>`).join("")}</details>`).join(""));
 }
-const stRows = (a) => { const v = ST.voices.find((x) => x.id === stVoice); return v.said[a].map(({ text, how, n }) => ({ text, how, n })); };
+const stPlayText = (r) => r.ok ? "&#9654;" : "Make";
+const stSaid = (a) => ST.voices.find((x) => x.id === stVoice).said[a];
+// An action's lines as the boxes show them now, saved or not: two quick changes mustn't undo each other.
+function stRows(a) {
+  return stSaid(a).map(({ text, how, n }, i) => {
+    const box = (k) => $(`#st-list [data-a="${a}"] .st-row[data-i="${i}"] input[data-k=${k}]`), t = box("text") ? box("text").value : text, h = box("how") ? box("how").value : how;
+    return t === text && h === how ? { text, how, n } : { text: t, how: h, n: 0 };
+  });
+}
+// Plays what the boxes say: saves a change and makes the line first when it's new.
+async function stHearRow(a, i, again) {
+  const vid = stVoice, rows = stRows(a), mine = ++stTurn;
+  if (!rows[i]) return;
+  svAudio(); svHush();
+  if (again) rows[i].n += 1;
+  if (rows.some((r, j) => { const s = stSaid(a)[j]; return r.text !== s.text || r.how !== s.how || r.n !== s.n; }) && !(await stKeep(a, rows))) return;
+  const r = stVoice === vid && stSaid(a)[i];
+  if (!r) return;
+  if (!r.ok) {
+    if (!ST.ready) { toast("Download the studio to make this line", "warn"); return; }
+    if (!(await stDo({ do: "line", voice: vid, f: r.f })) || !(await stMade(vid, r.f, r.text))) return;
+    await loadStudio();
+  }
+  if (mine === stTurn && !(await stPlay(vid, r.f, svSound(svShip), true))) toast("That file is gone", "warn");      // unless you pressed another one meanwhile
+}
+// Waits for a line that's being made. A file can be there and still be thrown away for being too long or short, so its job has to be over.
+async function stMade(vid, f, text) {
+  for (let i = 0; i < 400; i++) {
+    await new Promise((ok) => setTimeout(ok, 400));
+    const h = await fetch(`/studio/${vid}/${f}`).catch(() => null), d = await getJson("/api/studio?short=1");
+    if (!d) continue;
+    if (h && h.ok && !(d.busy && d.busy.text === text)) return true;
+    if (!(h && h.ok) && !d.busy && d.done >= d.total) return false;                  // stopped or failed: the page says why
+  }
+  return false;
+}
 const stKeep = (a, rows) => stDo({ do: "edit", voice: stVoice, phrases: { [a]: rows } });
 // Saves settings and uses them at once, without waiting for the app to send them back.
 async function stSet(x) { const r = await saveSettings(x); if (r && r.ok === false) toast(r.error, "warn"); else if (S) Object.assign(S.settings, x); return r; }
@@ -175,13 +218,16 @@ async function stShip(pack) {      // this ship speaks with that voice
 function stPrepareAboard() { const v = stPack(svAboard()); if (v) stFetch(v); }
 if (!PHONE) {
   const box = $("#sub-shipvoice");
+  // Pressing a button right after typing saves first. Drawing the page anew in the middle of the press would lose the click.
+  box.addEventListener("pointerdown", (e) => { stHeld = !!e.target.closest("[data-st]"); });
+  for (const k of ["pointerup", "pointercancel"]) addEventListener(k, () => { if (stHeld) setTimeout(() => { stHeld = false; drawStudio(); }, 0); });
   box.addEventListener("change", async (e) => {
     const t = e.target, row = t.closest(".st-row");
     if (t.id === "sv-ship") { stVoice = stPack(svShip) || stVoice; drawStudio(); }
     if (t.id === "st-pick") { if (t.value && t.value !== "quick") stVoice = t.value; await stShip(t.value); }
     if (t.id === "st-all") { const v = stPack(svShip); await stSet({ ship_voice_default: t.checked ? v : "" }); if (!t.checked) await stShip(v); else await stShip(""); }
     if (t.id === "st-which") { stVoice = t.value; drawStudio(); }
-    if (row && t.dataset.k) { const a = row.closest("[data-a]").dataset.a, rows = stRows(a); rows[+row.dataset.i] = { ...(rows[+row.dataset.i] || { n: 0 }), [t.dataset.k]: t.value, n: 0 }; t.blur(); stKeep(a, rows); }
+    if (row && t.dataset.k) { const a = row.closest("[data-a]").dataset.a, rows = stRows(a); t.blur(); stKeep(a, rows); }
   });
   box.addEventListener("click", async (e) => {
     const idea = e.target.closest("[data-idea]"), b = e.target.closest("[data-st]");
@@ -197,8 +243,7 @@ if (!PHONE) {
       toast("Kept. Now check its words below, then press Render."); $("#st-words").scrollIntoView({ behavior: "smooth", block: "start" });
     }
     if (k === "render") stDo({ do: "render", voice: stVoice });
-    if (k === "line") stDo({ do: "line", voice: stVoice, f });
-    if (k === "again") { const rows = stRows(a); rows[i].n += 1; if (await stKeep(a, rows)) { const r = ST.voices.find((x) => x.id === stVoice).said[a][i]; stDo({ do: "line", voice: stVoice, f: r.f }); } }
+    if (k === "line" || k === "again") stHearRow(a, i, k === "again");
     if (k === "add") { const rows = stRows(a); rows.push({ text: "New line.", how: rows.length ? rows[0].how : "", n: 0 }); await stKeep(a, rows); const inp = $$(`[data-a="${a}"] input[data-k=text]`).at(-1); if (inp) { inp.focus(); inp.select(); } }
     if (k === "drop") { const rows = stRows(a); rows.splice(i, 1); stKeep(a, rows); }
     if (k === "builtin") { const r = await post("/api/studio", { do: "edit", voice: stVoice, phrases: { [a]: (await getJson("/api/studio?defaults=1")).defaults[a] } }); if (r && r.ok) loadStudio(); }
@@ -231,11 +276,5 @@ if (!PHONE) {
 async function stBooth(vid, text, how) {
   const r = await stDo({ do: "try", voice: vid, text, how });
   if (!r) return null;
-  for (let i = 0; i < 240; i++) {
-    await new Promise((ok) => setTimeout(ok, 500));
-    const h = await fetch(`/studio/takes/${r.f}`).catch(() => null);
-    if (h && h.ok) return r.f;
-    if (ST.error && !stWorking()) return null;
-  }
-  return null;
+  return await stMade("takes", r.f, text) ? r.f : null;
 }

@@ -27,7 +27,8 @@ Vulkan and about 5 GB free: most gaming cards of the last years. It runs on your
 2. **Write its words.** *What it says* lists every moment it can speak: warnings, landing, quantum, gear, power. Change the
    words, say *how* they should sound (urgent, sleepy, amused), and add more versions: one is picked each time. Remove them all
    and it stays silent there.
-3. **Render.** About 2 to 3 seconds a line on a fast card. &#8635; makes a line again, a little different.
+3. **Render.** About 2 to 3 seconds a line on a fast card. &#9654; always plays what the boxes say now: a changed
+   line is saved and made first. &#8635; makes a line again, a little different. Very short lines follow *how* loosely: try it twice.
 4. **Fly.** Only finished sound files are played then, so a warning comes at once and nothing works on your graphics card.
 
 Your first voice speaks for all your ships. Pick another one per ship, or give a ship the quick voice.

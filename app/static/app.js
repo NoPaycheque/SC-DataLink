@@ -194,8 +194,10 @@ function toast(text, sev = "info") {
 function renderAll() { if (PHONE) { if (S) renderShip(); return; } renderStatus(); render(); renderFeed(); renderRaw(); }
 // Hidden tab (minimised / another tab in front): nothing is drawn; catch up once when it shows again.
 document.addEventListener("visibilitychange", () => { if (visible() && S) { lastChart = 0; renderAll(); } });
+// A page can be the first thing drawn after a refresh, so wait until every script is there.
+document.addEventListener("DOMContentLoaded", () => { if (S) renderAll(); });
 function render() {
-  if (!S) return;
+  if (!S || document.readyState === "loading") return;
   liveSettings();
   renderGroupBadge();
   renderHistory();
