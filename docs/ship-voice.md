@@ -27,8 +27,11 @@ Vulkan and about 5 GB free: most gaming cards of the last years. It runs on your
 2. **Write its words.** *What it says* lists every moment it can speak: warnings, landing, quantum, gear, power. Change the
    words, say *how* they should sound (urgent, sleepy, amused), and add more versions: one is picked each time. Remove them all
    and it stays silent there.
-3. **Render.** About 2 to 3 seconds a line on a fast card. &#9654; always plays what the boxes say now: a changed
-   line is saved and made first. &#8635; makes a line again, a little different. Very short lines follow *how* loosely: try it twice.
+   The voice stays the same person whatever you ask for: "urgent" picks a quicker, slightly higher take, "calm" a slower one.
+   Want real shouting? Set *When a line is urgent or quick* to *act it out*. The voice can change a lot then.
+3. **Render.** About 6 seconds a line on a fast card: it makes five takes and keeps the one closest to the voice. &#9654; always plays what the boxes say now: a changed
+   line is saved and made first. &#8635; makes a line again, a little different. The words matter
+   more than *how*: "Pull up, please." is calmer than "PULL UP!"
 4. **Fly.** Only finished sound files are played then, so a warning comes at once and nothing works on your graphics card.
 
 Your first voice speaks for all your ships. Pick another one per ship, or give a ship the quick voice.
@@ -69,6 +72,12 @@ In the sound booth, *Try every voice*, *Try blends* and *Try every sound* let yo
   `memory.json` holds the remarks and never goes into a pack. Imported recordings are read and written again.
 - **Deleting while it renders:** `Studio._stale` drops jobs whose voice, words or lines are gone, and `_undo` removes what the last one
   wrote. `clean` runs at every start and may only delete what no voice, word or page points to.
+- **Staying in character** (`app/voicefit.py`): asked for two words in a clone, the model often answered in another voice (a 230 Hz voice
+  said "Pull up!" at 440 to 536 Hz; a speaker recognition model scored it 0.13 against its own recording, like a stranger). Now a line
+  continues the voice's own recording (`ultimate_clone` with the recording's words, `words` in `voice.json`), after the lead-in
+  "Listen to me.", which is cut off at its pause. Five takes, the closest in pitch wins, up to three rounds. In 60 test lines of five voices all
+  stayed at the voice's pitch. Direction in brackets would be read out loud in this mode; only *act it out* uses it. A lead-in has to
+  leave a clean pause: test a new one on many takes first.
 - A line that's silent, far too long or too short is made again, up to three times. An engine error stops the queue.
 - `static/studio.js`: `stAct` plays an action's line, `ACT_OF` maps the built-in callouts to actions, `stMoments` covers gear, power
   and the start of a jump. A new action goes in `ACTIONS` with words to start with.

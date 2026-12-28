@@ -15,7 +15,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from app import browsers, studio
+from app import browsers, studio, voicefit
 from app.ai import AiPack
 from app.phone import PHONE_GET, PHONE_POST
 from app.shipmind import could_say
@@ -82,7 +82,7 @@ class StudioTests(Base):
         n = self.s.render(vid)
         self.assertEqual(n, len({(t, h) for d in ACTIONS.values() for t, h in d[2]}))
         self.settle()
-        self.assertTrue(all(ref and ref.name == "ref.wav" for _, _, ref, _ in self.e.asked[3:]))      # always the same person
+        self.assertTrue(all(ref and ref["wav"].name == "ref.wav" and ref["words"] == studio.HELLO and not ref["act"] for _, _, ref, _ in self.e.asked[3:]))      # always the same person
         got = self.s.lines(vid)["actions"]
         self.assertEqual(set(got), set(ACTIONS))
         self.assertEqual(self.s.render(vid), 0)
@@ -106,6 +106,18 @@ class StudioTests(Base):
         self.assertEqual(len(self.s.lines(vid)["actions"]["touchdown"]), 2)
         self.s.edit(vid, phrases={"touchdown": Studio.defaults()["touchdown"]})
         self.assertNotIn("touchdown", self.s.voice(vid)["phrases"])                    # back to the built-in words
+
+    def test_acting_is_a_choice(self):
+        vid = self.voice()
+        self.s.render(vid)
+        self.settle()
+        self.s.edit(vid, act=True)
+        self.assertEqual(self.s.lines(vid)["actions"], {})                             # made another way now
+        self.assertGreater(self.s.render(vid), 30)
+        self.settle()
+        self.assertTrue(self.e.asked[-1][2]["act"])
+        with zipfile.ZipFile(self.s.export(vid)) as z:
+            self.assertEqual(json.loads(z.read("voice.json"))["words"], studio.HELLO)
 
     def test_a_bad_line_is_made_again(self):
         vid = self.voice()
@@ -315,16 +327,56 @@ class EngineTests(unittest.TestCase):
             with mock.patch.object(browsers, "is_admin", lambda: True), mock.patch.object(browsers, "start_as_user", return_value=None) as start, \
                     mock.patch.object(studio.subprocess, "Popen") as popen:
                 with self.assertRaisesRegex(EngineError, "normal user"):
-                    e.say('Say "this" & that', "calm", Path(d) / "x.wav", Path(d) / "ref.wav", 7)
+                    e.say('Say "this" & that', "calm", Path(d) / "x.wav", None, 7)
                 popen.assert_not_called()
             line = start.call_args[0][0]
             self.assertIn('--device-name "Some Card"', line)
             self.assertIn('"(calm)Say \\"this\\" & that"', line)                       # quoted, and no shell reads it
-            self.assertIn("--voice-ref", line)
             base = Path(d) / "voices" / "00aa11bb"
             with mock.patch.object(browsers, "is_admin", lambda: True), mock.patch.object(browsers, "start_as_user", return_value=None) as start, self.assertRaises(EngineError):
-                e.say("w" * studio.MAX_TEXT, "h" * studio.MAX_HOW, base / "lines" / ("f" * 16 + ".wav"), base / "ref.wav", 12345678)
+                e.say(studio.HELLO, "h" * studio.MAX_DESC, base / "lines" / ("f" * 16 + ".wav"), None, 12345678)
             self.assertLess(len(start.call_args[0][0]) - len(str(e.exe)), 1024 - 260)   # Windows refuses more than 1024, however long the folder's name
+
+    def test_stays_the_same_person(self):
+        """Lead-in plus words, five takes: the one at the voice's own pitch is kept, without its lead-in."""
+        rate = 16000
+
+        def hum(hz, secs):
+            return array.array("h", (int(5000 * sum(math.sin(2 * math.pi * hz * k * i / rate) / k for k in (1, 2, 3))) for i in range(int(secs * rate))))
+        gap = array.array("h", [0] * (rate // 4))
+
+        def take(hz, words=1.0, lead=0.8):
+            return rate, hum(hz, lead) + gap + hum(hz, words)
+        with tempfile.TemporaryDirectory() as d:
+            e, ref, out = self.engine(d), Path(d) / "ref.wav", Path(d) / "out.wav"
+            write_wav(ref, rate, hum(200, 2))
+            asked = []
+
+            def takes(wanted, voice):
+                asked.append(wanted)
+                return rounds.pop(0)
+            e.unpack = lambda: None
+            e._takes = takes
+            voice = {"wav": ref, "words": studio.HELLO, "act": False}
+            rounds = [[take(430), take(205, 1.1), take(410), (rate, hum(200, 2)), take(200, 0.3)]]      # someone else, right, someone else, no pause, words missing
+            e.say("Pull up! Pull up!", "calm", out, voice, 1)
+            r, a = read_wav(out)
+            self.assertAlmostEqual(voicefit.pitch(r, a), 205, delta=4)
+            self.assertAlmostEqual(len(a) / r, 1.15, delta=0.12)
+            self.assertTrue(all(w["text"] == f"{voicefit.LEAD} Pull up! Pull up!" for w in asked[0]))      # the mood isn't read out
+            rounds = [[take(430)] * 5, [take(210)] * 5]                                   # none fits: once more with other takes
+            e.say("Pull up! Pull up!", "urgent", out, voice, 1)
+            self.assertAlmostEqual(voicefit.pitch(*read_wav(out)), 210, delta=4)
+            self.assertFalse({w["seed"] for w in asked[1]} & {w["seed"] for w in asked[2]})
+            voice["act"], rounds = True, [[take(200)] * 5]
+            e.say("Pull up!", "urgent", out, voice, 1)
+            self.assertTrue(asked[-1][0]["text"].startswith("(urgent)"))
+
+    def test_calm_wins_and_picks_the_slow_take(self):
+        self.assertEqual([voicefit.mood(h) for h in ("concerned, amused, calm", "calm, quick", "urgent, alarmed", "friendly", "")], ["calm", "calm", "excited", "plain", "plain"])
+        t = [(1000, array.array("h", [0] * n)) for n in (900, 1000, 1300)]
+        with mock.patch.object(voicefit, "pitch", return_value=200):
+            self.assertEqual((voicefit.choose(t, 200, "calm")[0], voicefit.choose(t, 200, "urgent")[0]), (2, 0))
 
     def test_downloads_are_pinned(self):
         for f in MANIFEST["models"][0]["files"]:

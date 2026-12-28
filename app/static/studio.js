@@ -151,7 +151,7 @@ function drawStudio() {
   $("#st-words").hidden = !v;
   if (!v) return;
   html("#st-which", ST.voices.map((x) => `<option value="${x.id}" ${x.id === stVoice ? "selected" : ""}>${esc(x.name)}</option>`).join(""));
-  html("#st-info", `<span class="small muted">“${esc(v.desc)}”</span>`);
+  html("#st-info", `<span class="small muted">“${esc(v.desc)}”</span><label class="st-act-pick">When a line is urgent or quick <select data-st-act><option value="">stay the same person</option><option value="1" ${v.act ? "selected" : ""}>act it out (the voice can change)</option></select></label>`);
   html("#st-do", `<button class="primary" data-st="render" ${v.missing && ST.ready ? "" : "disabled"}>${v.missing ? `Render ${v.missing} line${v.missing === 1 ? "" : "s"}` : "Everything is rendered"}</button><button class="small-btn" data-st="hear" data-v="${v.id}" data-f="ref.wav">&#9654; The voice</button>
     <button class="small-btn" data-st="rename">Rename</button><button class="small-btn" data-st="export">Share it as a file</button><button class="small-btn ghost" data-st="delete">Delete</button>
     <button class="small-btn ghost" data-st="memories" title="Lines about your own history, made while you're not playing">${v.memories} remark${v.memories === 1 ? "" : "s"} ready. Make more</button>`);
@@ -226,6 +226,7 @@ if (!PHONE) {
     if (t.id === "sv-ship") { stVoice = stPack(svShip) || stVoice; drawStudio(); }
     if (t.id === "st-pick") { if (t.value && t.value !== "quick") stVoice = t.value; await stShip(t.value); }
     if (t.id === "st-all") { const v = stPack(svShip); await stSet({ ship_voice_default: t.checked ? v : "" }); if (!t.checked) await stShip(v); else await stShip(""); }
+    if (t.matches("[data-st-act]")) { stForgetSounds(stVoice); if (await stDo({ do: "edit", voice: stVoice, act: !!t.value })) toast("Its lines need rendering again now."); }
     if (t.id === "st-which") { stVoice = t.value; drawStudio(); }
     if (row && t.dataset.k) { const a = row.closest("[data-a]").dataset.a, rows = stRows(a); t.blur(); stKeep(a, rows); }
   });

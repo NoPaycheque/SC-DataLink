@@ -7,8 +7,8 @@ sound files ahead of time. In flight the app only plays files; no model runs.
   downloaded when the player clicks Download, from pinned addresses, each file checked against its SHA-256.
 - **The engine is a separate program** and never gets the app's administrator rights: it's started with the desktop's normal
   token (browsers.start_as_user). It gets a text and writes a sound file. It opens no port.
-- **One voice, many moods.** A voice starts as a short recording made from the description. Every line is made from that
-  recording plus a note on how to say it, so it stays the same person.
+- **One voice, many moods.** A voice starts as a short recording made from the description. Every line carries on from that
+  recording, and the take closest to it is kept, so it stays the same person (voicefit.py).
 - **Not while you play**, unless you press a button yourself: the graphics card is the game's.
 - **A shared pack never holds memories.** Lines about the player's own history stay in memory.json and out of exports.
 """
@@ -33,6 +33,7 @@ from pathlib import Path
 
 from .ai import AiPack
 from .shipmind import PERSONAS, clean_name
+from .voicefit import LEAD, choose, cut_leads, pitch, whole
 
 log = logging.getLogger(__name__)
 SOURCES = ("https://github.com/0xShug0/audio.cpp/releases/download/", "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/")
@@ -40,8 +41,10 @@ VID = re.compile(r"[a-f0-9]{8}")
 FILE = re.compile(r"[a-f0-9]{16}\.wav")
 MAX_TEXT, MAX_HOW, MAX_DESC, MAX_PHRASES = 240, 120, 300, 8
 PACK_SUFFIX = ".scvoice"
+TRIES = 5                                               # takes per line; the closest to the voice is kept
 KEEP_TAKES = 40                                         # takes and sound booth tries on disk
 MAX_PACK = 300_000_000
+SAVED = ("name", "desc", "phrases", "words", "act")      # voice.json. words: what ref.wav says. act: feeling over staying the same person
 # What a voice says first: long and varied enough to carry who's speaking.
 HELLO = "Welcome back, Captain. All systems are running, and I kept your seat warm. So, where are we going today?"
 
@@ -111,8 +114,9 @@ def clean_phrases(d) -> dict:
     return out
 
 
-def file_for(text: str, how: str, n: int = 0) -> str:
-    return hashlib.sha256(f"{text}|{how}|{n}".encode()).hexdigest()[:16] + ".wav"
+def file_for(text: str, how: str, n: int = 0, act: bool = False) -> str:
+    """A line's file name. "2": how lines are made since they stay in character; a change there makes every line anew."""
+    return hashlib.sha256(f"2{'act' if act else ''}|{text}|{how}|{n}".encode()).hexdigest()[:16] + ".wav"
 
 
 # ------------------------------------------------------------------ sound files
@@ -157,6 +161,9 @@ def plausible(text: str, secs: float) -> bool:
 
 class EngineError(RuntimeError):
     pass
+
+
+NO_LUCK = "the graphics card couldn't make it. It needs Vulkan and about 5 GB of free memory: close other programs that use it, then try again"
 
 
 def pick_card(listing: str) -> str:
@@ -222,9 +229,11 @@ class Engine:
             shutil.rmtree(self.base / "engine", ignore_errors=True)
         return r
 
-    def say(self, text: str, how: str, out: Path, ref: Path | None, seed: int) -> None:
-        """One line to `out`. ref: the voice's own recording; without one, `how` describes a new voice."""
+    def say(self, text: str, how: str, out: Path, ref: dict | None, seed: int) -> None:
+        """One line to `out`. ref: the voice, {"wav", "words", "act"}; without one, `how` describes a new voice."""
         self.unpack()
+        if ref:
+            return self._in_character(text, how, out, ref, seed)
         card = self.find_card()
         raw, note = out.with_name(out.stem + ".raw.wav"), self.base / "engine" / "last.log"
         raw.unlink(missing_ok=True)
@@ -234,18 +243,60 @@ class Engine:
                 "--request-option", f"seed={seed}", "--text", f"({how or 'natural'}){text}", "--out", near(raw), "--log-file", near(note)]
         if card:
             args += ["--device-name", card]
-        if ref:
-            args += ["--voice-ref", near(ref)]
         try:
             code = self._run(args)
             if not raw.is_file():
                 tail = " | ".join(note.read_text(encoding="utf-8", errors="replace").splitlines()[-4:])[-600:] if note.is_file() else ""
                 log.warning("voice engine: code %s, %s", code, tail)
-                raise EngineError("the graphics card couldn't make it. It needs Vulkan and about 5 GB of free memory: close other programs that use it, then try again")
+                raise EngineError(NO_LUCK)
             rate, a = read_wav(raw)
             write_wav(out, rate, tidy(rate, a))
         finally:
             raw.unlink(missing_ok=True)
+
+    def _in_character(self, text: str, how: str, out: Path, ref: dict, seed: int) -> None:
+        """Several takes in one go, and the one that sounds most like the voice. See voicefit.py for why."""
+        own, kept = pitch(*read_wav(ref["wav"])), []
+        for go in range(3):
+            for rate, a in cut_leads(self._takes([{"text": (f"({how or 'natural'})" if ref["act"] else "") + f"{LEAD} {text}", "seed": seed + 1000 * go + i} for i in range(TRIES)], ref)):
+                try:
+                    a = tidy(rate, a)
+                except ValueError:                       # nothing after the lead-in
+                    continue
+                if plausible(text, len(a) / rate):
+                    kept.append((rate, a))
+            kept = whole(kept)
+            if kept:
+                i, fits = choose(kept, own, how)
+                if fits or go == 2:
+                    write_wav(out, *kept[i])
+                    return
+        raise ValueError("it didn't come out right. Try other words, or press it again")
+
+    def _takes(self, wanted: list[dict], ref: dict) -> list:
+        """[(rate, sound)] for [{"text", "seed"}], with the model loaded once."""
+        work = self.base / "engine" / "work"
+        shutil.rmtree(work, ignore_errors=True)
+        work.mkdir(parents=True)
+        extra = {} if ref["act"] else {"reference_text": ref["words"], "options": {"ultimate_clone": "true"}}
+        (work / "ask.json").write_text(json.dumps({"requests": [{"id": f"t{i}", "voice_ref": str(ref["wav"]), **r, **extra} for i, r in enumerate(wanted)]}), encoding="utf-8")
+        args = [str(self.exe), "--family", "voxcpm2", "--task", "tts", "--backend", "vulkan", "--model", os.path.relpath(self._file(".gguf"), self.exe.parent),
+                "--request-sequence", "work/ask.json", "--out-dir", "work", "--log-file", "last.log"]      # it runs in the engine folder
+        if card := self.find_card():
+            args += ["--device-name", card]
+        try:
+            code, out = self._run(args), []
+            for p in sorted(work.glob("*.wav")):
+                try:
+                    out.append(read_wav(p))
+                except (ValueError, wave.Error, EOFError):
+                    continue
+            if code or not out:                          # code: it was stopped, or it broke
+                log.warning("voice engine: code %s, no takes", code)
+                raise EngineError(NO_LUCK)
+            return out
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
 
     def _run(self, args: list[str], raw: bool = False) -> int:
         from .browsers import is_admin, start_as_user
@@ -316,7 +367,8 @@ class Studio:
             d = json.loads((self._dir(vid) / "voice.json").read_text(encoding="utf-8"))
             if not (self._dir(vid) / "ref.wav").is_file():
                 return None
-            return {"id": vid, "name": clean_name(d.get("name")) or "Voice", "desc": _clean(d.get("desc"), MAX_DESC), "phrases": clean_phrases(d.get("phrases"))}
+            return {"id": vid, "name": clean_name(d.get("name")) or "Voice", "desc": _clean(d.get("desc"), MAX_DESC), "phrases": clean_phrases(d.get("phrases")),
+                    "words": clean_text(d.get("words")) or HELLO, "act": d.get("act") is True}
         except (OSError, ValueError, AttributeError):
             return None
 
@@ -327,7 +379,7 @@ class Studio:
     def _save(self, v: dict) -> None:
         p = self._dir(v["id"]) / "voice.json"
         tmp = p.with_suffix(".tmp")
-        tmp.write_text(json.dumps({k: v[k] for k in ("name", "desc", "phrases")}, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.write_text(json.dumps({k: v[k] for k in SAVED}, ensure_ascii=False, indent=1), encoding="utf-8")
         os.replace(tmp, p)
 
     @staticmethod
@@ -348,7 +400,7 @@ class Studio:
         if not v:
             return {"actions": {}, "texts": {}}
         have = {p.name for p in (self._dir(vid) / "lines").glob("*.wav")}
-        acts = {a: [f for r in rows if (f := file_for(r["text"], r["how"], r["n"])) in have] for a, rows in self.said(v).items()}
+        acts = {a: [f for r in rows if (f := file_for(r["text"], r["how"], r["n"], v["act"])) in have] for a, rows in self.said(v).items()}
         return {"actions": {a: f for a, f in acts.items() if f}, "texts": {t: r["f"] for t, r in self._memory(vid).items() if r["f"] in have}}
 
     def file(self, vid: str, name: str) -> Path | None:
@@ -471,7 +523,7 @@ class Studio:
         for _ in range(count):
             seed = int.from_bytes(os.urandom(3), "big")
             f = file_for(text, desc, seed)
-            take = {"f": f, "desc": desc, "t": time.time()}
+            take = {"f": f, "desc": desc, "words": text, "t": time.time()}
             self._add(0, {"text": text, "how": desc, "out": self.takes_dir / f, "ref": None, "seed": seed, "quiet": False, "after": lambda t=take: self.takes.append(t)})
 
     def _trim_takes(self) -> None:
@@ -495,18 +547,20 @@ class Studio:
         d = self._dir(vid)
         (d / "lines").mkdir(parents=True)
         shutil.copyfile(self.takes_dir / f, d / "ref.wav")
-        v = {"id": vid, "name": clean_name(name) or "My voice", "desc": take["desc"], "phrases": {}}
+        v = {"id": vid, "name": clean_name(name) or "My voice", "desc": take["desc"], "phrases": {}, "words": take["words"], "act": False}
         self._save(v)
         self.version += 1
         return v
 
-    def edit(self, vid: str, name=None, phrases=None) -> dict:
+    def edit(self, vid: str, name=None, phrases=None, act=None) -> dict:
         with self._lock:
             v = self.voice(vid)
             if not v:
                 raise ValueError("That voice isn't here any more.")
             if name is not None:
                 v["name"] = clean_name(name) or v["name"]
+            if act is not None:
+                v["act"] = act is True
             if phrases is not None:
                 v["phrases"] = {**v["phrases"], **clean_phrases(phrases)}
                 for a in [a for a, rows in v["phrases"].items() if rows == [{"text": t, "how": h, "n": 0} for t, h in ACTIONS[a][2]]]:
@@ -518,7 +572,7 @@ class Studio:
 
     def _wanted(self, v: dict) -> set[str]:
         """The files its words need."""
-        return {file_for(r["text"], r["how"], r["n"]) for rows in self.said(v).values() for r in rows}
+        return {file_for(r["text"], r["how"], r["n"], v["act"]) for rows in self.said(v).values() for r in rows}
 
     def _sweep(self, v: dict) -> None:
         """Lines nothing uses any more."""
@@ -532,15 +586,18 @@ class Studio:
         seen, out = set(), []
         for rows in self.said(v).values():
             for r in rows:
-                f = file_for(r["text"], r["how"], r["n"])
+                f = file_for(r["text"], r["how"], r["n"], v["act"])
                 if f not in have and f not in seen:
                     seen.add(f)
                     out.append({**r, "f": f})
         return out
 
     def _line(self, vid: str, text: str, how: str, n: int, prio: int, quiet: bool, after=None) -> None:
-        d = self._dir(vid)
-        self._add(prio, {"vid": vid, "kind": "memory" if quiet else "line", "text": text, "how": how, "out": d / "lines" / file_for(text, how, n), "ref": d / "ref.wav", "seed": 1234 + n * 7, "quiet": quiet, "after": after})
+        d, v = self._dir(vid), self.voice(vid)
+        self._add(prio, {"vid": vid, "kind": "memory" if quiet else "line", "text": text, "how": how, "out": d / "lines" / file_for(text, how, n, v["act"]), "ref": self._ref(v), "seed": 1234 + n * 7, "quiet": quiet, "after": after})
+
+    def _ref(self, v: dict) -> dict:
+        return {"wav": self._dir(v["id"]) / "ref.wav", "words": v["words"], "act": v["act"]}
 
     def render(self, vid: str, only: str | None = None) -> int:
         v = self.voice(vid)
@@ -556,27 +613,29 @@ class Studio:
         text, how = clean_text(text), clean_how(how)
         if not re.search(r"\w", text):
             raise ValueError("Type something to say first.")
-        if not self.voice(vid):
+        v = self.voice(vid)
+        if not v:
             raise ValueError("That voice isn't here any more.")
         self._trim_takes()
         seed = int.from_bytes(os.urandom(3), "big")
         f = file_for(text + vid, how, seed)
-        self._add(0, {"vid": vid, "kind": "try", "text": text, "how": how, "out": self.takes_dir / f, "ref": self._dir(vid) / "ref.wav", "seed": seed, "quiet": False})
+        self._add(0, {"vid": vid, "kind": "try", "text": text, "how": how, "out": self.takes_dir / f, "ref": self._ref(v), "seed": seed, "quiet": False})
         return f
 
     def remember(self, vid: str, wanted: list[tuple[str, str]], ship: str) -> int:
         """Renders what a ship might say from your history, when you're not playing. wanted: [(text, how)]."""
-        if not self.voice(vid):
+        v = self.voice(vid)
+        if not v:
             return 0
         with self._lock:
             mem = self._memory(vid)
-            keep = {t for t, _ in wanted}
-            for t in [t for t, r in mem.items() if r.get("ship") == ship and t not in keep]:
+            keep = {t: file_for(t, h, 0, v["act"]) for t, h in wanted}
+            for t in [t for t, r in mem.items() if r.get("ship") == ship and keep.get(t) != r["f"]]:
                 (self._dir(vid) / "lines" / mem.pop(t)["f"]).unlink(missing_ok=True)      # out of date: "41 days" is 42 tomorrow
             self._save_memory(vid, mem)
         new = [(t, h) for t, h in wanted if t not in mem]
         for t, h in new:
-            f = file_for(t, h)
+            f = keep[t]
 
             def after(t=t, f=f):
                 with self._lock:
@@ -667,9 +726,9 @@ class Studio:
         d, dst = self._dir(vid), self.base / "shared" / f"{re.sub(r'[^A-Za-z0-9 _-]', '', v['name']).strip() or 'voice'}{PACK_SUFFIX}"
         dst.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as z:
-            z.writestr("voice.json", json.dumps({k: v[k] for k in ("name", "desc", "phrases")}, ensure_ascii=False))
+            z.writestr("voice.json", json.dumps({k: v[k] for k in SAVED}, ensure_ascii=False))
             z.write(d / "ref.wav", "ref.wav")
-            for f in sorted({file_for(r["text"], r["how"], r["n"]) for rows in self.said(v).values() for r in rows}):
+            for f in sorted(self._wanted(v)):
                 if (d / "lines" / f).is_file():
                     z.write(d / "lines" / f, f"lines/{f}")
         return dst
@@ -697,7 +756,8 @@ class Studio:
                 vid = os.urandom(4).hex()
                 self.voices_dir.mkdir(parents=True, exist_ok=True)
                 os.replace(tmp, self._dir(vid))
-                v = {"id": vid, "name": clean_name(meta.get("name")) or p.stem[:30], "desc": _clean(meta.get("desc"), MAX_DESC), "phrases": clean_phrases(meta.get("phrases"))}
+                v = {"id": vid, "name": clean_name(meta.get("name")) or p.stem[:30], "desc": _clean(meta.get("desc"), MAX_DESC), "phrases": clean_phrases(meta.get("phrases")),
+                     "words": clean_text(meta.get("words")) or HELLO, "act": meta.get("act") is True}
                 self._save(v)
                 self._sweep(v)
                 p.unlink()                                                    # it's a voice now; the file would only be a second copy
@@ -724,8 +784,8 @@ class Studio:
         out = []
         for v in self.voices():
             said, have = self.said(v), {p.name for p in (self._dir(v["id"]) / "lines").glob("*.wav")}
-            out.append({**{k: v[k] for k in ("id", "name", "desc")}, "own": sorted(v["phrases"]), "memories": len(self._memory(v["id"])), "missing": len(self.missing(v)),
-                        "said": {a: [{**r, "f": (f := file_for(r["text"], r["how"], r["n"])), "ok": f in have} for r in rows] for a, rows in said.items()}})
+            out.append({**{k: v[k] for k in ("id", "name", "desc", "act")}, "own": sorted(v["phrases"]), "memories": len(self._memory(v["id"])), "missing": len(self.missing(v)),
+                        "said": {a: [{**r, "f": (f := file_for(r["text"], r["how"], r["n"], v["act"])), "ok": f in have} for r in rows] for a, rows in said.items()}})
         return {**self.status(), "voices": out, "storage": self.storage(), "actions": {a: {"group": g, "when": w} for a, (g, w, _) in ACTIONS.items()}}
 
 

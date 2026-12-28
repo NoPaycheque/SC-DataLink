@@ -179,7 +179,7 @@ class FeatureMixin:
             elif do == "use":
                 return {"ok": True, "voice": st.use_take(str(b.get("f") or ""), str(b.get("name") or ""))["id"]}
             elif do == "edit":
-                st.edit(vid, b.get("name"), b.get("phrases"))
+                st.edit(vid, b.get("name"), b.get("phrases"), b.get("act"))
             elif do == "render":
                 return {"ok": True, "n": st.render(vid)}
             elif do == "line":
