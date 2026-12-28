@@ -587,7 +587,7 @@ const sinkLv = (vsi, gearDown) => (vsi == null || vsi >= -3 ? "lv-good" : vsi > 
 function landPanel(sh) {
   const gearDown = sh.gear === "deployed", moving = sh.gear === "deploying" || sh.gear === "retracting";
   const gearCls = gearDown ? "lv-good" : moving ? "lv-warn" : sh.gear ? "lv-bad blink" : "muted";
-  const gearTxt = gearDown ? "DOWN" : moving ? tmWord(sh.gear).toUpperCase() : sh.gear ? "UP" : "-";
+  const gearTxt = gearDown ? "DOWN" : moving ? "MOVING" : sh.gear ? "UP" : "-";
   const g = (label, big, cls, sub) => `<div class="ship-gauge"><div class="label">${label}</div><div class="big ${cls}">${big}</div><div class="delta muted">${sub}</div></div>`;
   return g("ABOVE GROUND", `${fmtN(sh.ralt)}<small> m</small>`, sh.ralt < 20 ? "lv-warn" : "", sh.alt != null ? `altitude ${fmtN(sh.alt)} m` : "")
     + g("DESCENT", sh.vsi == null ? "-" : `${sh.vsi > 0 ? "+" : ""}${sh.vsi}<small> m/s</small>`, sinkLv(sh.vsi, gearDown || moving), sh.vsi != null && sh.vsi < -0.5 && sh.ralt ? `~${Math.round(sh.ralt / -sh.vsi)} s to the ground` : "")
@@ -1951,7 +1951,9 @@ const saveSettings = (o) => post("/api/settings", o);
 // ------------------------------------------------------------------ clips (OBS replay buffer, clips.py)
 // Stream overlays (obs.html): one address per overlay to paste into an OBS Browser source.
 const OVERLAYS = [["ship", "Ship: hull, shields and missile warnings"], ["vitals", "Vitals: health, oxygen, water and food"],
-  ["flight", "Flight: speed, height, G and fuel"], ["combat", "Combat: your latest deaths and kills"]];
+  ["flight", "Flight: speed, height, G and fuel"], ["combat", "Combat: your latest deaths and kills"],
+  ["money", "Money: how much you've made since the overlay opened"], ["deaths", "Death counter for this session"], ["jump", "Jump: where to and how long"],
+  ["contract", "The contract you're tracking"], ["place", "Where you are, two minutes late so nobody can snipe you"]];
 function renderOverlays() {
   const box = $("#overlay-list");
   if (box.childElementCount) return;

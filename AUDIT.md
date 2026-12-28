@@ -39,7 +39,8 @@ action." and "Do not automate gameplay, use bots or prohibited macros".
 | Only documented actions | `app/game_actions.py::GameActions.list`, `app/game_actions.py::GameActions.press` | The name must be in the list the game returns (`ListTriggerableActions`), or it's refused before anything is sent |
 | Off unless the player turns it on twice | `app/core.py::Companion._actions_config`, `app/config.py::Settings` (`"ship_controls": False`) | Needs SC DataLink's *Ship controls* setting **and** the game's own *Game Telemetry Actions* switch |
 | No double sends | `app/game_actions.py` (`MIN_GAP_S`) | Clicks closer than 0.15 s apart are dropped |
-| Reached only from a click | `app/core.py::Companion.game_action` → `app/server.py::make_handler` (`do_POST`, path `/api/game_action`) | `game_action` is never called from inside the app; only the HTTP POST calls it |
+| Voice: one press, one phrase, one action | `app/voice.py::VoiceControl.on_press`, `app/voice.py::VoiceControl._once`, `app/features.py::FeatureMixin.sync_voice_key` | Only the talk key calls `on_press`. `_once` calls `press` once, with no loop. `NEVER` keeps eject and self-destruct out. Off by default; needs Ship controls and the game's switch |
+| Reached only from a click (or that key) | `app/core.py::Companion.game_action` → `app/server.py::make_handler` (`do_POST`, path `/api/game_action`) | `game_action` is never called from inside the app; only the HTTP POST calls it |
 | The browser side | `app/static/app.js`: the one `post("/api/game_action", ...)`, inside a `click` listener | One click sends one action name. The button is disabled until the answer comes back |
 | Telemetry never presses anything | `app/telemetry.py::TelemetryClient`, `app/fights.py::FightWatcher`, `app/core.py::Companion._telemetry_frame` | These only update the screen, or tell OBS to save a clip. None of them imports or calls `GameActions` |
 | "Is it me or the server?" is display only | `app/perfdiag.py::PerfDoctor` | Reads the game's debug numbers and returns text. No network or file access |
@@ -62,6 +63,12 @@ JavaScript sends it from exactly one click handler.
 | Schema is CIG's, unchanged | `app/sctelemetry/` and its [README](app/sctelemetry/README.md) | The `.proto` files are copied as is from CIG's SDK; the generated Python has one import fixed |
 | Only documented fields are used | `app/telemetry.py::frame_view` | Every value read comes from a named field in CIG's schema |
 | Nothing listens beyond the PC (except a paired phone) | `app/server.py::DashboardServer`, `app/server.py::PhoneServer` | The dashboard binds to `127.0.0.1` only. The phone server binds only to a private home address (section 4) |
+| Home hardware gets readings on the local network only | `app/mqtt.py::private_host`, `app/mqtt.py::MqttPublisher` | Refuses any address that isn't this PC or private. Publishes only: no SUBSCRIBE packet exists. Off by default |
+| The Discord status never sees the telemetry | `app/features.py::FeatureMixin._discord_info`, `app/discord_status.py::activity` | Built from the log's server, ship and jurisdiction only. Off by default |
+| The HUD only draws | `app/hud.py::Hud`, `app/hud.py::hud_lines` | A click-through window on top; no input, nothing inside the game |
+| Landing grades, death patterns and own alerts are local and display only | `app/landings.py::LandingWatcher`, `app/career.py::JsonLog`, `app/alerts.py::clean_alerts`, `app/static/live.js` | Written to the data folder or shown on the page; no network and no action |
+| Streamer mode cleans everything a page gets | `app/privacy.py::scrubber`, `app/core.py::Companion._streamer_clean`, `app/server.py::Broadcaster` | Handle, group code, server ids and names are replaced before the page or an overlay gets them |
+| A player's theme file can't load anything | `app/features.py::clean_css` | Takes out `@import` and every `url()` except built-in data |
 | Stream overlays only show | `app/static/obs.js`, `app/server.py::Broadcaster` | `obs.js` only listens to `/events?overlay=1` and draws; it has no `fetch` or `post`. An overlay isn't counted as a dashboard tab (`Broadcaster.tabs`) |
 | Other programs on the PC can read, not act | `app/server.py::make_handler` (path `/api/live`), `app/core.py::Companion.live_api`, `app/server.py::phone_request_allowed` | A GET that returns the current telemetry view and a few log facts. Nothing to send actions; no CORS header; the phone can't reach it. [docs/local-api.md](docs/local-api.md) says that forwarding the telemetry off the PC breaks CIG's section 5 |
 | Other websites can't use the dashboard's API | `app/server.py::request_allowed` | Refuses requests whose Host isn't 127.0.0.1 / localhost (DNS rebinding), and POSTs that aren't JSON or come from another site |
@@ -115,7 +122,7 @@ for a few things (section 7).
 |---|---|---|
 | Lines that reveal hidden players or ships are not read | `app/parsers/rules.py` (section `not used on purpose (Terms of Service)`) and [docs/game-log.md](docs/game-log.md#not-used-on-purpose-terms-of-service) | No rules for elevator riders, entity clean-up, desync warnings, zone crossings, multi-tool users or ATC resets |
 | Other people's fights leave no trace | `app/parsers/common.py::about_me`, `app/state.py::AppState._note_others_destruction` | Deaths and ship losses where you were neither owner nor killer are dropped. The short private buffer only explains your own death aboard someone else's ship |
-| No RSI website look-ups | search `app/` for `robertsspaceindustries.com` | No hits (the old org look-up cache is deleted on start) |
+| No RSI website look-ups | search `app/` for `robertsspaceindustries.com` | One hit: `app/static/live.js`, function `who`, which makes a **link** to a player's public page. The browser opens it when the player clicks; the app never requests it (the old org look-up cache is deleted on start) |
 
 **Tests:** `tests/test_tos_compliance.py::HiddenLinesTests` (all of it).
 
@@ -153,6 +160,10 @@ Every outgoing connection in `app/` (search `urlopen`, `create_connection`, `soc
 | `app/nostr.py`, `app/party.py` | Public Nostr relays, or the group's own relay | Group messages, encrypted (section 8). Only if you join a group |
 | `app/update.py` | `api.github.com` (this repository's releases) | Update checks. An update is installed only if its Ed25519 signature checks out (`app/update.py::verify_manifest`) |
 | `app/mining.py` | `raw.githubusercontent.com` (this repository) | Fresh mining spawn data |
+| `app/industry.py::UexPrices` | `api.uexcorp.space` | Community prices, when the player opens Trade or asks for shop prices. Kept an hour or a day. A fixed address and the app's name; nothing about the player |
+| `app/shipyard.py::CraftData` | `raw.githubusercontent.com` (this repository) | Fresh blueprint, contract and mining gear data, at most once a day |
+| `app/mqtt.py` | The player's own broker, private addresses only | Live readings for home hardware. Off by default |
+| `app/discord_status.py` | The Discord app on this PC | A status line from Game.log. Off by default |
 | `app/shipyard.py::ShipData` | `raw.githubusercontent.com` (this repository) | Fresh ship and part data for the Shipyard tab, at most once a day when the tab is opened. Nothing is sent |
 | `app/rtss_setup.py` | Microsoft's winget | Installs RivaTuner, only if you agree |
 | `app/ai.py::AiPack` | `huggingface.co/mlc-ai/...` and `raw.githubusercontent.com/mlc-ai/binary-mlc-llm-libs/...` | The Ask tab's optional AI model, only when you click Download. Exact pinned revisions; every file's SHA-256 is checked (`app/data/ai_models.json`; `app/ai.py::AiPack` refuses any other address). Nothing is uploaded |

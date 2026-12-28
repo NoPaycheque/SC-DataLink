@@ -840,6 +840,8 @@ class Companion(FeatureMixin):
             changes["hud_items"] = [k for k in changes["hud_items"] if k in HUD_ITEMS] if isinstance(changes["hud_items"], list) else []
         if changes.get("hud_corner") and changes["hud_corner"] not in CORNERS[:4]:
             changes.pop("hud_corner")
+        if "language" in changes and changes["language"] not in ("en", "de", "fr", "es"):
+            changes.pop("language")
         if "discord_app_id" in changes:
             changes["discord_app_id"] = "".join(c for c in str(changes["discord_app_id"] or "") if c.isdigit())[:25]
         for k in ("mqtt_host", "mqtt_user", "mqtt_password"):

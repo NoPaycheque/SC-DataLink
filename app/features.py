@@ -266,7 +266,7 @@ class FeatureMixin:
             visits = list(self.servers.live.visits)
             cur = self.servers.live.current()
         secs = sum(max(0.0, ts_epoch(v.get("end") or v["start"]) - ts_epoch(v["start"])) for v in visits + ([cur] if cur else []))
-        eco = self.economy_range("session")
+        eco = self.economy("session")
         with self.state.lock:
             kills = sum(1 for k in self.state.kills if k.get("mine"))
             bps = [b["name"] for b in self.state.session_blueprints]

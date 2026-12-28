@@ -16,6 +16,11 @@
 | `mining.json` | `MiningLedger` (mining.py) | Rocks you scanned `{scans: [...]}` (newest 2000), and the group mining log `{group: [...]}` (yours and your group's found / mined records, newest 5000). Not in any log: keep it |
 | `intel.json` | `IntelLedger` (intel.py) | Group intel `{records: [...]}`: whose ships were hit by whom, yours and your group's, one day (`intel.KEEP_S`; newest 4000). See [intel.md](intel.md) |
 | `ship_data.json` | `ShipData.refresh` | The latest Shipyard data from GitHub (`app/data/ships.json`), at most a day old. Used when newer than the bundled copy; safe to delete |
+| `craft_data.json` | `CraftData.refresh` | The latest blueprint and mining data from GitHub; safe to delete |
+| `industry.json` | `Industry` | Your timers, cargo and savings goal. Not in any log: keep it |
+| `landings.json`, `death_cards.json`, `moments.json` | `JsonLog` | Landing grades, death cards and marked moments. Not in any log: keep them |
+| `uex_commodities.json`, `uex_items.json` | `UexPrices` | Cached community prices; safe to delete |
+| `themes/` | the player | Your own looks ([themes.md](themes.md)) |
 | `ship_builds.json` | `ShipBuilds` | Your saved Shipyard builds (at most 300): name, ship, the parts you changed. Not in any log: keep it |
 | `mining_data.json` | `MiningData.refresh` | The latest spawn data from GitHub (`app/data/mining.json`), at most a day old. Used when newer than the bundled copy; safe to delete |
 | `wallet.json` | `WalletLedger` (wallet.py) | Balance readings off the mobiGlas `[{ts, value, opened, first}]` and screens seen `[{ts, last, kind: claim_screen / claim_done / expedite / landing, vehicle, fee, location, prices}]`. Not in any log, so never rebuilt: keep it |
@@ -70,6 +75,13 @@
 | `tm_notices` | true | Pop-ups for contract, objective, CrimeStat, location and armistice changes (telemetry) |
 | `tm_notice_sound` | false | ...with a short chime |
 | `tm_voice` | false | Say pop-ups, fuel and ground warnings out loud (the browser's speech) |
+| `alerts`, `callout_limits` | [], {} | The player's own alerts and changed callout limits ([alerts.md](alerts.md)) |
+| `streamer_mode` | false | Hide the handle, group code, servers and money from pages and overlays |
+| `voice_control`, `voice_key`, `voice_phrases` | false, "ctrl+space", {} | Push-to-talk commands ([voice.md](voice.md)) |
+| `hud_on`, `hud_items`, `hud_corner`, `hud_size` | false, ... | The text HUD over the game |
+| `mqtt_on`, `mqtt_host`, `mqtt_port`, `mqtt_user`, `mqtt_password` | false, ... | Readings for home hardware ([hardware.md](hardware.md)). The password is a secret like the passphrase |
+| `discord_on`, `discord_app_id`, `discord_ship`, `discord_place` | false, "", true, true | The Discord status ([discord.md](discord.md)) |
+| `language` | "en" | The dashboard's language ([languages.md](languages.md)) |
 | `tm_voice_land` | true | With `tm_voice`: landing callouts (height on the way down, check gear, sink rate, touchdown) |
 | `tm_voice_combat` | true | With `tm_voice`: shields low / down, hull at fifty percent / critical, missile, shields powered off |
 | `tm_voice_qt` | true | With `tm_voice`: quantum ready, arriving, quantum travel complete |

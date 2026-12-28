@@ -35,7 +35,9 @@ cd SC-DataLink
 - **If it says FUSE is missing:** install `libfuse2` (Debian / Ubuntu: `sudo apt install libfuse2`), or run it with
   `APPIMAGE_EXTRACT_AND_RUN=1`.
 - **To update:** `git pull`, then build again.
-- **No promises:** nothing checks that `build.sh` still builds, so a change can break it.
+- **A build check:** `.github/workflows/linux.yml` runs the tests and `build.sh` on Ubuntu when someone starts it by hand on
+  GitHub (Actions > Linux build > Run workflow) and keeps the AppImage for 14 days. It says the app builds, not that it
+  works next to the game.
 
 The native build only reads files from the prefix. It doesn't write to it.
 - **What works:** it finds `Game.log` and reads it live. The dashboard, group sightings, economy, contracts and

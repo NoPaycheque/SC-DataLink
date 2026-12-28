@@ -6,6 +6,22 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 ## [0.29.0] - 2026-12-25
 ### Added
+- **A new look, and five more to choose from** (Settings > General > Look). The menu moved to the left side and is grouped (Fly, Plan, You, App), text is larger, tables fill their cards. Pick **Tactical**, **Bridge** (calm, rounded), **Hazard** (industrial), **Phosphor** (green terminal), **Glass** or **Ledger** (made for reading). Each works in Dark, OLED and Light.
+- **Make your own look.** *Make my own look* gives you a commented CSS file. [docs/themes.md](docs/themes.md) explains every setting. A look someone sends you can't load anything from the internet.
+- **Industry tab:** a hauling planner fed by your contracts, trade runs with UEX prices, refinery and rental timers, where you left your items, what re-gearing costs after a death, and which mining laser breaks a rock.
+- **Career tab:** your last session on one page with its clips, hours and records from all your old logs, whether each ship earns its keep, graded landings, what your deaths have in common, and crashes and lost connections explained, with a bug report to copy.
+- **Blueprint collection:** everything you have and don't, the recipe, and which contracts can award it. Blueprints named in old logs count too.
+- **The Board** (Ship tab): your own layout. Drag panels, resize them, and give a ship its own layout.
+- **Your own alerts,** spoken or with a sound, and your own limits for the built-in callouts.
+- **A ground warning that knows your ship.** It learns how hard each ship brakes and counts down to the last moment you can still stop.
+- **Voice commands:** press a key, say "landing gear", one action is sent. Offline, off by default.
+- **HUD over the game,** off by default: hull, height, jump time, warnings, timers.
+- **Streamer mode** hides your name, group code, servers and money. **Five more overlays:** money made, death counter, jump, contract, and where you are, shown two minutes late.
+- **Readings for home cockpits and smart lights** over MQTT, on your home network only. **Discord status,** from the log only.
+- **German, French and Spanish** for the menu, titles and common labels. First drafts: corrections welcome.
+- **Shipyard on Star Citizen 5.0 data,** with what the patch did to your build, a rough time to destroy any ship, armour, and heat and electromagnetic signatures.
+- **Player names are links** to their public page on Star Citizen's website. SC DataLink never reads that page.
+  - **Why all this:** we compared SC DataLink with 60 other Star Citizen tools and closed the gaps that fit the rules. What we left out breaks CIG's terms: sharing party shields, nearby-ship alerts, automatic player lookups.
 - **Ground warning** (on by default; Settings > General): *TERRAIN*, then a blinking **PULL UP** on the Ship tab when you're descending fast close to the ground. It's worked out from your height above the ground and how fast you're sinking. Quiet when landed, in quantum, or landing with the gear down.
 - **Themes: Dark, OLED dark, Light, or Follow Windows** (Settings > General > Theme; the ◐ button in the top bar steps through Dark, OLED and Light). **OLED** is true black with thin borders between panels.
   - **Why:** you asked for it. On an OLED monitor or phone, black pixels are switched off: less glare beside the game at night, and less burn-in from panels that sit still for hours. The choice is kept per browser, so your phone can use OLED while the PC stays on Dark.
@@ -30,11 +46,15 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
   - **Why:** you can try loadouts next to the game without opening a website, and the numbers work offline. The data is the Star Citizen Wiki's public game data (credited on the tab), refreshed from GitHub at most once a day so a new patch's numbers arrive without a new release. Shop prices are UEX Corp's. SC DataLink doesn't read the game's own files for this, even though the data would stay on your PC: the EULA forbids software that collects information "from or through the Game" whether it's shared or not. For pilot DPS, a turret the pilot can fire counts as the pilot's, as on the wiki; our totals match the wiki's on 606 of 614 checks.
 - **Save a copy to share** (Replay tab): a copy of a recording without your handle, aUEC balance, contract ids or server, so you can share a fight without sharing who you are. It goes in `flights\shareable\` and is only made when you click.
 ### Changed
-- **Shipyard: a note when your game is newer than the data.** Star Citizen 5.0 went live on 18 December with a big combat rebalance (weapons and missiles hit harder, heavy hulls got much more armour), but the Star Citizen Wiki's data is still 4.10.3. The Shipyard now says so above the ship whenever your game (from the log) is a newer patch than its numbers, and the app picks up the new data by itself once it's out.
+- **Shipyard: a note when your game is newer than the data.** Right after a patch the Star Citizen Wiki needs a few days to catch up. The Shipyard says so above the ship whenever your game (from the log) is a newer patch than its numbers, and the app picks up the new data by itself once it's out.
   - **Why:** without it, a 4.10 DPS number looks like a 5.0 one.
 - **Economy: the balance says where it came from.** With the game's telemetry on, the balance tile says "from the game's telemetry" instead of "read from your mobiGlas", and the hint for claims and repairs no longer tells you to open the mobiGlas. Reading the screen was already switched off while the telemetry gives the balance; the setting now says so.
   - **Why:** the telemetry's number is exact, and CIG hasn't said yet whether reading the screen is fine, so the app prefers the telemetry whenever it can.
 ### Fixed
+- **False low-fuel warning.** Some ships report an empty tank with the engines off. The app then said "0 minutes of hydrogen left" on a full ship. It now shows no reading until the engines run.
+- **Weapon names on the MFD** read "CF-227 Badger Repeater" instead of "KLWE_LaserRepeater_S2_1003628226818".
+- **The weapons light goes out with the ship.** The game keeps reporting weapons as powered after a shutdown.
+- **Jumps to a station say the game doesn't name the stop,** and vehicles the game sends no readings for say so too. The door-lock button left the default set, because the game ignores it.
 - **Shipyard data versions compared as numbers,** so a 4.10 data file counts as newer than a 4.9 one (it was compared as text).
 - **Readings the game sends when it has none.** Radar altitude reads 3.4e38 with no ground below, and outside temperature reads -273.15 °C in space and just after spawning. They now show as no reading, so there's no absurd "above ground" figure and no cold warning on the Outside tile in space.
 - **Why:** we haven't been able to play-test since the holidays, so these come from what other open-source telemetry projects found in real sessions. No code was copied; they're credited in THIRD-PARTY-NOTICES.md.

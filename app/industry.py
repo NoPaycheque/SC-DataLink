@@ -40,6 +40,7 @@ class Places:
 
     def __init__(self, places: dict):
         self.by = {k.lower(): (k, v) for k, v in places.items()}
+        self.tight = {k.replace(" ", ""): v for k, v in self.by.items()}
 
     def find(self, name: str | None):
         s = (name or "").lower().strip()
@@ -48,6 +49,8 @@ class Places:
             return None
         if s in self.by:
             return self.by[s]
+        if s.replace(" ", "") in self.tight:             # "Area 18" in one place, "Area18" in another
+            return self.tight[s.replace(" ", "")]
         hits = [v for k, v in self.by.items() if len(k) > 4 and (k in s or s in k)]
         return max(hits, key=lambda h: len(h[0])) if hits else None
 
