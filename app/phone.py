@@ -34,7 +34,8 @@ COOKIE = "scdl_phone"
 PHONE_GET = ("/", "/index.html", "/favicon.ico", "/events", "/api/bootstrap")
 PHONE_POST = ("/api/game_action", "/api/game_actions")
 PHONE_SETTINGS = ("telemetry_on", "telemetry_passphrase_set", "ship_controls", "ship_layouts", "tm_notices", "tm_notice_sound",
-                  "tm_voice", "tm_gpws", "tm_land_view", "tm_voice_land", "tm_voice_combat", "tm_voice_qt")
+                  "tm_voice", "tm_gpws", "tm_land_view", "tm_voice_land", "tm_voice_combat", "tm_voice_qt",
+                  "alerts", "callout_limits", "streamer_mode", "language")
 
 
 HOME_NETWORKS = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))

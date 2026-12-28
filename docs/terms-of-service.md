@@ -62,7 +62,7 @@ touches the game, the telemetry or the network.**
 ## What SC DataLink does NOT do (removed in 0.19.4)
 - **Log lines naming players or ships the game doesn't show you:** elevator riders, entity clean-up, animation and
   desync warnings, zone crossings, multi-tool users, crewmate error lines, ship ATC resets ("Nearby ships"). That
-  works like an ESP. The full list is in [game-log.md](game-log.md#not-used-on-purpose-terms-of-service).
+  works like a wallhack. The full list is in [game-log.md](game-log.md#not-used-on-purpose-terms-of-service).
 - **Other people's fights** (0.19.5): ship destructions and deaths where you were neither the owner nor the killer.
   They aren't shown, counted, stored or shared anywhere: not in the ship log, scoreboard, feed, server or flyer history.
   The only exception is a short private buffer that explains **your own** death when you were aboard someone's ship,

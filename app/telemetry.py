@@ -80,6 +80,15 @@ def _reading(v, n: int = 0):
     return None if not math.isfinite(v) or abs(v) >= NO_READING else _r(v, n)
 
 
+def weapon_name(raw: str, lookup=None) -> str:
+    """The game (5.0.0) sends a weapon's class with its entity id, "KLWE_LaserRepeater_S2_1003628226818", where its docs
+    promise a display name (CIG's SDK issue #15). lookup(class) -> the Shipyard data's name, or None."""
+    cls = _SEAT_ID.sub("", raw or "")
+    if cls == raw and " " in cls:
+        return raw                       # already a real name: the game got fixed
+    return (lookup(cls) if lookup else None) or cls.replace("_", " ").strip() or "?"
+
+
 def _name(loc) -> str:
     return loc.display_name or loc.id
 
@@ -190,7 +199,9 @@ def frame_view(f, types, contract: dict, memo: dict | None = None) -> dict:
             fl = s.flight
             ins = fl.instruments
             ship["speed"] = _r(ins.speed)
-            ship["fuel_h"] = _r(100 * ins.hydrogen_fuel)
+            # with the engines off some ships report an empty tank (SDK issue #25): that's no reading, not a warning
+            engines_off = s.HasField("power") and not (s.power.engines and s.power.powerplants)
+            ship["fuel_h"] = None if engines_off and ins.hydrogen_fuel <= 0 else _r(100 * ins.hydrogen_fuel)
             if ins.HasField("quantum_fuel"):
                 ship["fuel_q"] = _r(100 * ins.quantum_fuel)
             ship["boost"] = _r(100 * ins.boost.reserves)
@@ -232,6 +243,9 @@ def frame_view(f, types, contract: dict, memo: dict | None = None) -> dict:
         if s.HasField("power"):   # the system groups switched off (shields off in a fight is worth a glance)
             ship["power_off"] = [fld.name for fld in s.power.DESCRIPTOR.fields if not getattr(s.power, fld.name)]
             ship["power"] = {fld.name: getattr(s.power, fld.name) for fld in s.power.DESCRIPTOR.fields}
+            if not s.power.powerplants and ship["power"].get("weapons"):   # stays on after shutdown (SDK issue #16)
+                ship["power"]["weapons"] = False
+                ship["power_off"].append("weapons")
         if f.HasField("weapons"):
             w = f.weapons
             ship["guns"] = [sum(x.ready_to_fire for x in w.weapons), len(w.weapons)]
@@ -243,7 +257,7 @@ def frame_view(f, types, contract: dict, memo: dict | None = None) -> dict:
             ship["wpn_set"] = {"prec_lines": ws.precision_lines, "single_pip": ws.use_single_pips,
                                "lag_pip": ws.use_lag_pips, "pip_fade": ws.use_fading_pips, "magnified": ws.magnified_ui}
             # each weapon for the MFD weapons page: [name, powered, ready to fire, in the active preset]
-            ship["weapons"] = [[x.name, x.is_powered, x.ready_to_fire, x.contained_in_preset] for x in w.weapons][:24]
+            ship["weapons"] = [[weapon_name(x.name, memo.get("weapon_name")), x.is_powered, x.ready_to_fire, x.contained_in_preset] for x in w.weapons][:24]
             cm: dict = {}
             for pod in w.countermeasures:
                 kind = _enum(types.Countermeasures.CountermeasureType, pod.type, "COUNTERMEASURE_TYPE_")
@@ -298,7 +312,7 @@ class TelemetryClient(threading.Thread):
     """
 
     def __init__(self, stop: threading.Event, config, on_view=None, on_event=None, on_balance=None, on_frame=None,
-                 recorder=None):
+                 recorder=None, item_name=None, on_full=None, on_death=None):
         super().__init__(name="Telemetry", daemon=True)
         self.stop_event = stop
         self.config = config
@@ -306,6 +320,8 @@ class TelemetryClient(threading.Thread):
         self.on_event = on_event or (lambda kind: None)
         self.on_balance = on_balance or (lambda value: None)
         self.on_frame = on_frame          # every frame: a small sample for fights.FightWatcher (fight clips)
+        self.on_full = on_full or (lambda now, view: None)       # every frame's view (landings.py)
+        self.on_death = on_death or (lambda card, view: None)    # the death card, once (career.py)
         self.recorder = recorder          # recorder.FlightRecorder: keeps the frames on disk for replays
         self.doctor = PerfDoctor()        # "is it me or the server?" from the game's debug numbers (perfdiag.py)
         self.status = "starting"
@@ -317,7 +333,7 @@ class TelemetryClient(threading.Thread):
         self._lock = threading.Lock()
         self._bad_key = None          # (passphrase, port) the game refused: not retried until it changes
         self._contract: dict = {}
-        self._memo: dict = {}
+        self._memo: dict = {"weapon_name": item_name}   # item_name(class) -> a part's real name (shipyard.py)
         self._fuel = FuelBurn()
         self._hits = HitReader()           # ballistic / energy fire and from which side (hits.py)
         self._hit_ship = None
@@ -456,7 +472,7 @@ class TelemetryClient(threading.Thread):
         self.frames += 1
         v = frame_view(frame, types, self._contract, self._memo)
         sh = v.get("ship")
-        if sh is not None and frame.vehicle.state.HasField("flight"):
+        if sh is not None and frame.vehicle.state.HasField("flight") and sh.get("fuel_h") is not None:
             left = self._fuel.feed(now, sh.get("class"), frame.vehicle.state.flight.instruments.hydrogen_fuel)
             if left is not None:
                 sh["fuel_h_min"] = left
@@ -479,6 +495,14 @@ class TelemetryClient(threading.Thread):
             self.death = {"t": int(now * 1000), "clues": death_clues(pts, downed=now - self._downed_at < 300),
                           "trail": [dict(p, t=round(p["t"] - now, 1)) for p in pts]}
             self._pushed_view, self._pushed = None, 0.0     # show the card straight away
+            try:
+                self.on_death(self.death, v)
+            except Exception:  # noqa: BLE001 - keeping a note must never stop the telemetry
+                log.exception("death card")
+        try:
+            self.on_full(now, v)
+        except Exception:  # noqa: BLE001
+            log.exception("landing watcher")
         if self.recorder is not None:
             try:
                 self.recorder.feed(frame, v["game"]["state"] == "in_game", bool(v["events"]))

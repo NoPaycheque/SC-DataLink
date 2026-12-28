@@ -166,3 +166,8 @@ def pretty_rock(class_name: str) -> str:
         bits = [kind_txt] + [e.lower() for e in extra]
         return f"{mineral} ({', '.join(bits)})"
     return c
+
+
+# Disconnects that are normal (you quit / changed server), not server problems.
+# DisconnectLight (5.0+): the local main-menu connection closing as you join a server.
+NORMAL_DISCONNECT = re.compile(r"Player requested disconnect|ExitToMenu|Nub destroyed|DisconnectLight", re.I)

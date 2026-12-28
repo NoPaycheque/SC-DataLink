@@ -48,34 +48,37 @@ def data_behind(data_version, branch="", file_version="") -> str | None:
     return ".".join(str(x) for x in game[:2])
 
 
-def _bundled_path() -> Path:
+def _bundled_path(name: str = "ships.json") -> Path:
     base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
-    return base / "app" / "data" / "ships.json"
+    return base / "app" / "data" / name
 
 
 class ShipData:
     """app/data/ships.json, or the newer copy fetched from GitHub (kept in the app's data folder)."""
+    FILE, URL, PARTS = "ships.json", DATA_URL, ("ships", "items")
 
     def __init__(self, cache: Path, bundled: Path | None = None, opener=None):
         self.cache = cache
         self._open = opener or urllib.request.urlopen
         self._lock = threading.Lock()
         self._refreshing = False
-        self.raw, self.data = self._load(bundled or _bundled_path())
+        self._lower_of, self._lower = None, {}
+        self.raw, self.data = self._load(bundled or _bundled_path(self.FILE))
         raw, newer = self._load(cache)
         if newer and self._key(newer) > self._key(self.data):
             self.raw, self.data = raw, newer
 
-    @staticmethod
-    def _load(p: Path) -> tuple[bytes, dict]:
+    @classmethod
+    def _load(cls, p: Path) -> tuple[bytes, dict]:
         try:
             raw = p.read_bytes()
             d = json.loads(raw.decode("utf-8"))
-            if isinstance(d.get("ships"), dict) and isinstance(d.get("items"), dict):
+            if all(isinstance(d.get(k), dict) for k in cls.PARTS):
                 return raw, d
         except (OSError, ValueError, AttributeError):
             pass
-        return b'{"ships":{},"items":{}}', {"ships": {}, "items": {}}
+        empty = {k: {} for k in cls.PARTS}
+        return json.dumps(empty).encode(), empty
 
     @staticmethod
     def _key(d: dict) -> tuple:
@@ -90,6 +93,15 @@ class ShipData:
         return {"game_version": self.version, "built": d.get("built"), "ships": len(d.get("ships", {})),
                 "items": len(d.get("items", {}))}
 
+    def item_name(self, cls: str) -> str | None:
+        """A part's display name from its class, whatever the case ("klwe_laserrepeater_s2" -> "CF-227 Badger Repeater")."""
+        items = self.data.get("items", {})
+        if cls in items:
+            return items[cls].get("n")
+        if self._lower_of is not items:
+            self._lower_of, self._lower = items, {k.lower(): v.get("n") for k, v in items.items()}
+        return self._lower.get(cls.lower())
+
     def has_ship(self, cls: str) -> bool:
         return cls in self.data.get("ships", {})
 
@@ -98,18 +110,18 @@ class ShipData:
         try:
             if self.cache.exists() and time.time() - self.cache.stat().st_mtime < REFRESH_S:
                 return False
-            req = urllib.request.Request(DATA_URL, headers={"User-Agent": "SC-DataLink"})
+            req = urllib.request.Request(self.URL, headers={"User-Agent": "SC-DataLink"})
             with self._open(req, timeout=30) as r:
                 raw = r.read()
             d = json.loads(raw.decode("utf-8"))
-            if not (isinstance(d.get("ships"), dict) and isinstance(d.get("items"), dict)):
+            if not all(isinstance(d.get(k), dict) for k in self.PARTS):
                 return False
             self.cache.parent.mkdir(parents=True, exist_ok=True)
             self.cache.write_bytes(raw)
             with self._lock:
                 if self._key(d) > self._key(self.data):
                     self.raw, self.data = raw, d
-                    log.info("ship data updated to %s", self.version)
+                    log.info("%s updated to %s", self.FILE, self.version)
                     return True
         except Exception as e:  # noqa: BLE001 - offline etc.: the bundled data still works
             log.info("ship data refresh failed: %s", e)
@@ -128,6 +140,19 @@ class ShipData:
             finally:
                 self._refreshing = False
         threading.Thread(target=run, name="ship-data", daemon=True).start()
+
+
+class CraftData(ShipData):
+    """app/data/craft.json: blueprints, the contracts that award them, mining gear and places (tools/update_craft_data.py).
+    Refreshed the same way as the ship data."""
+    FILE, URL, PARTS = "craft.json", DATA_URL.replace("ships.json", "craft.json"), ("blueprints", "mining", "places")
+
+    def item_name(self, cls: str) -> str | None:
+        """A crafted item's display name from its class (armour, guns, components)."""
+        bps = self.data.get("blueprints", {})
+        if self._lower_of is not bps:
+            self._lower_of, self._lower = bps, {(b.get("c") or "").lower(): b["n"] for b in bps.values()}
+        return self._lower.get((cls or "").lower())
 
 
 def _clean_build(b: dict, data: ShipData) -> dict | None:

@@ -19,8 +19,10 @@ from datetime import datetime
 from pathlib import Path
 
 from . import __version__
+from .career import CareerBuilder
+from .items import ItemBuilder
 from .parsers import LineParser
-from .parsers.common import FIGHT_EVENTS, about_me, is_npc, local_day, ts_epoch
+from .parsers.common import NORMAL_DISCONNECT, FIGHT_EVENTS, about_me, is_npc, local_day, ts_epoch
 from .economy import EconomyBuilder
 from .players import EncounterBuilder
 from .ships import PriceBook, ShipBuilder, merge_prices, merge_ships
@@ -31,10 +33,7 @@ REGIONS = [("apse", "Australia"), ("apne", "Asia NE"), ("aps", "Asia South"), ("
            ("usw", "US West"), ("use", "US East"), ("usc", "US Central"),
            ("euw", "EU West"), ("euc", "EU Central"), ("eun", "EU North"), ("sae", "South America")]
 
-# Disconnects that are normal (you quit / changed server), not server problems.
-# DisconnectLight (5.0+): the local main-menu connection closing as you join a server.
-NORMAL_DISCONNECT = re.compile(r"Player requested disconnect|ExitToMenu|Nub destroyed|DisconnectLight", re.I)
-CACHE_VERSION = 15  # bump whenever parsing changes so old logs are re-indexed (15: only fights you were in;
+CACHE_VERSION = 16  # bump whenever parsing changes so old logs are re-indexed (15: only fights you were in;
 #                    14: lines naming other players the game doesn't show you removed - Terms of Service)
 BUILD_IN_NAME = re.compile(r"Build\((\d+)\)")   # LogBackups names: 'Game Build(13220821) 11 Dec 26 (18 33 54).log'
 LOG_SCOPES = ("all", "50", "20", "10", "5", "patch", "build")
@@ -245,6 +244,7 @@ class ServerHistory:
         self.live_ships = ShipBuilder()
         self.live_prices = PriceBook()
         self.live_economy = EconomyBuilder()
+        self.live_items, self.live_career = ItemBuilder(), CareerBuilder()
         self.live_first_ts: str | None = None   # first timestamp in the live log (the "last session" start)
         self.game_running = True   # set by AppState.set_game: no game process = not on any server (covers crashes)
         self.view_range: tuple[float, float] | None = None   # (from, to) epochs while a history range is shown
@@ -271,6 +271,7 @@ class ServerHistory:
             vb = VisitBuilder(p.name)
             eb = EncounterBuilder()
             sb, pb, mb = ShipBuilder(), PriceBook(), EconomyBuilder()
+            ib, cb = ItemBuilder(), CareerBuilder()
             parser = LineParser()
             branch = None
             try:
@@ -284,6 +285,8 @@ class ServerHistory:
                             sb.feed(ev)
                             pb.feed(ev)
                             mb.feed(ev)
+                            ib.feed(ev)
+                            cb.feed(ev)
             except OSError:
                 continue
             vb.finish()
@@ -293,7 +296,7 @@ class ServerHistory:
                                       "build": bm.group(1) if bm else None, "branch": branch,
                                       "visits": vb.visits, "orphan_errors": vb.orphan_errors,
                                       "players": eb.result(), "ships": sb.result(), "prices": pb.result(),
-                                      "economy": mb.result()}
+                                      "economy": mb.result(), "items": ib.result(), "career": cb.result()}
             if i % 10 == 9:
                 self.save()
         self.save()
@@ -315,6 +318,7 @@ class ServerHistory:
             self.live_ships = ShipBuilder()
             self.live_prices = PriceBook()
             self.live_economy = EconomyBuilder()
+            self.live_items, self.live_career = ItemBuilder(), CareerBuilder()
             self.live_first_ts = None
 
     def feed_live(self, ev) -> dict | None:
@@ -326,6 +330,8 @@ class ServerHistory:
             self.live_ships.feed(ev)
             self.live_prices.feed(ev)
             self.live_economy.feed(ev)
+            self.live_items.feed(ev)
+            self.live_career.feed(ev)
             return err
 
     # ------------------------------------------------------------ which old logs count

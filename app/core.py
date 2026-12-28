@@ -36,6 +36,9 @@ from .servers import LOG_SCOPES, ServerHistory
 from .game_actions import NAME_RE, SHIP_LAYOUTS, GameActions
 from .telemetry import DEFAULT_PORT as TELEMETRY_PORT, TelemetryClient
 from .ai import AiPack, build_brief
+from .alerts import CORNERS, HUD_ITEMS, clean_alerts, clean_limits
+from .features import FeatureMixin
+from .privacy import scrubber
 from .shipyard import ShipBuilds, ShipData, data_behind
 from .fights import FightWatcher
 from .recorder import FIGHT_KEYS, FlightRecorder
@@ -75,7 +78,7 @@ class NoRtss:
     update = install
 
 
-class Companion:
+class Companion(FeatureMixin):
     """The whole app minus the Tk window: builds every component, owns the threads, and backs the HTTP API.
 
     Flow: LogTailer -> _on_lines -> LineParser.feed -> AppState.apply -> (dirty) -> _push_loop -> Broadcaster
@@ -117,7 +120,9 @@ class Companion:
         self.recorder = FlightRecorder(self.root / "flights", self.settings)
         self.telemetry = TelemetryClient(self.stop_event, self._telemetry_config, on_view=self._telemetry_view,
                                          on_event=self._telemetry_event, on_balance=self._telemetry_balance,
-                                         on_frame=self._telemetry_frame, recorder=self.recorder)
+                                         on_frame=self._telemetry_frame, recorder=self.recorder,
+                                         item_name=lambda cls: self.ship_data.item_name(cls),
+                                         on_full=self._telemetry_full, on_death=self._telemetry_death)
         # The Ship tab's buttons: one click = one game action, only when the player turned both switches on.
         self.actions = GameActions(self._actions_config)
         # The Ship tab on a paired phone (off by default; phone.py). Uses the dashboard's port on the LAN address.
@@ -173,6 +178,8 @@ class Companion:
         self.broadcaster = Broadcaster()
         self.raw: deque = deque(maxlen=1500)
         self.events_read = 0   # useful lines (events) in the log being followed - the control window shows it
+        self._scrub: tuple = (None, None)
+        self.broadcaster.clean = self._streamer_clean
         self._build_id = static_fingerprint()   # open dashboard tabs reload when the page itself changed
         self.overlay_request: bool | None = None   # FPS counter on/off asked for from the dashboard
         self.replaying = True
@@ -186,9 +193,20 @@ class Companion:
         self.server = DashboardServer(self, int(self.settings.get("port")))
         self.fps = FrameMonitor(self.stop_event)
         self.rtss = RtssManager(self.settings, self._mark_dirty) if IS_WINDOWS else NoRtss()
+        self.init_features()
         self.procmon = ProcessMonitor(self._game_status, self._sample, self.stop_event)
         self._followed_pid = None   # the game process we already matched the followed install to
         self._pusher = threading.Thread(target=self._push_loop, name="StatePusher", daemon=True)
+
+    def _streamer_clean(self):
+        """Streamer mode's cleaner (privacy.py), or None when it's off. Built again only when what it hides changes."""
+        if not self.settings.get("streamer_mode"):
+            return None
+        key = (self.state.me.get("name"), self.state.me.get("geid"), self.settings.get("group_code"),
+               self.settings.get("relay_url"), len(self.servers.names.names))
+        if self._scrub[0] != key:
+            self._scrub = (key, scrubber(self.state))
+        return self._scrub[1]
 
     # -------------------------------------------------------------- lifecycle
     def start(self):
@@ -203,6 +221,7 @@ class Companion:
         self.mining.start()
         self.clips.start()
         self._sync_hotkey()
+        self.start_features()
         self._obs_autostart()
         # A crash / forced close can leave our ETW trace session running in Windows: end it. (When the overlay
         # starts on its own, PresentMon's --stop_existing_session replaces the old session instead - running
@@ -790,6 +809,9 @@ class Companion:
         """POST /api/settings. Unknown keys are ignored (see config.DEFAULT_SETTINGS). Some keys have side effects
         here: fps_overlay is handed to the control window, perf_* clear stored samples."""
         changes = dict(changes)
+        for k in ("group_code", "relay_url"):      # streamer mode shows "hidden": saving the form mustn't save that word
+            if str(changes.get(k) or "").strip().lower() == "hidden":
+                changes.pop(k)
         if "group_code" in changes:
             changes["group_code"] = normalize_code(changes["group_code"] or "")
         if "nostr_relays" in changes:   # from a textarea: one wss:// address per line; empty = built-in list
@@ -805,6 +827,24 @@ class Companion:
                 changes["browser"] = b
         if "clip_hotkey" in changes and not parse_hotkey(str(changes["clip_hotkey"] or "")):
             return {"ok": False, "error": "hotkey: use something like alt+f10, ctrl+shift+s or f9"}
+        if changes.get("voice_key") and not parse_hotkey(str(changes["voice_key"])):
+            return {"ok": False, "error": "talk key: use something like f8, ctrl+space or alt+v"}
+        if "voice_phrases" in changes:
+            raw = changes["voice_phrases"] if isinstance(changes["voice_phrases"], dict) else {}
+            changes["voice_phrases"] = {str(k)[:40]: str(v) for k, v in list(raw.items())[:80] if v == "" or NAME_RE.fullmatch(str(v))}
+        if "alerts" in changes:
+            changes["alerts"] = clean_alerts(changes["alerts"])
+        if "callout_limits" in changes:
+            changes["callout_limits"] = clean_limits(changes["callout_limits"])
+        if "hud_items" in changes:
+            changes["hud_items"] = [k for k in changes["hud_items"] if k in HUD_ITEMS] if isinstance(changes["hud_items"], list) else []
+        if changes.get("hud_corner") and changes["hud_corner"] not in CORNERS[:4]:
+            changes.pop("hud_corner")
+        if "discord_app_id" in changes:
+            changes["discord_app_id"] = "".join(c for c in str(changes["discord_app_id"] or "") if c.isdigit())[:25]
+        for k in ("mqtt_host", "mqtt_user", "mqtt_password"):
+            if k in changes:
+                changes[k] = str(changes[k] or "").strip()[:128]
         if "obs_path" in changes:   # only a real OBS install (it's started as a program)
             p = str(changes["obs_path"] or "")
             if p and not any(i["path"].lower() == p.lower() for i in find_obs_installs()):
@@ -834,12 +874,14 @@ class Companion:
             changes["ship_layouts"] = {k: [a for a in v if isinstance(a, str) and NAME_RE.fullmatch(a)][:30]
                                        for k, v in raw.items() if k in SHIP_LAYOUTS and isinstance(v, list)}
         for k in ("fight_clips", "fight_gunfire", "fight_markers", "tm_notices", "tm_notice_sound", "tm_voice", "tm_gpws",
-                  "tm_land_view", "tm_voice_land", "tm_voice_combat", "tm_voice_qt", "tm_record"):
+                  "tm_land_view", "tm_voice_land", "tm_voice_combat", "tm_voice_qt", "tm_record", "streamer_mode",
+                  "voice_control", "mqtt_on", "discord_on", "discord_ship", "discord_place", "hud_on"):
             if k in changes:
                 changes[k] = bool(changes[k])
         for k, lo, hi in (("clip_seconds", 10, 600), ("clip_delay", 5, 30), ("fight_foot_dmg", 2, 80),
                           ("fight_ship_hull", 1, 80), ("fight_ship_shields", 5, 100), ("fight_quiet_foot", 5, 90),
-                          ("fight_quiet_ship", 5, 90), ("fight_gap", 0, 30), ("tm_record_keep_mb", 100, 20000)):
+                          ("fight_quiet_ship", 5, 90), ("fight_gap", 0, 30), ("tm_record_keep_mb", 100, 20000),
+                          ("mqtt_port", 1, 65535), ("hud_size", 9, 40)):
             if k in changes:
                 try:
                     changes[k] = max(lo, min(hi, int(changes[k])))
@@ -875,6 +917,8 @@ class Companion:
             self._sync_hotkey()
         if changes.get("clips_on") or changes.get("obs_autostart"):
             self._obs_autostart()
+        if "voice_control" in changes or "voice_key" in changes:
+            self.sync_voice_key()
         if "log_scope" in changes:
             self.servers.scope = self._log_scope()   # merged views notice it via ServerHistory.files_key()
         if changes.get("perf_live") is False:

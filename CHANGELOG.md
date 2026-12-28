@@ -79,7 +79,7 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 - **Peak G** next to the G-meter on the MFD flight page, and a **Reset peak G** button in the SCM controls (one click = one action, as always).
 ### Changed
 - **Warning colours now use CIG's own levels** from the Star Citizen SDK's field catalog, the same as the Telemetry Viewer and StarDeck: health and blood oxygen (50 / 25 / 10 %), body temperature (35.5 / 35 / 34 and 38 / 39 / 40 °C), outside temperature (-20 / 40 °C), radiation (0.3 / 0.7 / 1.5) and fuel (50 / 20 %). A radiation alert shows on the Status view.
-- **More Controls buttons light up** when they're on: every flight assist (ESP, gravity and wind compensation, stability, IFCS core, cruise, command behaviour), night vision, the weapon HUD toggles, and "Ship power" only when everything is powered. The pairs come from CIG's field catalog.
+- **More Controls buttons light up** when they're on: every flight assist (stick precision, gravity and wind compensation, stability, IFCS core, cruise, command behaviour), night vision, the weapon HUD toggles, and "Ship power" only when everything is powered. The pairs come from CIG's field catalog.
 
 ## [0.25.2] - 2026-12-23
 ### Added
@@ -111,7 +111,7 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 ### Added
 - **MFD view on the Ship tab:** four screens like the cockpit's, and you pick a page for each (the arrows or the name). Pages:
   - **Power:** the warning panel (PWR, WPN, THR, SHLD, COOL, QDRV, RADR, PROX, HIT, MISL, lit like in the cockpit) and each system group on or off.
-  - **Flight / IFCS:** every flight assist (coupled, G-safe, ESP, speed limiter, proximity assist...) and the instruments (speed, G, altitude, height above ground, vertical speed, heading, air density, boost, gear, VTOL).
+  - **Flight / IFCS:** every flight assist (coupled, G-safe, stick precision, speed limiter, proximity assist...) and the instruments (speed, G, altitude, height above ground, vertical speed, heading, air density, boost, gear, VTOL).
   - **Weapons:** preset, each weapon ready / not ready / no power, gimbals, staggered fire, countermeasures.
   - **Shields & hull,** **Nav & quantum** (drive, destination, arrival, fuel, doors) and **Self** (your vitals).
   - Two screens across, one on a phone, four in a row on a 32:9 screen. They only show: buttons that act are still under **Controls**.
@@ -357,7 +357,7 @@ Screen reading only runs while you're on a server and the game is the window in 
 
 ## [0.17.10] - 2026-12-13
 ### Fixed
-- **The live feed no longer labels sightings "ESP".** The tab was renamed to Sightings earlier, because the old name sounded like a wallhack, but feed items still showed their internal category in capitals. They now say "SIGHTINGS". The leftover mentions in the app's texts, the README, the docs and the relay server's README are gone too. Everything here comes from the game log and your own screen.
+- **The live feed uses the new name for sightings.** The tab was renamed to Sightings earlier, because the old name sounded like a wallhack, but feed items still showed their internal category in capitals. They now say "SIGHTINGS". The leftover mentions in the app's texts, the README, the docs and the relay server's README are gone too. Everything here comes from the game log and your own screen.
 
 ## [0.17.9] - 2026-12-13
 ### Added

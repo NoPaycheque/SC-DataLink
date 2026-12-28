@@ -45,6 +45,7 @@ class AppState:
         self.wallet = None          # WalletReader, set by core
         self.clips = None           # Clips (OBS replay buffer), set by core
         self.mining_view = None     # callable -> the Mining tab's data (core.mining_info), set by core
+        self.timers_view = None        # Industry's timers (features.py)
         self.telemetry_info = None  # callable -> game telemetry status + view (TelemetryClient.info), set by core
         self.mining_remote = None   # callable (peer, payload) -> the stored record if new (core.mining_remote)
         self.mining_resend = False  # a member came online: re-send our mining records (core's party loop)
@@ -79,7 +80,7 @@ class AppState:
             self.ships: dict[str, Counter] = {}
             self.deaths: deque = deque(maxlen=300)
             self.my = Counter()
-            self.esp: dict[str, dict] = {}
+            self.people: dict[str, dict] = {}
             self.purchases: deque = deque(maxlen=1000)
             self.transfers: deque = deque(maxlen=500)
             self.money = Counter()
@@ -147,13 +148,13 @@ class AppState:
         foe = self.intel is not None and self.intel.is_foe(name)
         if foe and hint is None and not self._friendly(name):
             hint = HOSTILE          # destroyed a group member's ship today (they said so - intel.py)
-        e = self.esp.get(name)
+        e = self.people.get(name)
         prev_status = None
         new = e is None
         if new:
             e = {"name": name, "first_seen": ts, "last_seen": ts, "count": 0, "sources": Counter(),
                  "events": deque(maxlen=12), "auto": UNKNOWN, "shard": shard, "via": set()}
-            self.esp[name] = e
+            self.people[name] = e
         else:
             prev_status = self._status_for(e)
         prev_last = ts_epoch(e["last_seen"])
@@ -217,7 +218,7 @@ class AppState:
                     items.extend(self._remote_intel(peer, rec))
             elif k == "incident":
                 same = p.get("shard") == self.shard     # (an older app's "nearby" list is ignored)
-                items.append(self._feed({"ts": p.get("ts"), "cat": "esp", "type": "party_incident"},
+                items.append(self._feed({"ts": p.get("ts"), "cat": "party", "type": "party_incident"},
                                         f"{peer}: {p.get('how')} on {p.get('server') or '?'}"
                                         f"{' (YOUR server)' if same else ''}", "bad" if same else "warn",
                                         alert=same))
@@ -239,12 +240,12 @@ class AppState:
                                      hint=HOSTILE, shard=rec.get("shard"), remote=peer))
             if fresh:
                 n = self.intel.hits(rec["foe"]) if self.intel else 1
-                items.append(self._feed({"ts": rec["ts"], "cat": "esp", "type": "party_threat"},
+                items.append(self._feed({"ts": rec["ts"], "cat": "party", "type": "party_threat"},
                                         f"THREAT: {rec['foe']} {rec['what']} {peer}'s {rec.get('ship') or 'ship'}"
                                         f"{where}{srv}", "bad" if same else "warn", alert=True,
                                         detail=f"hits on your group in the last 30 days: {n}"))
         elif fresh:
-            items.append(self._feed({"ts": rec["ts"], "cat": "esp", "type": "party_kill"},
+            items.append(self._feed({"ts": rec["ts"], "cat": "party", "type": "party_kill"},
                                     f"{peer} {rec['what']} {rec['foe']}'s {rec.get('ship') or 'ship'}{where}{srv}",
                                     "good"))
         return items
@@ -267,11 +268,11 @@ class AppState:
             if kind == "member_online":
                 self.mining_resend = True
                 self.intel_resend = True
-                self._pending_items.append(self._feed({"ts": _now_iso(), "cat": "esp", "type": "party_member"},
+                self._pending_items.append(self._feed({"ts": _now_iso(), "cat": "party", "type": "party_member"},
                                                       f"Shared sightings: {peer} is online", "muted"))
             elif kind == "key_changed":
                 self._pending_items.append(self._feed(
-                    {"ts": _now_iso(), "cat": "esp", "type": "party_key"},
+                    {"ts": _now_iso(), "cat": "party", "type": "party_key"},
                     f"Shared sightings: {peer}'s key changed - refused", "bad", alert=True,
                     detail="If they reinstalled SC DataLink or changed PC, press 'Trust new key' on the Sightings tab. "
                            "Otherwise someone in the group may be pretending to be them."))
@@ -321,7 +322,7 @@ class AppState:
     def _on_login(self, ev, replay):
         self.me = {"name": ev["name"], "geid": ev["geid"]}
         self.ids[ev["geid"]] = ev["name"]
-        self.esp.pop(ev["name"], None)
+        self.people.pop(ev["name"], None)
         return [self._feed(ev, f"Logged in as {ev['name']}", "good")]
 
     def _on_nickname(self, ev, replay):
@@ -564,7 +565,7 @@ class AppState:
             return False
         if name in self.party or self.contact_status(name) == FRIENDLY:
             return True
-        e = self.esp.get(name)
+        e = self.people.get(name)
         return bool(e and self._status_for(e) == FRIENDLY)
 
     def _learn_id(self, pid: str | None, name: str | None) -> list:
@@ -707,7 +708,7 @@ class AppState:
         t = ts_epoch(ts)
         foes = self._foes()
         out = []
-        for e in self.esp.values():
+        for e in self.people.values():
             last = ts_epoch(e["last_seen"])
             if e["shard"] == self.shard and 0 <= t - last <= minutes * 60:
                 st = self._status_for(e)
@@ -775,7 +776,7 @@ class AppState:
 
     def known_names(self) -> set[str]:
         with self.lock:
-            return set(self.esp) | set(self.contacts.data) | set(self._flyer_base)
+            return set(self.people) | set(self.contacts.data) | set(self._flyer_base)
 
     def take_pending_items(self) -> list[dict]:
         with self.lock:
@@ -822,7 +823,7 @@ class AppState:
             items.append(self._sight(victim, ev["ts"], "killed", "killed by you", replay=replay))
         return items
 
-    # esp ----------------------------------------------------------------------
+    # party ----------------------------------------------------------------------
     def _on_party_presence(self, ev, replay):
         """'Party: X connected / disconnected' - a party member logged in or out of the game."""
         if self._is_me(ev["name"]):
@@ -1109,14 +1110,14 @@ class AppState:
             self.game_running, self.game_proc = running, proc
             self.servers.game_running = running   # no game = no current server, even if the log never said so
 
-    def esp_rows(self) -> list[dict]:
+    def people_rows(self) -> list[dict]:
         """The players the game has shown you this session (party, friends, crew, money, fights you were in), newest
         first. Not on the dashboard since 0.19.8 (the Sightings page was removed); used by tests and internally."""
         with self.lock:
             rows = [{"name": e["name"], "status": self._status_for(e), "auto": e["auto"],
                      "first_seen": e["first_seen"], "last_seen": e["last_seen"], "count": e["count"],
                      "sources": dict(e["sources"]), "events": list(e["events"]), "via": sorted(e.get("via") or [])}
-                    for e in self.esp.values()]
+                    for e in self.people.values()]
         rows.sort(key=lambda x: x["last_seen"] or "", reverse=True)
         return rows
 
@@ -1177,6 +1178,7 @@ class AppState:
                 "update": self.update_info(),
                 "settings": self.settings.public(),
                 "telemetry": self.telemetry_info() if self.telemetry_info else None,
+                "timers": self.timers_view() if self.timers_view else [],
                 "history": self.history_info(),
                 "default_nostr_relays": DEFAULT_NOSTR_RELAYS,
             }

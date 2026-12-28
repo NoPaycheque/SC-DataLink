@@ -60,7 +60,7 @@ ACTOR_DEATH_RE = re.compile(
 # ------------------------------------------------- not used on purpose (Terms of Service) ---
 # Until 0.19.3 the app also read lines that name OTHER players and ships the game doesn't show you: elevator
 # riders, entity clean-up, animation / desync warnings, zone crossings, multi-tool users, crewmate QT errors and
-# ship ATC resets. That works like an "ESP" (an unfair advantage, and collecting information from the game), which
+# ship ATC resets. That works like a wallhack (an unfair advantage, and collecting information from the game), which
 # the EULA forbids - so 0.19.4 removed them. Don't add them back. See docs/game-log.md "Not used on purpose".
 
 
@@ -166,6 +166,23 @@ def _rock(m):
             "rock": pretty_rock(m.group(1)), "entity_id": idm.group(1) if idm else None}
 
 
+# Your own storage (items.py): which one you opened, its id, and each move with the item and how many.
+INV_PLACE_RE = re.compile(r"<RequestLocationInventory> Player\[[^\]]+\] requested inventory for Location\[([^\]]+)\]")
+INV_ID_RE = re.compile(r"<RequestOrCreatePersonalInventoryData> .*?inventoryID\[\d+:Location:(\d+)\]")
+INV_MOVE_RE = re.compile(
+    r"<Inventory Mgmt Request Queued> Queued Request\[\d+\] Type\[(Store|Move|Interaction|Stack|Drop)\] for '[^']+' \[\d+\] "
+    r"Source Inventory\[([^\]]*)\] Target Inventory\[([^\]]*)\]\. Source\[([^\]]*)\] amount\[(\d+)\].*?\. Item\[([^\]]*)\]")
+
+
+def _inv_move(m):
+    kind, src, dst, moved, n, stored = m.groups()
+    src, dst = (s.rsplit(":", 1)[-1] if ":Location:" in s else None for s in (src, dst))
+    item = re.sub(r"_\d{9,}$", "", stored) if kind == "Store" else moved
+    if src == dst or item in ("NULL", "NONE", ""):
+        return None                      # moved inside one storage, or between your pockets
+    return {"type": "inv_move", "cat": "gear", "src": src, "dst": dst, "item": item, "n": int(n) or 1}
+
+
 # (quick substring prefilter, regex, handler(match))
 LINE_RULES = [
     ("<Vehicle Destroyed>", VEHICLE_DESTROYED_RE, _vehicle_destroyed),
@@ -215,6 +232,9 @@ LINE_RULES = [
     ("<AttachmentReceived>", ATTACH_RE,
      lambda m: {"type": "attach", "cat": "gear", "player": m.group(1), "item": m.group(2).strip(),
                 "entity_id": m.group(3), "status": m.group(4), "port": m.group(5)}),
+    ("<RequestLocationInventory>", INV_PLACE_RE, lambda m: {"type": "inv_place", "cat": "gear", "place": m.group(1)}),
+    ("<RequestOrCreatePersonalInventoryData>", INV_ID_RE, lambda m: {"type": "inv_id", "cat": "gear", "id": m.group(1)}),
+    ("<Inventory Mgmt Request Queued>", INV_MOVE_RE, _inv_move),
     ("<EquipItem>", EQUIP_RE,
      lambda m: {"type": "equip", "cat": "gear", "item": m.group(1), "port": m.group(2).split(":")[-1]}),
     ("<StoreItem>", STORE_RE,

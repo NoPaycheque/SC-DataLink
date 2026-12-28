@@ -82,7 +82,7 @@ class HiddenLinesTests(StateCase):
 
     def test_nobody_from_hidden_lines_and_nothing_shared(self):
         self.feed(LOGIN, JOIN, *HIDDEN_LINES)
-        self.assertEqual(self.state.esp_rows(), [])
+        self.assertEqual(self.state.people_rows(), [])
         self.assertEqual([o for o in self.state.take_outbox() if o.get("k") in ("sight", "ship")], [])
         self.assertNotIn("ships_near", self.state.snapshot())
         self.assertNotIn("chat", self.state.snapshot())
@@ -93,7 +93,7 @@ class HiddenLinesTests(StateCase):
                   '<2026-06-04T01:27:24.334Z> [Notice] <SHUDEvent_OnNotification> Added notification "New Member Joined',
                   '<2026-06-04T01:27:24.334Z> Party_Mate has joined the party.: " [15] to queue. New queue size: 1, '
                   'MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]')
-        self.assertEqual([e["name"] for e in self.state.esp_rows()], ["Party_Mate"])
+        self.assertEqual([e["name"] for e in self.state.people_rows()], ["Party_Mate"])
         self.assertEqual([o for o in self.state.take_outbox() if o.get("k") == "sight"], [])
 
     def test_detection_from_older_members_is_ignored(self):
@@ -103,7 +103,7 @@ class HiddenLinesTests(StateCase):
         self.state.apply_remote("Wingman_A", {"k": "ship", "id": "900000000010", "ship": "Esperia Prowler", "ts": now})
         self.state.apply_remote("Wingman_A", {"k": "incident", "kind": "death", "how": "Died", "ts": now,
                                               "server": "use1b #350", "nearby": ["Someone_Else"]})
-        self.assertEqual(self.state.esp_rows(), [])
+        self.assertEqual(self.state.people_rows(), [])
         items = self.state.take_pending_items()
         self.assertEqual([i["title"] for i in items], ["Wingman_A: Died on use1b #350"])   # what happened, nothing more
 
@@ -120,7 +120,7 @@ class HiddenLinesTests(StateCase):
                                     killer="Some_Pirate", kid="204000000002"),
                           dead.format(m="05", who="Other_Pilot", wid="204000000001", cls="AEGS_Gladius", vid="900000000001"))
         snap = self.state.snapshot()
-        self.assertEqual((snap["combat"]["kills"], snap["combat"]["scoreboard"], self.state.esp_rows()), ([], [], []))
+        self.assertEqual((snap["combat"]["kills"], snap["combat"]["scoreboard"], self.state.people_rows()), ([], [], []))
         self.assertFalse([i for i in items if "Gladius" in i.get("title", "") or "Other_Pilot" in i.get("title", "")])
         # ...but when YOU were aboard a friend's ship, your own death still says what destroyed it
         self.feed(vd.format(m="10", cls="DRAK_Cutlass_Black", vid="900000000002", owner="204000000003",
@@ -195,9 +195,19 @@ class GameTelemetryTerms(unittest.TestCase):
             if "sctelemetry" in p.parts or p.name == "game_actions.py":
                 continue
             self.assertFalse("TriggerGameAction" in p.read_text(encoding="utf-8"), f"{p.name} uses TriggerGameAction")
-        # 2. GameActions.press() is reached only from Companion.game_action, which only the dashboard's POST calls.
-        callers = [p.name for p in self.APP.rglob("*.py") if ".press(" in p.read_text(encoding="utf-8")]
-        self.assertEqual(callers, ["core.py"])
+        # 2. GameActions.press() is reached only from Companion.game_action, which only the dashboard's POST calls, and
+        #    from push-to-talk (voice.py): one press of the talk key, one phrase, one action.
+        callers = sorted(p.name for p in self.APP.rglob("*.py") if ".press(" in p.read_text(encoding="utf-8"))
+        self.assertEqual(callers, ["core.py", "voice.py"])
+        voice = (self.APP / "voice.py").read_text(encoding="utf-8")
+        self.assertEqual(voice.count("self.press("), 1)
+        once = voice.split("def _once(")[1]
+        self.assertNotRegex(once.split("self.notify(self.last)")[0], r"(?m)^\s*(for|while)\b")       # never a list or a loop
+        features = (self.APP / "features.py").read_text(encoding="utf-8")
+        self.assertEqual(features.count("self.actions.press"), 1)
+        self.assertEqual(features.count("self.voice.on_press"), 1)
+        self.assertIn("Hotkey(want, self.voice.on_press)", features)                                 # the key, nothing else
+        self.assertIn('"voice_control": False', (self.APP / "config.py").read_text(encoding="utf-8"))
         core = (self.APP / "core.py").read_text(encoding="utf-8")
         self.assertEqual(core.count("self.actions.press("), 1)
         self.assertEqual(core.count("def game_action(self, name: str)"), 1)

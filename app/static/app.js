@@ -8,7 +8,7 @@
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const CAT_LABEL = { esp: "party" };   // feed categories shown to the user ("esp" is only an internal name)
+const CAT_LABEL = {};   // feed categories shown under another name
 const fmtN = (n) => (n == null ? "-" : Number(n).toLocaleString(undefined, { maximumFractionDigits: 0 }));
 const tLocal = (ts) => { if (!ts) return ""; const d = new Date(ts); return isNaN(d) ? "" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }); };
 const dLocal = (ts) => { if (!ts) return ""; const d = new Date(ts); return isNaN(d) ? "" : d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); };
@@ -489,7 +489,7 @@ function renderTelemetry() {
       `hull${sh.shields != null ? ` · shields ${sh.shields}%${sh.faces && sh.faces.length > 1 ? ` (${sh.faces.join(" / ")})` : ""}` : ""}${sh.mode ? ` · ${tmWord(sh.mode)}` : ""}${sh.hits ? ` · ${hitText(sh.hits)}` : ""}`));
     if (sh.qt && sh.qt.state && sh.qt.state !== "off")
       tiles.push(tile("Quantum", esc(tmWord(sh.qt.state)),
-        [sh.qt.dest, sh.qt.eta != null ? `ETA ${fmtEta(sh.qt.eta)}` : "", sh.qt.km != null ? `${fmtN(sh.qt.km)} km` : ""].filter(Boolean).join(" · ")));
+        [qtDest(sh.qt), sh.qt.eta != null ? `ETA ${fmtEta(sh.qt.eta)}` : "", sh.qt.km != null ? `${fmtN(sh.qt.km)} km` : ""].filter(Boolean).join(" · ")));
     tiles.push(tile("Fuel", esc(pct(sh.fuel_h)), `hydrogen${fuelLeft(sh) ? ` ${fuelLeft(sh)}` : ""}${sh.fuel_q != null ? ` · quantum ${sh.fuel_q}%` : ""}${sh.speed != null ? ` · ${fmtN(sh.speed)} m/s` : ""}`));
   }
   if (v.me) {
@@ -658,7 +658,7 @@ function renderShip() {
   if (sh.speed != null) tiles.push(tile("Speed", `${fmtN(sh.speed)}`, `m/s${sh.g != null ? ` · ${sh.g} G` : ""}`));
   tiles.push(tile("Fuel", `<span class="${lv(sh.fuel_h)}">${pct(sh.fuel_h)}</span>`, `hydrogen${fuelLeft(sh) ? ` ${fuelLeft(sh)}` : ""}${sh.fuel_q != null ? ` · quantum ${sh.fuel_q}%` : ""}`));
   if (sh.qt && sh.qt.state && !["off", "idle"].includes(sh.qt.state))
-    tiles.push(tile("Quantum", esc(tmWord(sh.qt.state)), [sh.qt.dest, sh.qt.eta != null ? `ETA ${fmtEta(sh.qt.eta)}` : ""].filter(Boolean).join(" · ")));
+    tiles.push(tile("Quantum", esc(tmWord(sh.qt.state)), [qtDest(sh.qt), sh.qt.eta != null ? `ETA ${fmtEta(sh.qt.eta)}` : ""].filter(Boolean).join(" · ")));
   if ((sh.power_off || []).length) tiles.push(tile("Switched off", `<span class="lv-warn">${sh.power_off.length}</span>`, sh.power_off.map((p) => POWER_NAME[p] || p).join(", ")));
   if (v.perf && v.perf.server_fps != null) tiles.push(tile("Server FPS", `<span class="${v.perf.server_fps < 10 ? "lv-bad" : v.perf.server_fps < 20 ? "lv-warn" : ""}">${v.perf.server_fps}</span>`,
     [v.perf.fps != null ? `you ${v.perf.fps} fps` : "", v.perf.ping != null ? `ping ${v.perf.ping} ms` : ""].filter(Boolean).join(" · ")));
@@ -708,10 +708,12 @@ function meTiles(me) {
   if (me.crime) t.push(tile("CrimeStat", `<span class="lv-bad">${me.crime}</span>`, me.law || ""));
   return t.join("");
 }
+// The game sends no destination for a jump to a station (SDK issue #33): say so instead of leaving a gap.
+const qtDest = (q) => q.dest || (q.state === "traveling" ? "the game doesn't name this stop" : "");
 function renderSelf(v) {
-  const me = v.me;
+  const me = v.me, drives = me.on === "seated" && me.role === "pilot";   // seated at the controls, yet no vehicle data
   $("#sh-name").textContent = me.on === "eva" ? "EVA" : me.on === "seated" ? "Seated" : "On foot";
-  html("#sh-sub", esc([(me.where || []).slice(-1)[0], me.armistice ? "armistice" : "", me.law].filter(Boolean).join(" · ")));
+  html("#sh-sub", esc([drives ? "the game sends no readings for this vehicle" : "", (me.where || []).slice(-1)[0], me.armistice ? "armistice" : "", me.law].filter(Boolean).join(" · ")));
   html("#me-alerts", meAlerts(me));
   html("#me-gauges", meGauge("HEALTH", me.health, capTxt(me)) + meGauge("BLOOD OXYGEN", me.oxygen, me.breathable === false ? "the air here isn't breathable" : "", "oxygen"));
   const c = v.contract;
@@ -726,7 +728,7 @@ let mfdSlots = (() => { try { const x = JSON.parse(localStorage.getItem("scc-mfd
 const ANN_ORDER = [["pwr", "PWR"], ["wpn", "WPN"], ["thr", "THR"], ["shld", "SHLD"], ["cool", "COOL"], ["qdrv", "QDRV"], ["radr", "RADR"], ["prox", "PROX"], ["hit", "HIT"], ["misl", "MISL"]];
 const SYS_ORDER = [["powerplants", "Power plant"], ["engines", "Engines"], ["weapons", "Weapons"], ["coolers", "Coolers"], ["life_support", "Life support"],
   ["gravity_generators", "Gravity"], ["sensors", "Radar"], ["shield_generators", "Shield gens"], ["shield_emitters", "Shield emitters"]];
-const IFCS_NAME = { coupled: "Coupled", g_safe: "G-safe", esp: "Precision (ESP)", speed_limiter: "Speed limiter", cruise_mode: "Cruise",
+const IFCS_NAME = { coupled: "Coupled", g_safe: "G-safe", esp: "Stick precision", speed_limiter: "Speed limiter", cruise_mode: "Cruise",
   proximity_assist: "Proximity assist", proximity_assist_landing: "Proximity (landing)", stability: "Stability assist",
   gravity_compensation: "Gravity compensation", wind_compensation: "Wind compensation", command_behaviour: "Command behaviour", core: "IFCS core" };
 const rows = (list) => `<div class="mfd-rows">${list.filter(Boolean).map(([k, val]) => `<div class="k">${k}</div><div class="v">${val}</div>`).join("")}</div>`;
@@ -792,7 +794,7 @@ const MFD_RENDER = {
   nav(v, sh) {
     if (!sh) return null;
     const q = sh.qt, d = sh.doors;
-    return `<div class="mfd-h">QUANTUM</div>` + (q ? rows([["Drive", esc(tmWord(q.state) || "-")], q.dest && ["Destination", esc(q.dest)],
+    return `<div class="mfd-h">QUANTUM</div>` + (q ? rows([["Drive", esc(tmWord(q.state) || "-")], (q.dest || q.state === "traveling") && ["Destination", esc(qtDest(q))],
         q.eta != null && ["Arrival in", fmtEta(q.eta)], q.km != null && ["Distance", `${fmtN(q.km)} km`]])
         + (q.state === "aligning" ? `<div class="small muted">Spool ${q.spool}% · calibration ${q.cal}%</div>${mfdBar(Math.min(q.spool, q.cal))}` : "")
         : `<div class="muted">No quantum drive.</div>`)
@@ -865,7 +867,7 @@ const SHIP_LAYOUT_DEFAULT = {
   always: ["v_power_toggle_shields", "v_power_toggle_weapons", "v_power_toggle_thrusters", "v_lights"],
   scm: ["v_weapon_gimbals_state_toggle", "v_weapon_staggered_fire_toggle", "v_ifcs_vector_decoupling_toggle", "v_ifcs_toggle_gforce_safety", "v_ifcs_reset_gmeter_max"],
   nav: ["v_ifcs_speed_limiter_toggle", "v_ifcs_proximity_assist_toggle", "v_ifcs_vector_decoupling_toggle"],
-  landing: ["v_toggle_landing_system", "v_vtol_toggle", "v_toggle_all_doors", "v_toggle_all_doorlocks"],
+  landing: ["v_toggle_landing_system", "v_vtol_toggle", "v_toggle_all_doors"],     // door locks: the game accepts it but does nothing (5.0.0, SDK issue #17)
   quantum: [], mining: [], salvage: [], scanning: [] };
 const ACTION_LABEL = { v_power_toggle_shields: "Shields power", v_power_toggle_weapons: "Weapons power",
   v_power_toggle_thrusters: "Thrusters power", v_lights: "Lights", v_weapon_gimbals_state_toggle: "Gimbal lock",
@@ -873,7 +875,7 @@ const ACTION_LABEL = { v_power_toggle_shields: "Shields power", v_power_toggle_w
   v_ifcs_toggle_gforce_safety: "G-safety", v_ifcs_speed_limiter_toggle: "Speed limiter",
   v_ifcs_proximity_assist_toggle: "Proximity assist", v_toggle_landing_system: "Landing gear", v_vtol_toggle: "VTOL",
   v_toggle_all_doors: "All doors", v_toggle_all_doorlocks: "Door locks", v_power_toggle: "Ship power",
-  v_ifcs_reset_gmeter_max: "Reset peak G", v_ifcs_toggle_esp: "Precision (ESP)", v_ifcs_gravity_compensation_toggle: "Gravity compensation",
+  v_ifcs_reset_gmeter_max: "Reset peak G", v_ifcs_toggle_esp: "Stick precision", v_ifcs_gravity_compensation_toggle: "Gravity compensation",
   v_ifcs_throttle_swap_mode: "Cruise", v_ifcs_stability_toggle: "Stability assist", v_ifcs_core_toggle: "IFCS core",
   v_ifcs_wind_compensation_toggle: "Wind compensation", v_ifcs_command_toggle: "Command behaviour",
   v_light_amplification_toggle: "Night vision", v_weapon_pip_prec_line_toggle: "Precision lines",
@@ -1156,7 +1158,7 @@ $("#kill-filters").addEventListener("click", (e) => {
   killFilter = b.dataset.f; $$("#kill-filters .chip").forEach((c) => c.classList.toggle("on", c === b)); renderCombat();
 });
 
-// ------------------------------------------------------------------- esp
+// ------------------------------------------------------------------- group
 function memberChips(P) {
   const members = P.members || [];
   return P.state !== "on" ? `<div class="muted small">${esc(P.state || "")}</div>`

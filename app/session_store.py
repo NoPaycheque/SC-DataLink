@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 
 CAT_FILE = {
-    "combat": "combat", "esp": "combat",
+    "combat": "combat", "party": "combat",
     "economy": "economy", "mission": "economy", "blueprint": "economy",
     "mining": "mining",
     "perf": "perf",

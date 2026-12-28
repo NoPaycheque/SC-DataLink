@@ -256,6 +256,14 @@ def ship_record(v: dict) -> dict:
            "pgen": (v.get("power") or {}).get("generation_segments"),
            "dps": {"pilot": wp.get("pilot_dps"), "turret": wp.get("turret_dps")},
            "slots": slots_of(v)}
+    ar, em = v.get("armor") or {}, v.get("emission") or {}
+    if ar.get("health"):                    # 5.0: armour has its own health and takes less from each damage type
+        rec["arm"] = [round(ar["health"]), ar.get("damage_physical"), ar.get("damage_energy"), ar.get("damage_distortion")]
+    if em.get("ir") or em.get("em_max"):
+        rec["sig"] = [em.get("ir"), em.get("em_idle"), em.get("em_max")]
+    vital = [x.get("HP") for x in (v.get("damage_limits") or {}).get("before_destruction") or [] if x.get("HP")]
+    if vital:
+        rec["body"] = min(vital)            # the part whose loss destroys the ship ("hp" is every part together)
     if v.get("port_tags"):
         rec["pt"] = v["port_tags"]
     if buy:
@@ -263,6 +271,19 @@ def ship_record(v: dict) -> dict:
     if rent:
         rec["rent"] = sorted(rent, key=lambda r: r[2])[:MAX_SHOPS]
     return {k: val for k, val in rec.items() if val not in (None, "", []) or k == "slots"}
+
+
+PREV_ITEM = ("dps", "alpha", "dmg", "hp", "regen", "gen", "cool", "qspd", "pw")
+PREV_SHIP = ("hp", "shp", "scm", "max", "cargo", "arm")
+
+
+def previous(old: dict, version: str) -> dict:
+    """The last patch's main numbers, kept beside the new ones so the Shipyard can say what a patch did to a build."""
+    if old.get("game_version") == version:
+        return old.get("prev") or {}            # the same patch built again: keep what it was compared with
+    pick = lambda rec, keys: {**{k: rec[k] for k in keys if rec.get(k) is not None}, **({"aUEC": rec["buy"][0][2]} if rec.get("buy") else {})}
+    return {"v": old.get("game_version"), "items": {c: pick(r, PREV_ITEM) for c, r in (old.get("items") or {}).items()},
+            "ships": {c: pick(r, PREV_SHIP) for c, r in (old.get("ships") or {}).items()}}
 
 
 def main(argv: list[str]) -> int:
@@ -322,8 +343,12 @@ def main(argv: list[str]) -> int:
             extra = [t for t in cls.split("_") if t.lower() not in base_tokens] or [cls.split("_")[-1]]
             items[cls]["n"] = f"{name} ({' '.join(extra)})"
     missing = sorted({s["i"] for rec in ships.values() for s in rec.get("slots", []) if s.get("i") and s["i"] not in items})
+    try:
+        prev = previous(json.loads(OUT.read_text(encoding="utf-8")), version)
+    except (OSError, ValueError):
+        prev = {}
     data = {"game_version": version, "built": time.strftime("%Y-%m-%d"), "source": "api.star-citizen.wiki",
-            "prices": "UEX Corp (uexcorp.space), as relayed by api.star-citizen.wiki", "ships": ships, "items": items}
+            "prices": "UEX Corp (uexcorp.space), as relayed by api.star-citizen.wiki", "ships": ships, "items": items, "prev": prev}
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
     print(f"wrote {OUT} ({OUT.stat().st_size // 1024} KB, {len(ships)} vehicles, {len(items)} items, "

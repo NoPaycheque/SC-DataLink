@@ -132,7 +132,7 @@ What the log lacks about money is read with Windows OCR (checked on 4K screensho
 
 ## Not used on purpose (Terms of Service)
 These lines are in the log and name **other players or ships the game doesn't show you**. Reading them works like an
-"ESP": the EULA forbids software that collects information from the game or gives an advantage over other players.
+a wallhack: the EULA forbids software that collects information from the game or gives an advantage over other players.
 SC DataLink read them until 0.19.3; 0.19.4 removed them, and `tests/test_tos_compliance.py` fails if one comes back.
 See [terms-of-service.md](terms-of-service.md).
 

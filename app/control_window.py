@@ -15,6 +15,7 @@ from .osinfo import IS_WINDOWS
 from tkinter import colorchooser, messagebox
 
 from .config import resource_path
+from .hud import Hud
 from .overlay import FpsOverlay, normalize_color
 
 MODE_LABELS = {"auto": "Auto: RivaTuner if running, else window",
@@ -197,6 +198,7 @@ class ControlWindow:
             self._show_overlay_details(bool(self.app.settings.get("overlay_panel_open")))
 
             self.overlay = FpsOverlay(self.root, self.app.fps, self.app.settings)
+            self.hud = Hud(self.root, self.app.settings, self.app._live_view, self.app.industry.timers)
             if self.app.settings.get("fps_overlay"):
                 self.root.after(800, lambda: self._apply_overlay(True))
             self.root.after(2500, self._first_launch_rtss_prompt)

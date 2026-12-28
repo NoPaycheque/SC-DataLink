@@ -87,12 +87,28 @@ DEFAULT_SETTINGS = {
     "fight_quiet_ship": 20,     # the same in a ship
     "fight_gap": 2,             # minutes between fight clips at least (0 = no limit)
     "fight_markers": True,      # mark the fight in OBS's recording, when one is running
+    "alerts": [],               # your own alerts: [{"id", "metric", "op", "value", "text", "sound", "on"}] (alerts.py)
+    "callout_limits": {},       # your own limits for the built-in callouts; empty = the built-in ones (alerts.py)
+    "streamer_mode": False,     # hide your name, group code, server names and money from pages and overlays (privacy.py)
+    "voice_control": False,     # push-to-talk ship commands (voice.py; also needs ship_controls and the game's switch)
+    "voice_key": "ctrl+space",  # the talk key
+    "voice_phrases": {},        # {phrase: action name} on top of the built-in ones; "" switches a phrase off
+    "hud_on": False,            # a text HUD over the game from the telemetry (overlay.py)
+    "hud_items": ["ship", "flight", "quantum", "alerts", "timers"],
+    "hud_corner": "top-right",
+    "hud_size": 13,             # points
+    "mqtt_on": False,           # publish the telemetry to an MQTT broker on this PC or home network (mqtt.py)
+    "mqtt_host": "", "mqtt_port": 1883, "mqtt_user": "",
+    "mqtt_password": "",        # a secret, like the passphrase
+    "discord_on": False,        # your Discord status, from Game.log only (discord_status.py)
+    "discord_app_id": "", "discord_ship": True, "discord_place": True,
+    "language": "en",           # the dashboard's language: en, or a file in app/static/lang
     "phone_access": False,      # the Ship tab on a paired phone / tablet over the home network (phone.py)
     "phone_devices": [],        # paired phones: {id, hash (of its key), name, added, seen}. Never sent to any page
 }
 
 # Secrets: Settings.public() blanks them for the dashboard and adds "<key>_set": True/False instead.
-SECRET_SETTINGS = ("telemetry_passphrase",)
+SECRET_SETTINGS = ("telemetry_passphrase", "mqtt_password")
 # Not for any page at all (the Settings page lists phones through phone.PhoneAccess.status(), without the hashes).
 HIDDEN_SETTINGS = ("phone_devices",)
 

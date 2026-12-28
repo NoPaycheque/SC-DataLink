@@ -33,7 +33,7 @@ Developer Terms. In plain words:
 | **Official interfaces only** | The only way it talks to the game is the telemetry service CIG built for companion apps and devices, on your own PC (`127.0.0.1`), after **you** turn it on in the game and paste its passphrase. It uses only the documented data, for the documented purposes |
 | **Your telemetry stays with you** | It stays on your PC, plus your own phone if you pair one over your home Wi-Fi (Ship tab only). It is **never** shared with your group, uploaded anywhere, or pooled with other players' |
 | **Never touches the game** | No reading or writing game memory, no changes to game files, no injecting, no keypresses or mouse input, no game network traffic, no hidden data |
-| **Nothing about other players the game doesn't show you** | No ESP-style info from the log, no scraping of RSI's website, no long-term lists of players. Your group shares only what you'd say over voice, end-to-end encrypted |
+| **Nothing about other players the game doesn't show you** | No information the game hides from you, no scraping of RSI's website, no long-term lists of players. Your group shares only what you'd say over voice, end-to-end encrypted |
 | **Automatic clips aren't game actions** | Death, kill and fight clips only tell **OBS** to save a video. They never touch the game |
 | **Free** | No fees, ads, sponsorships or paywalls, as the Developer Terms require |
 

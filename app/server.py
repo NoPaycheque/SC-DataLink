@@ -72,6 +72,7 @@ class Broadcaster:
         self._clients: set[queue.Queue] = set()
         self._overlays: set[queue.Queue] = set()      # OBS overlays (obs.html): listeners, but not dashboard tabs
         self._lock = threading.Lock()
+        self.clean = None      # streamer mode (privacy.py): what every message goes through before a page gets it
 
     def add(self, overlay: bool = False) -> queue.Queue:
         q = queue.Queue(maxsize=4000)
@@ -98,7 +99,9 @@ class Broadcaster:
             return len(self._clients - self._overlays)
 
     def send(self, kind: str, data) -> None:
-        payload = f"event: {kind}\ndata: {json.dumps(data, default=str)}\n\n".encode("utf-8")
+        text = json.dumps(data, default=str)
+        clean = self.clean() if self.clean else None
+        payload = f"event: {kind}\ndata: {clean(text) if clean else text}\n\n".encode("utf-8")
         with self._lock:
             dead = []
             for q in self._clients:
@@ -135,13 +138,23 @@ def make_handler(app: "Companion"):
 
         # ---------------------------------------------------------- helpers
         def _json(self, data, status=200):
-            body = json.dumps(data, default=str).encode("utf-8")
+            text = json.dumps(data, default=str)
+            clean = app.broadcaster.clean() if app.broadcaster.clean else None      # streamer mode
+            body = (clean(text) if clean else text).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
+
+        def _raw(self, data: bytes, ctype: str):
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
 
         def _body(self) -> dict:
             n = int(self.headers.get("Content-Length") or 0)
@@ -317,14 +330,29 @@ def make_handler(app: "Companion"):
             if path == "/api/mining_places":
                 return self._json(app.mining_places())
             if path == "/api/ships_data":                  # the Ships tab's data file (community data, not the game)
-                data = app.ship_data.raw
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
-                self.send_header("Content-Length", str(len(data)))
-                self.send_header("Cache-Control", "no-store")
-                self.end_headers()
-                self.wfile.write(data)
-                return None
+                return self._raw(app.ship_data.raw, "application/json; charset=utf-8")
+            if path == "/api/craft_data":                  # blueprints, contracts, mining gear, places (community data)
+                return self._raw(app.craft_data.raw, "application/json; charset=utf-8")
+            if path.startswith("/themes/") and path.endswith(".css"):      # the player's own theme files, made safe
+                css = app.theme_css(unquote(path[len("/themes/"):-4]))
+                return self._raw(css, "text/css; charset=utf-8") if css is not None else self.send_error(404)
+            if path in ("/api/industry", "/api/trade", "/api/rock"):
+                q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+                return self._json({"/api/industry": app.industry_info, "/api/trade": app.trade_info, "/api/rock": app.rock_info}[path](q))
+            if path == "/api/items":
+                return self._json(app.items_info())
+            if path == "/api/regear":                      # ?prices=1 asks UEX for shop prices (on the player's click)
+                return self._json(app.regear_info("prices=1" in (urlparse(self.path).query or "")))
+            if path == "/api/career":
+                return self._json(app.career_info())
+            if path == "/api/recap":
+                return self._json(app.recap())
+            if path == "/api/voice":
+                return self._json(app.voice_info())
+            if path == "/api/links":
+                return self._json(app.links_info())
+            if path == "/api/themes":
+                return self._json({"themes": app.themes_list()})
             if path == "/api/ships_info":
                 return self._json(app.ships_info())
             if path == "/api/mining_find":                 # ?ore=Quantainium (Raw)&group=Ship Mining
@@ -371,6 +399,12 @@ def make_handler(app: "Companion"):
             if path == "/api/ai_brief":                    # the notes for one question (nothing goes online)
                 return self._json(app.ai_brief(str(body.get("q") or ""), str(body.get("model") or ""),
                                                bool(body.get("short"))))
+            if path == "/api/industry":                    # timers, hauling lots, goal (kept on this PC)
+                return self._json(app.industry_act(body))
+            if path == "/api/career":                      # mark a moment, a bug report draft
+                return self._json(app.career_act(body))
+            if path == "/api/theme_template":
+                return self._json(app.theme_template())
             if path == "/api/ship_builds":                 # save / delete a build (kept on this PC)
                 return self._json(app.ship_build_action(str(body.get("action", "")), body.get("build"),
                                                         str(body.get("id") or "")))
@@ -419,7 +453,9 @@ def make_handler(app: "Companion"):
             try:
                 # retry: tells the browser to reconnect every 2 s if SC DataLink goes away - so a tab left open
                 # comes back quickly when the app starts again (and the app then doesn't open a second tab)
-                first = f"retry: 2000\nevent: bootstrap\ndata: {json.dumps(app.bootstrap(), default=str)}\n\n"
+                text = json.dumps(app.bootstrap(), default=str)
+                clean = app.broadcaster.clean() if app.broadcaster.clean else None
+                first = f"retry: 2000\nevent: bootstrap\ndata: {clean(text) if clean else text}\n\n"
                 self.wfile.write(first.encode("utf-8"))
                 self.wfile.flush()
                 while not app.stop_event.is_set():
