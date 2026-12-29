@@ -621,7 +621,7 @@
         </div>
         <div class="card" id="fight-card">
           <div class="card-head"><h2>Fight clips</h2><span class="muted small" id="fight-state"></span></div>
-          <div class="note small" style="margin-top:0">Needs the game's telemetry (Settings &gt; General). A fight starts when
+          <div class="note small" style="margin-top:0">Needs the game's telemetry (Settings &gt; General &gt; Game telemetry). A fight starts when
             you take a burst of damage, and its clip is saved once it's been quiet for a while: more hits, healing with a
             medgun, being revived or shooting keep it going. OBS clips all have the <b>clip length</b> above, so a fight
             longer than that minus 10 s is saved in parts: for long fights, use 120-180 s.</div>
@@ -731,134 +731,140 @@
         <div class="card"><div class="card-head"><h2>Quick voice</h2></div><div id="sv-pack"></div></div></aside></div>
     </div>
     <div class="subtab active" id="sub-general">
-    <div class="grid2">
-      <div class="card">
-        <div class="card-head"><h2>Settings</h2></div>
-        <div class="form">
-          <label>Look <select id="set-skin"></select></label>
-          <div class="row"><button type="button" class="small-btn ghost" id="skin-new">Make my own look</button><button type="button" class="small-btn ghost" id="skin-reload">Reload it</button><span class="muted small" id="skin-msg"></span></div>
-          <label>Colours <select id="set-theme" title="Kept in this browser, so a paired phone can have its own. OLED is true black: on an OLED screen those pixels switch off"></select></label>
-          <label>Language <span class="row"><select id="set-lang" title="Translations are made by the community"></select><button id="lang-new" type="button">Translate it yourself</button></span></label><p class="muted small" id="lang-msg"></p>
-          <label>Open the dashboard in <select id="set-browser"><option value="">Windows' default browser</option></select>
-            <button id="set-browser-try" type="button">Open a tab now</button></label>
-          <label class="toggle"><input type="checkbox" id="set-sound"> alert sound for important events (threats, CrimeStat, gear bricking, your kills)</label>
-          <div class="row"><button id="update-check">Check for updates</button><span class="muted small" id="update-status"></span></div>
-          <label class="toggle"><input type="checkbox" id="set-capture"> screenshot + read the screen when I'm downed, injured or killed (saved locally in the session folder)</label>
-          <label class="toggle"><input type="checkbox" id="set-rtss-close"> close RivaTuner when SC DataLink closes (untick if you use RivaTuner for other games too)</label>
-          <label class="toggle"><input type="checkbox" id="set-wallet"> read my aUEC balance off the mobiGlas, and claim fees and landing prices off the screen (works out the costs the game log doesn't record). While the game's telemetry is on, the balance comes from the game instead and the mobiGlas isn't read</label>
-          <label class="toggle"><input type="checkbox" id="set-mining"> read mining pings, rock scans and cargo off the screen (Mining tab: what a signature is before you fly over)</label>
-          <label class="toggle"><input type="checkbox" id="set-namer"> read the server name from the "Connecting to …" screen when I join (main menu only; a name you type yourself always wins)</label>
-          <label>FPS overlay corner <select id="set-ov-corner">
-              <option value="top-left">Top left</option><option value="top-right">Top right</option>
-              <option value="bottom-left">Bottom left</option><option value="bottom-right">Bottom right</option>
-              <option value="custom">Custom (drag it: Move… in the control window)</option></select></label>
-          <label>FPS overlay size <input type="number" id="set-ov-size" min="9" max="40"></label>
-          <label>FPS counter colour <input type="color" id="set-ov-color" style="width:60px;height:28px;padding:0"></label>
-          <label>FPS overlay draws with <select id="set-ov-mode">
-              <option value="auto">Auto: RivaTuner if running, else window</option>
-              <option value="rtss">RivaTuner only (in-game, no added delay)</option>
-              <option value="window">Window on top of the game (can add ~6 ms delay)</option></select></label>
-          <label>What to capture <select id="set-capture-mode">
-              <option value="game">Star Citizen window only (finds it on any monitor)</option>
-              <option value="monitor">A fixed monitor</option></select></label>
-          <label>Monitor number (fixed mode, or if the game window isn't found; 1 = primary) <input type="number" id="set-monitor" min="1" max="8"></label>
-          <div class="row"><button id="test-capture">Test screen capture</button>
-            <span class="muted small">takes one screenshot now and reads it - result shows on the Combat tab</span></div>
-          <label>Keep last N session log folders <input type="number" id="set-keep" min="1" max="200"></label>
-          <label>Dashboard port (restart app to apply) <input type="number" id="set-port" min="1024" max="65535"></label>
-          <label class="toggle"><input type="checkbox" id="set-mem"> warn me before the game runs out of memory</label>
-          <div class="row"><button id="open-session">Open session logs</button><button id="open-data">Open data folder</button></div>        </div>
-      </div>
-      <div class="card" id="bu-card"><div class="card-head"><h2>Backup</h2></div>
-        <p class="small muted" style="margin-top:0">Your settings, voices, looks, builds, maps, notes and records in one file. Passwords, your group code and paired phones are left out.</p>
-        <div class="row"><button class="primary" id="bu-make">Back up now</button><button id="bu-open">Open the backup folder</button></div><div id="bu-list" style="margin-top:12px"></div>
-        <p class="small muted">On a new PC, put the file in the backup folder there, then restore it here.</p></div>
-    </div>
-    <div class="card" id="tm-settings">
-      <div class="card-head"><h2>Game telemetry (Star Citizen 5.0+)</h2><span class="muted small" id="tm-set-status"></span></div>
-      <div class="note small" style="margin-top:0">Star Citizen 5.0 can send your ship and character to companion apps
-        while you play: hull and shields, quantum travel, fuel, health, location, CrimeStat, your tracked contract and your
-        balance. SC DataLink then shows them under <b>Overview</b>, records your exact balance (instead of reading the
-        mobiGlas), and saves death clips at the moment you die, on foot too.
-        <br><b>It stays on this PC</b> (and on a phone you connect below). Nothing from the telemetry is shared with your
-        group. SC DataLink only sends something to the game when you click a button on the Ship tab's <b>Controls</b>.</div>
-      <ol class="small muted" style="margin:6px 0 10px 18px;padding:0">
-        <li>In Star Citizen: <b>Options &gt; Comms, FOIP, VR &amp; Head Tracking</b>, scroll to the end, set
-          <b>Game Telemetry</b> to <b>Yes</b>. Optional: <b>Game Telemetry Debug Info</b> = Yes adds FPS, ping and the
-          server name, and powers <b>Is it me or the server?</b> (Settings &gt; Performance). Leave <b>Local Services Access</b> on <b>Local Only</b>.</li>
-        <li>Click <b>Game Telemetry Passphrase</b> to copy it, and paste it below.</li>
-      </ol>
-      <div class="form">
-        <label class="toggle"><input type="checkbox" id="set-tm-on"> use the game's telemetry when it's on</label>
-        <label class="toggle"><input type="checkbox" id="set-tm-notices"> pop-ups when your contract, an objective, your
-          CrimeStat, your location or the armistice zone changes (on a paired phone too)</label>
-        <label class="toggle"><input type="checkbox" id="set-tm-sound"> ...with a short sound</label>
-        <label class="toggle"><input type="checkbox" id="set-tm-voice"> say the pop-ups and warnings out loud (your
-          browser's own voice; on a paired phone too)</label>
-        <div class="sub-toggles">
-          <label class="toggle"><input type="checkbox" id="set-tm-voice-land"> landing: height on the way down (500, 100,
-            50, 20, 10), "check gear", "sink rate" and "touchdown"</label>
-          <label class="toggle"><input type="checkbox" id="set-tm-voice-combat"> combat: "shields low", "shields down",
-            "hull at fifty percent", "hull critical", "missile" and "shields powered off"</label>
-          <label class="toggle"><input type="checkbox" id="set-tm-voice-qt"> quantum: "quantum ready", "arriving" and
-            "quantum travel complete"</label>
+    <div class="set-grid">
+      <nav class="set-nav" id="set-nav" aria-label="Settings"><input type="search" id="set-find" placeholder="Find a setting" aria-label="Find a setting"><button data-set="look">Look and language</button><button data-set="app">The app</button><button data-set="telemetry">Game telemetry</button><button data-set="alerts">Sounds and alerts</button><button data-set="over">Over the game</button><button data-set="screen">Reading the screen</button><button data-set="voice">Voice commands</button><button data-set="phone">Phone or tablet</button><button data-set="home">Smart home</button><button data-set="files">Backup and files</button><button data-set="about">About</button></nav>
+      <div class="set-body" id="set-body">
+      <section class="set-pane" data-pane="look">
+        <div class="card"><div class="card-head"><h2>Look and language</h2></div>
+          <div class="set"><label for="set-skin"><b>Look</b><small>The shape and style of every page.</small></label><span class="row"><select id="set-skin"></select></span></div>
+          <div class="set"><label for="set-theme"><b>Colours</b><small>Kept in this browser, so a paired phone can have its own. OLED is true black.</small></label><span class="row"><select id="set-theme"></select></span></div>
+          <div class="set"><span><b>Your own look</b><small><span id="skin-msg">A file you can change in any text editor.</span></small></span><span class="row"><button type="button" class="small-btn" id="skin-new">Make my own look</button><button type="button" class="small-btn ghost" id="skin-reload">Reload it</button></span></div>
+          <div class="set"><label for="set-lang"><b>Language</b><small><span id="lang-msg">Translations are made by the community.</span></small></label><span class="row"><select id="set-lang"></select><button id="lang-new" type="button" class="small-btn">Translate it yourself</button></span></div>
         </div>
-        <label class="toggle"><input type="checkbox" id="set-tm-land"> landing view: below 150 m the Ship tab shows your
-          height, descent rate and gear big, and goes back to hull and shields after you land or climb away</label>
-        <label class="toggle"><input type="checkbox" id="set-tm-gpws"> ground warning: TERRAIN and PULL UP when you're
-          descending fast close to the ground (quiet when landed, in quantum or landing with the gear down)</label>
-        <label>Passphrase <span class="row"><input type="password" id="set-tm-pass" autocomplete="off" spellcheck="false"
-          maxlength="128" style="width:220px" placeholder="paste from the game">
-          <button id="set-tm-save" type="button">Save</button></span></label>
-        <label>Port (the game's default is 2942) <input type="number" id="set-tm-port" min="1024" max="65535"></label>
-      </div>
-    </div>
-      <div class="card">
-        <div class="card-head"><h2>Your own alerts</h2><span class="muted small">needs the game's telemetry</span></div>
-        <div id="alert-list"></div>
-        <form class="row" id="alert-add"><label>When <select id="al-metric"></select></label><select id="al-op" aria-label="Below or above"><option value="&lt;">is below</option><option value="&gt;">is above</option></select><input id="al-value" type="number" step="any" style="width:90px" aria-label="Value">
+      </section>
+      <section class="set-pane" data-pane="app">
+        <div class="card"><div class="card-head"><h2>The app</h2></div>
+          <div class="set"><span><b>Updates</b><small><span id="update-status"></span></small></span><span class="row"><button id="update-check" class="small-btn">Check for updates</button></span></div>
+          <div class="set"><label for="set-browser"><b>Open the dashboard in</b></label><span class="row"><select id="set-browser"><option value="">Windows' default browser</option></select><button id="set-browser-try" type="button" class="small-btn">Open a tab now</button></span></div>
+          <div class="set"><label for="set-port"><b>Dashboard port</b><small>Counts after you restart the app.</small></label><span class="row"><input type="number" id="set-port" min="1024" max="65535"></span></div>
+        </div>
+        <div class="card"><div class="card-head"><h2>Streaming and privacy</h2></div>
+          <label class="set"><span><b>Streamer mode</b><small>Hides your name, group code, server names and money, here and in the overlays.</small></span><input type="checkbox" id="set-streamer"></label>
+        </div>
+      </section>
+      <section class="set-pane" data-pane="telemetry">
+        <div class="card" id="tm-settings"><div class="card-head"><h2>Game telemetry</h2><span class="muted small" id="tm-set-status"></span></div>
+          <p class="small muted">Star Citizen 5.0 can send your ship and character here while you play: hull and shields, fuel, quantum travel, health,
+            location, contract and balance. <b>It stays on this PC</b>, and on a phone you pair. Your group never gets any of it.</p>
+          <label class="set"><span><b>Use the game's telemetry</b></span><input type="checkbox" id="set-tm-on"></label>
+          <div class="set"><label for="set-tm-pass"><b>Passphrase</b><small>Copied from the game's options, see below.</small></label><span class="row"><input type="password" id="set-tm-pass" autocomplete="off" spellcheck="false" maxlength="128" style="width:200px" placeholder="paste from the game"><button id="set-tm-save" type="button" class="small-btn">Save</button></span></div>
+          <div class="set"><label for="set-tm-port"><b>Port</b><small>The game's default is 2942.</small></label><span class="row"><input type="number" id="set-tm-port" min="1024" max="65535"></span></div>
+          <details class="set-more"><summary>How to turn it on in the game</summary><ol class="small muted">
+            <li>Open <b>Options &gt; Comms, FOIP, VR &amp; Head Tracking</b> and scroll to the end. Set <b>Game Telemetry</b> to <b>Yes</b>.</li>
+            <li>Click <b>Game Telemetry Passphrase</b> to copy it, and paste it above.</li>
+            <li>Optional: <b>Game Telemetry Debug Info</b> = Yes adds FPS, ping and the server name, and powers <b>Is it me or the server?</b>
+              (Settings &gt; Performance).</li>
+            <li>Leave <b>Local Services Access</b> on <b>Local Only</b>.</li></ol>
+            <p class="small muted">SC DataLink only sends something to the game when you click a button on the Ship tab's <b>Controls</b>.</p></details>
+        </div>
+        <div class="card"><div class="card-head"><h2>On the Ship tab</h2></div>
+          <label class="set"><span><b>Landing view</b><small>Below 150 m it shows height, descent rate and gear in big numbers.</small></span><input type="checkbox" id="set-tm-land"></label>
+        </div>
+      </section>
+      <section class="set-pane" data-pane="alerts">
+        <div class="card"><div class="card-head"><h2>Sounds and alerts</h2></div>
+          <label class="set"><span><b>Alert sound</b><small>For threats, CrimeStat, bricked gear and your kills.</small></span><input type="checkbox" id="set-sound"></label>
+          <label class="set"><span><b>Memory warning</b><small>Before the game runs out of memory.</small></span><input type="checkbox" id="set-mem"></label>
+        </div>
+        <div class="card"><div class="card-head"><h2>While you fly</h2><span class="muted small">needs the game's telemetry</span></div>
+          <label class="set"><span><b>Pop-ups</b><small>When your contract, an objective, your CrimeStat, your location or the armistice zone changes.</small></span><input type="checkbox" id="set-tm-notices"></label>
+          <label class="set sub"><span><b>A short sound with each pop-up</b></span><input type="checkbox" id="set-tm-sound"></label>
+          <label class="set"><span><b>Ground warning</b><small>TERRAIN and PULL UP when you're falling fast close to the ground.</small></span><input type="checkbox" id="set-tm-gpws"></label>
+          <label class="set"><span><b>Say pop-ups and warnings out loud</b><small>On a paired phone too.</small></span><input type="checkbox" id="set-tm-voice"></label>
+          <label class="set sub"><span><b>Landing</b><small>Height on the way down, "check gear", "sink rate", "touchdown".</small></span><input type="checkbox" id="set-tm-voice-land"></label>
+          <label class="set sub"><span><b>Combat</b><small>"Shields low", "shields down", "hull critical", "missile".</small></span><input type="checkbox" id="set-tm-voice-combat"></label>
+          <label class="set sub"><span><b>Quantum</b><small>"Quantum ready", "arriving", "quantum travel complete".</small></span><input type="checkbox" id="set-tm-voice-qt"></label>
+          <details class="set-more"><summary>Limits for the built-in callouts</summary><div class="form" id="limit-list"></div></details>
+        </div>
+        <div class="card"><div class="card-head"><h2>Your own alerts</h2><span class="muted small">needs the game's telemetry</span></div>
+          <div id="alert-list"></div>
+          <form class="row" id="alert-add"><label>When <select id="al-metric"></select></label><select id="al-op" aria-label="Below or above"><option value="&lt;">is below</option><option value="&gt;">is above</option></select><input id="al-value" type="number" step="any" style="width:90px" aria-label="Value">
           <input id="al-text" type="text" maxlength="80" placeholder="Say this (optional)"><select id="al-sound" aria-label="Sound"><option value="voice">spoken</option><option value="chime">chime</option><option value="alarm">alarm</option><option value="none">pop-up only</option></select>
           <button type="button" class="ghost" id="al-test">Test</button><button class="primary">Add alert</button></form>
-        <details><summary class="small">Limits for the built-in callouts</summary><div class="form" id="limit-list"></div></details>
-      </div>
-      <div class="card">
-        <div class="card-head"><h2>HUD over the game</h2></div>
-        <div class="form"><label class="toggle"><input type="checkbox" id="set-hud"> show a small HUD on top of Star Citizen (borderless or windowed)</label>
-          <div class="row"><label class="toggle"><input type="checkbox" data-hud="ship"> hull and shields</label><label class="toggle"><input type="checkbox" data-hud="flight"> speed and height</label><label class="toggle"><input type="checkbox" data-hud="quantum"> jump time</label><label class="toggle"><input type="checkbox" data-hud="vitals"> vitals</label><label class="toggle"><input type="checkbox" data-hud="contract"> contract</label><label class="toggle"><input type="checkbox" data-hud="alerts"> warnings</label><label class="toggle"><input type="checkbox" data-hud="timers"> timers</label></div>
-          <label>Corner <select id="set-hud-corner"><option value="top-left">Top left</option><option value="top-right">Top right</option><option value="bottom-left">Bottom left</option><option value="bottom-right">Bottom right</option></select></label>
-          <label>Text size <input type="number" id="set-hud-size" min="9" max="40"></label></div>
-        <p class="muted small">It never takes a click or a key, and nothing goes inside the game. A window over the game can add a few milliseconds.</p>
-      </div>
-      <div class="card">
-        <div class="card-head"><h2>Voice commands</h2><span class="muted small" id="voice-state"></span></div>
-        <div class="form"><label class="toggle"><input type="checkbox" id="set-voice"> press the talk key, say one command, one action is sent</label><label>Talk key <input type="text" id="set-voice-key" style="width:130px"></label></div>
-        <details><summary class="small">What you can say</summary><div id="voice-phrases"></div></details>
-        <p class="muted small">Windows listens for these words only, for four seconds after you press the key. No sound leaves your PC. Ejecting and self-destruct can't be said.</p>
-      </div>
-      <div class="card">
-        <div class="card-head"><h2>Streaming and privacy</h2></div>
-        <div class="form"><label class="toggle"><input type="checkbox" id="set-streamer"> streamer mode: hide my name, group code, server names and money here and in the overlays</label></div>
-      </div>
-      <div class="card">
-        <div class="card-head"><h2>Home cockpit and smart lights</h2><span class="muted small" id="mqtt-state"></span></div>
-        <div class="form"><label class="toggle"><input type="checkbox" id="set-mqtt"> send live readings to my MQTT broker (Home Assistant, ESPHome, Node-RED)</label>
-          <label>Address <input type="text" id="set-mqtt-host" placeholder="192.168.1.20"></label><label>Port <input type="number" id="set-mqtt-port" min="1" max="65535"></label>
-          <label>User <input type="text" id="set-mqtt-user" autocomplete="off"></label><label>Password <input type="password" id="set-mqtt-pass" autocomplete="new-password"></label></div>
-        <p class="muted small">Only this PC or an address on your home network works. It's read-only: nothing sent back can control the game.</p>
-      </div>
-    <div class="card" id="phone-settings">
-      <div class="card-head"><h2>Phone or tablet</h2><span class="muted small" id="ph-status"></span></div>
-      <div class="note small" style="margin-top:0">Put the <b>Ship tab</b> (hull, shields, warnings and the Controls) on your
-        phone or tablet, over your home Wi-Fi. A phone must be paired first with a one-time QR code, and it sees only the
-        Ship tab: no settings, files, clips or group.
-        <br>Use it only on <b>a network you trust</b>, like your home Wi-Fi: as with the game's own External setting, the
-        connection isn't encrypted. The game stays on Local Only. Windows may ask whether SC DataLink may use the network:
-        allow it on <b>private</b> networks.</div>
-      <div class="form"><label class="toggle"><input type="checkbox" id="set-phone-on"> let my paired phones connect</label></div>
-      <div id="ph-body"></div>
-    </div>
-    <div class="card"><div class="card-head"><h2>Detected installs</h2></div><table class="tbl" id="installs"></table></div>
-    <div class="card" id="about-card"><div class="card-head"><h2>About, licences and privacy</h2></div>
+        </div>
+      </section>
+      <section class="set-pane" data-pane="over">
+        <div class="card"><div class="card-head"><h2>HUD over the game</h2></div>
+          <label class="set"><span><b>Show the HUD</b><small>Needs the game borderless or windowed. It never takes a click or a key.</small></span><input type="checkbox" id="set-hud"></label>
+          <div class="set"><span><b>What it shows</b></span><span class="row set-checks"><label class="toggle"><input type="checkbox" data-hud="ship"> hull and shields</label><label class="toggle"><input type="checkbox" data-hud="flight"> speed and height</label><label class="toggle"><input type="checkbox" data-hud="quantum"> jump time</label><label class="toggle"><input type="checkbox" data-hud="vitals"> vitals</label><label class="toggle"><input type="checkbox" data-hud="contract"> contract</label><label class="toggle"><input type="checkbox" data-hud="alerts"> warnings</label><label class="toggle"><input type="checkbox" data-hud="timers"> timers</label></span></div>
+          <div class="set"><label for="set-hud-corner"><b>Corner</b></label><span class="row"><select id="set-hud-corner"><option value="top-left">Top left</option><option value="top-right">Top right</option><option value="bottom-left">Bottom left</option><option value="bottom-right">Bottom right</option></select></span></div>
+          <div class="set"><label for="set-hud-size"><b>Text size</b></label><span class="row"><input type="number" id="set-hud-size" min="9" max="40"></span></div>
+        </div>
+        <div class="card"><div class="card-head"><h2>FPS counter</h2><span class="muted small">switch it on in Performance or the control window</span></div>
+          <div class="set"><label for="set-ov-mode"><b>Drawn by</b><small>RivaTuner adds no delay. A window on top of the game can add about 6 ms.</small></label><span class="row"><select id="set-ov-mode"><option value="auto">RivaTuner if it runs, else a window</option><option value="rtss">RivaTuner only</option><option value="window">A window only</option></select></span></div>
+          <div class="set"><label for="set-ov-corner"><b>Corner</b></label><span class="row"><select id="set-ov-corner"><option value="top-left">Top left</option><option value="top-right">Top right</option><option value="bottom-left">Bottom left</option><option value="bottom-right">Bottom right</option><option value="custom">Custom (Move... in the control window)</option></select></span></div>
+          <div class="set"><label for="set-ov-size"><b>Text size</b></label><span class="row"><input type="number" id="set-ov-size" min="9" max="40"></span></div>
+          <div class="set"><label for="set-ov-color"><b>Colour</b></label><span class="row"><input type="color" id="set-ov-color"></span></div>
+          <label class="set"><span><b>Close RivaTuner with SC DataLink</b><small>Turn this off if you use RivaTuner for other games too.</small></span><input type="checkbox" id="set-rtss-close"></label>
+        </div>
+      </section>
+      <section class="set-pane" data-pane="screen">
+        <div class="card"><div class="card-head"><h2>Reading the screen</h2></div>
+          <p class="small muted">For what the game doesn't write in its log. Screenshots stay on this PC.</p>
+          <label class="set"><span><b>When I'm downed, injured or killed</b><small>Takes a screenshot and reads it. Saved in the session folder.</small></span><input type="checkbox" id="set-capture"></label>
+          <label class="set"><span><b>Money</b><small>Your balance on the mobiGlas, claim fees and landing prices. With telemetry on, the balance comes from the game instead.</small></span><input type="checkbox" id="set-wallet"></label>
+          <label class="set"><span><b>Mining</b><small>Pings, rock scans and cargo, for the Mining tab.</small></span><input type="checkbox" id="set-mining"></label>
+          <label class="set"><span><b>Server name</b><small>From the "Connecting to ..." screen. A name you type yourself always wins.</small></span><input type="checkbox" id="set-namer"></label>
+        </div>
+        <div class="card"><div class="card-head"><h2>What to capture</h2></div>
+          <div class="set"><label for="set-capture-mode"><b>Capture</b><small>The game window is found on any monitor.</small></label><span class="row"><select id="set-capture-mode"><option value="game">The Star Citizen window</option><option value="monitor">A fixed monitor</option></select></span></div>
+          <div class="set"><label for="set-monitor"><b>Monitor number</b><small>For a fixed monitor, or when the game window isn't found. 1 is the main one.</small></label><span class="row"><input type="number" id="set-monitor" min="1" max="8"></span></div>
+          <div class="set"><span><b>Try it</b><small>Takes one screenshot now. The result shows on the Combat tab.</small></span><span class="row"><button id="test-capture" class="small-btn">Test screen capture</button></span></div>
+        </div>
+      </section>
+      <section class="set-pane" data-pane="voice">
+        <div class="card"><div class="card-head"><h2>Voice commands</h2><span class="muted small" id="voice-state"></span></div>
+          <label class="set"><span><b>Listen when I press the talk key</b><small>Say one command, and one action is sent.</small></span><input type="checkbox" id="set-voice"></label>
+          <div class="set"><label for="set-voice-key"><b>Talk key</b></label><span class="row"><input type="text" id="set-voice-key" style="width:130px"></span></div>
+          <details class="set-more"><summary>What you can say</summary><div id="voice-phrases"></div></details>
+          <p class="muted small">Windows listens for these words only, for four seconds. No sound leaves your PC. Ejecting and self-destruct can't be said.</p>
+        </div>
+      </section>
+      <section class="set-pane" data-pane="phone">
+        <div class="card" id="phone-settings"><div class="card-head"><h2>Phone or tablet</h2><span class="muted small" id="ph-status"></span></div>
+          <p class="small muted">Puts the <b>Ship tab</b> on your phone or tablet over your home Wi-Fi. It sees nothing else: no settings, files, clips or group.</p>
+          <label class="set"><span><b>Let my paired phones connect</b></span><input type="checkbox" id="set-phone-on"></label>
+          <div id="ph-body"></div>
+          <p class="small muted">Use it only on <b>a network you trust</b>: the connection isn't encrypted. If Windows asks, allow SC DataLink on
+            <b>private</b> networks. In the game, leave Local Services Access on Local Only.</p>
+        </div>
+      </section>
+      <section class="set-pane" data-pane="home">
+        <div class="card"><div class="card-head"><h2>Home cockpit and smart lights</h2><span class="muted small" id="mqtt-state"></span></div>
+          <label class="set"><span><b>Send live readings to my MQTT broker</b><small>For Home Assistant, ESPHome or Node-RED.</small></span><input type="checkbox" id="set-mqtt"></label>
+          <div class="set"><label for="set-mqtt-host"><b>Address</b><small>This PC or an address on your home network.</small></label><span class="row"><input type="text" id="set-mqtt-host" placeholder="192.168.1.20"></span></div>
+          <div class="set"><label for="set-mqtt-port"><b>Port</b></label><span class="row"><input type="number" id="set-mqtt-port" min="1" max="65535"></span></div>
+          <div class="set"><label for="set-mqtt-user"><b>User</b></label><span class="row"><input type="text" id="set-mqtt-user" autocomplete="off"></span></div>
+          <div class="set"><label for="set-mqtt-pass"><b>Password</b></label><span class="row"><input type="password" id="set-mqtt-pass" autocomplete="new-password"></span></div>
+          <p class="muted small">Read-only: nothing sent back can control the game.</p>
+        </div>
+      </section>
+      <section class="set-pane" data-pane="files">
+        <div class="card" id="bu-card"><div class="card-head"><h2>Backup</h2></div>
+          <p class="small muted">Your settings, voices, looks, builds, maps, notes and records in one file. Passwords, your group code and paired phones are left out.</p>
+          <div class="row"><button class="primary" id="bu-make">Back up now</button><button id="bu-open">Open the backup folder</button></div><div id="bu-list"></div>
+          <p class="small muted">On a new PC, put the file in the backup folder there, then restore it here.</p>
+        </div>
+        <div class="card"><div class="card-head"><h2>Files</h2></div>
+          <div class="set"><span><b>Folders</b></span><span class="row"><button id="open-session" class="small-btn">Open session logs</button><button id="open-data" class="small-btn">Open data folder</button></span></div>
+          <div class="set"><label for="set-keep"><b>Session folders to keep</b><small>Older ones are deleted.</small></label><span class="row"><input type="number" id="set-keep" min="1" max="200"></span></div>
+        </div>
+        <div class="card"><div class="card-head"><h2>Detected installs</h2></div>
+          <table class="tbl" id="installs"></table>
+        </div>
+      </section>
+      <section class="set-pane" data-pane="about">
+        <div class="card" id="about-card"><div class="card-head"><h2>About, licences and privacy</h2></div>
       <p class="small"><b>SC DataLink is an unofficial, third-party fan app.</b> This project is unofficial and independent. It is
         neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games. Star Citizen&reg; is a trademark of Cloud
         Imperium Rights LLC. It's free, with no ads, and follows the game's Terms of Service and CIG's Developer Terms: one click =
@@ -876,7 +882,11 @@
         <a href="https://github.com/NoPaycheque/SC-DataLink/security" target="_blank" rel="noopener">Security</a> page: only the maintainer sees it.
         What the app stores and for how long: the README's <b>Your data</b> section.</p>
     </div>
+      </section>
+        <p class="empty" id="set-none" hidden>No setting with those words.</p>
       </div>
+    </div>
+    </div>
     <div class="subtab" id="sub-history">
     <div class="card">
       <div class="card-head"><h2>History</h2><span class="muted small" id="hist-state"></span></div>
@@ -985,6 +995,7 @@
 <div id="toasts"></div>
 <div id="tooltip" class="tooltip" hidden></div>
 <script src="/static/app.js"></script>
+<script src="/static/picker.js"></script>
 <script src="/static/live.js"></script>
 <script src="/static/work.js"></script>
 <script src="/static/planets.js"></script>

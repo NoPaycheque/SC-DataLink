@@ -40,6 +40,31 @@ const PHONE = !["127.0.0.1", "localhost"].includes(location.hostname);
 if (PHONE) { activeTab = "ship"; document.documentElement.classList.add("phone"); }
 let lastAlertNames = new Set();
 
+// Settings > General shows one section at a time (index.html: .set-pane), or everything that matches the search box.
+function showSettings(name) {
+  const box = $("#sub-general"), panes = $$(".set-pane"), words = $("#set-find").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!panes.some((p) => p.dataset.pane === name)) name = "look";
+  localStorage.setItem("scc-set", name);
+  $$("#set-nav button").forEach((b) => b.classList.toggle("active", !words.length && b.dataset.set === name));
+  const hit = (el) => { const t = el.textContent.toLowerCase(); return words.every((w) => t.includes(w)); };
+  let any = false;
+  for (const p of panes) {
+    let inPane = false;
+    for (const c of p.querySelectorAll(".card")) {
+      const rows = [...c.querySelectorAll(".set")], found = words.length && !hit(c.querySelector("h2")) ? rows.filter(hit) : rows;
+      const some = found.length < rows.length && found.length > 0, show = !words.length || hit(c);
+      rows.forEach((r) => r.classList.toggle("nohit", some && !found.includes(r)));
+      c.classList.toggle("some", some); c.hidden = !show; inPane = inPane || show;
+    }
+    p.classList.toggle("active", words.length ? inPane : p.dataset.pane === name);
+    any = any || inPane;
+  }
+  $("#set-none").hidden = any;
+}
+$("#set-nav").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { $("#set-find").value = ""; showSettings(b.dataset.set); } });
+$("#set-find").addEventListener("input", () => showSettings(localStorage.getItem("scc-set")));
+showSettings(localStorage.getItem("scc-set"));
+
 // ------------------------------------------------------------------ tabs
 function showTab(name) {
   if (PHONE) name = "ship";
@@ -545,7 +570,7 @@ function renderTelemetry() {
   if (!T || !T.live || !T.view) {
     pill.textContent = "telemetry off"; pill.className = "pill";
     const why = !st.telemetry_on ? "Turned off in Settings."
-      : !st.telemetry_passphrase_set ? "Star Citizen 5.0 can show your ship and character here live. Set it up in Settings > General (Game telemetry)."
+      : !st.telemetry_passphrase_set ? "Star Citizen 5.0 can show your ship and character here live. Set it up in Settings > General > Game telemetry."
       : T ? `Telemetry: ${T.status}.` : "";
     html("#tm-body", `<div class="muted small">${esc(why)}</div>`);
     return;
@@ -671,7 +696,7 @@ function renderShip() {
   }
   if (shipView === "mfd") {
     $("#sh-live").hidden = true; $("#sh-ctl").hidden = true; $("#sh-empty").hidden = !!v;
-    if (!v) html("#sh-empty", st.telemetry_on ? `Waiting for the game's telemetry (${esc(T ? T.status : "starting")}).` : "Game telemetry is turned off in Settings > General.");
+    if (!v) html("#sh-empty", st.telemetry_on ? `Waiting for the game's telemetry (${esc(T ? T.status : "starting")}).` : "Game telemetry is turned off in Settings > General > Game telemetry.");
     $("#sh-name").textContent = sh ? sh.name || "Ship" : "MFD"; if (!sh) html("#sh-sub", "");
     renderMfd(v);
     return;
@@ -694,8 +719,8 @@ function renderShip() {
   if (!sh) {
     $("#sh-name").textContent = "Ship"; html("#sh-sub", "");
     html("#sh-empty", !v
-      ? (!st.telemetry_on ? "Game telemetry is turned off in Settings > General."
-        : !st.telemetry_passphrase_set ? "This tab shows your ship's hull and shields live, from Star Citizen 5.0's game telemetry. Turn on Game Telemetry in the game's options (Comms, FOIP, VR &amp; Head Tracking) and paste its passphrase into Settings > General."
+      ? (!st.telemetry_on ? "Game telemetry is turned off in Settings > General > Game telemetry."
+        : !st.telemetry_passphrase_set ? "This tab shows your ship's hull and shields live, from Star Citizen 5.0's game telemetry. Turn on Game Telemetry in the game's options (Comms, FOIP, VR &amp; Head Tracking) and paste its passphrase into Settings > General > Game telemetry."
         : `Waiting for the game's telemetry (${esc(T ? T.status : "starting")}).`)
       : "Not flying right now. Hull, shields and warnings show up here as soon as you take the controls of a ship.");
     return;
@@ -1620,7 +1645,7 @@ function renderDiag() {
   const T = S.telemetry, d = T && T.diag, st = S.settings || {};
   if (!T || !T.live) {
     html("#diag-body", `<p class="muted small">${!st.telemetry_on || !st.telemetry_passphrase_set
-      ? "Needs the game's telemetry (Star Citizen 5.0+): set it up in Settings > General."
+      ? "Needs the game's telemetry (Star Citizen 5.0+): set it up in Settings > General > Game telemetry."
       : "Waiting for the game's telemetry."}</p>`); $("#diag-n").textContent = ""; return;
   }
   if (!d) {

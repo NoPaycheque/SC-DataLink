@@ -300,7 +300,7 @@ function drawGuide() {
   html(el, `<div class="card-head"><h2>Step ${qg.i + 1} of ${qg.steps.length}</h2><span class="row"><label class="toggle"><input type="checkbox" id="q-voice" ${localStorage.getItem("scdl-q-voice") === "0" ? "" : "checked"}> say it out loud</label>
       <button class="small-btn ghost" data-q="gback" ${qg.i ? "" : "disabled"}>Back</button><button class="small-btn" data-q="gnext">Done, next</button><button class="small-btn ghost" data-q="gstop">End</button></span></div>
     ${prev && prev.system !== s.system ? `<p class="small">Take the jump point to ${esc(s.system)} first.</p>` : ""}<p class="q-now">${stepTxt(s)} <span class="muted small">(starts at ${gmT(s.shown)})</span></p>${big ? `<div class="q-live">${big}</div>` : ""}
-    ${gMsg ? `<p class="small">${esc(gMsg)}</p>` : ""}${live ? "" : `<p class="small muted">Turn on the game's telemetry (Settings &gt; General) to be counted down to each stop. Without it, watch the distance on your quantum screen.</p>`}`);
+    ${gMsg ? `<p class="small">${esc(gMsg)}</p>` : ""}${live ? "" : `<p class="small muted">Turn on the game's telemetry (Settings &gt; General &gt; Game telemetry) to be counted down to each stop. Without it, watch the distance on your quantum screen.</p>`}`);
 }
 // Called with every telemetry view (app.js). Reads the distance left; ending the jump is yours to do.
 function quantumGuide(t) {

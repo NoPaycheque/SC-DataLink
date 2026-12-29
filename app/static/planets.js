@@ -32,7 +32,7 @@ function drawPlanets() {
   $("#pl-track").checked = pl.on;
   const h = b.here;
   html("#pl-now", !pl.on ? `Your places come from your logs. Turn on <b>Fill in while I fly</b> to see the ground you've covered too.`
-    : !pl.live ? "Waiting for the game. This needs its telemetry (Settings &gt; General)."
+    : !pl.live ? "Waiting for the game. This needs its telemetry (Settings &gt; General &gt; Game telemetry)."
       : pl.now_on !== b.id ? (pl.now_on ? `You're at ${esc((B.find((x) => x.id === pl.now_on) || {}).n)} now. <button class="small-btn" data-pl="go">Show it</button>` : "You're in space.")
         : h && h.at ? `You're here, give or take ${kmT(h.off)}. ${h.off > 40 ? "Fly over a named place, or paste your location, to set it right." : ""}`
           : "You're here, but the app doesn't know where yet. It will at the next named place, or when you paste your location.");

@@ -75,6 +75,11 @@ class ThemeTests(unittest.TestCase):
         self.assertIn("prefers-color-scheme: dark", js)
         for k in ("auto", "dark", "oled", "light"):
             self.assertRegex(js, r"const THEMES = \{[^}]*\b%s:" % k)
+        page = (STATIC / "index.html").read_text(encoding="utf-8")
+        panes, links = re.findall(r'data-pane="(\w+)"', page), re.findall(r'data-set="(\w+)"', page)
+        self.assertEqual(panes, links)                                              # every settings section can be opened
+        ids = re.findall(r'\bid="([^"]+)"', page)
+        self.assertEqual(len(ids), len(set(ids)))
         self.assertIn('id="set-theme"', (STATIC / "index.html").read_text(encoding="utf-8"))
 
 

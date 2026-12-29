@@ -602,8 +602,49 @@ details > summary { cursor: pointer; padding: 2px 0; }
 .sy-pick-t tr.cur td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 
 /* Settings: options that only apply with the toggle above them on */
-.sub-toggles { display: grid; gap: 6px; margin: -2px 0 4px 26px; }
-.sub-toggles label:has(input:disabled) { opacity: .55; }
+.set.sub { padding-left: 24px; }
+.set:has(> input:disabled) { opacity: .5; }
+
+/* Settings > General: sections on the left, one setting per line on the right */
+.set-grid { display: grid; grid-template-columns: 220px minmax(0, 820px); gap: var(--gap); align-items: start; }
+.set-nav { background: var(--surface); border: var(--line) solid var(--border); border-radius: var(--radius); padding: 10px; display: flex; flex-direction: column; gap: 2px; position: sticky; top: calc(var(--head-h) + 16px); }
+.set-nav input { margin-bottom: 8px; width: 100%; }
+.set-nav button { text-align: left; background: none; border-color: transparent; color: var(--text-2); padding: 7px 12px; }
+.set-nav button:hover { color: var(--text); }
+.set-nav button.active { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--text); font-weight: 600; }
+.set-pane { display: none; } .set-pane.active { display: block; }
+.set-pane .card > p { margin: 0 0 10px; } .set-pane .card > :last-child { margin-bottom: 0; }
+.set { display: flex; align-items: center; justify-content: space-between; gap: 8px 24px; padding: 11px 0; border-top: 1px solid var(--border); min-height: 54px; }
+.card-head + .set { border-top: 0; padding-top: 2px; }
+label.set { cursor: pointer; }
+.set > :first-child { flex: 1 1 260px; min-width: 0; }
+.set b { display: block; font-weight: 500; } .set small { display: block; font-size: 13px; line-height: 1.4; color: var(--text-2); overflow-wrap: anywhere; }
+.set > .row { justify-content: flex-end; max-width: 100%; } .set > .set-checks { flex: 1 1 360px; justify-content: flex-start; gap: 8px 16px; }
+.set select { max-width: 300px; } .set input[type=number] { width: 100px; } .set input[type=color] { width: 60px; height: 30px; padding: 0; }
+#bu-list { margin: 12px 0; } .set + p, .set + div:not(.set) { margin-top: 12px; }
+.set > input[type=checkbox] { appearance: none; width: 38px; height: 22px; border-radius: 11px; border: 1px solid var(--text-2); background: transparent; position: relative; cursor: pointer; }
+.set > input[type=checkbox]::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-2); transition: transform .12s; }
+.set > input[type=checkbox]:checked { background: var(--accent); border-color: var(--accent); }
+.set > input[type=checkbox]:checked::after { transform: translateX(16px); background: var(--on-accent); }
+.set-more { border-top: 1px solid var(--border); padding-top: 6px; } .set-more ol { margin: 4px 0 8px; padding-left: 20px; } .set-more ol b, .set-pane p b { color: var(--text); }
+.set.nohit, .card.some > :not(.card-head, .set) { display: none; }
+@media (max-width: 900px) {
+  .set-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .set-nav { position: static; flex-direction: row; flex-wrap: wrap; } .set-nav button { padding: 5px 11px; }
+}
+@media (max-width: 560px) { div.set { flex-wrap: wrap; } .set > .row { justify-content: flex-start; } .set select { max-width: 100%; } }
+
+/* A long dropdown opens this list with a search box instead (picker.js) */
+.picker { position: fixed; z-index: 40; display: flex; flex-direction: column; background: var(--surface); color: var(--text); border: 1px solid var(--accent);
+  border-radius: var(--radius-s); box-shadow: 0 10px 30px #0007; overflow: hidden; }
+.picker input { margin: 8px; }
+.picker-list { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--text-2) transparent; overscroll-behavior: contain; padding-bottom: 6px; }
+.picker-g { padding: 8px 12px 3px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.picker-o { padding: 6px 12px; cursor: pointer; overflow-wrap: anywhere; min-height: 1.5em; }
+.picker-o.on { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.picker-o[aria-selected=true] { font-weight: 650; color: var(--accent); }
+.picker-o[aria-disabled=true] { opacity: .5; cursor: default; }
+.picker .empty { padding: 8px 12px 10px; }
 
 /* Clips tab: stream overlay addresses */
 .overlay-list { display: grid; gap: 8px; }

@@ -11,7 +11,7 @@ Open **Planets** and pick a planet or moon.
 
 - **Filled dots** are places you've been. They come from your old logs, so the map isn't empty on the first day.
 - **Bright squares** are ground you've flown over below 15 km. Turn on **fill in while I fly** for these. It needs the game's
-  telemetry (Settings > General). The more time you spent there, the brighter the square.
+  telemetry (Settings > General > Game telemetry). The more time you spent there, the brighter the square.
 - **Numbered circles** are the emptiest areas: the points farthest from anywhere you've been. *Where to look next* gives the
   way there as distance and heading, from a named place and from you.
 - **What you can mine** lists the ores. On Nyx I it also says on which ground: copper in the desert, gold in the mountains.
