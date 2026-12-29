@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 import threading
 import time
@@ -34,6 +35,7 @@ from .shipmind import VOICES, ShipMind, clean_voice, could_say, default_voice, f
 from .shipyard import CraftData
 from .standing import Standing, StandingData
 from .studio import MOOD, Studio
+from .snare import KM, cargo_lanes, plan as snare_plan
 from .trades import round_trips, runs
 from .voice import VoiceControl, available, phrases_for
 
@@ -54,6 +56,14 @@ def _language(p) -> dict | None:
         return {"name": str(d.get("name") or p.stem)[:40], "text": text}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
+
+
+def _number(v) -> float | None:
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return None
+    return v if math.isfinite(v) else None
 
 
 class FeatureMixin:
@@ -715,7 +725,7 @@ class FeatureMixin:
                                 for p in ps] for s, ps in sm.systems.items()}}
 
     def quantum_act(self, b: dict) -> dict:
-        """POST /api/quantum: {do: reach | around | quiet | route | after | keep}. Plans only; nothing reaches the game."""
+        """POST /api/quantum: {do: reach | around | quiet | route | after | snare | lanes | keep}. Plans only; nothing reaches the game."""
         sm, do = self.starmap(), str(b.get("do") or "")
         if do == "keep":
             self.quantum_book.keep(b.get("zones"), b.get("spots"))
@@ -748,6 +758,10 @@ class FeatureMixin:
                     return None
             return out
 
+        if do == "lanes":
+            return self._cargo_lanes(sm, system, b.get("scu"))
+        if do == "snare":
+            return self._snare(sm, system, b)
         start = point(b.get("start"))
         if not start:
             return {"ok": False, "error": "Say where you start: pick a place from the list."}
@@ -804,6 +818,44 @@ class FeatureMixin:
                     at = sm.find(path[i + 1], f"{sy} Gateway").pos
             return {"ok": True, "parts": parts}
         return {"ok": False, "error": "Unknown request."}
+
+    def _snare(self, sm: Starmap, system: str, b: dict) -> dict:
+        """Where to wait on the way to a place (app/snare.py). Positions only: nothing from the log or the telemetry goes in."""
+        goal = sm.find(system, str(b.get("goal") or ""))
+        names = b.get("from") if isinstance(b.get("from"), list) else []
+        origins = list({p.name: p for p in (sm.find(system, str(n or "")) for n in names[:8]) if p and p is not goal and p.kind != "star"}.values())
+        if not goal or goal.kind == "star" or not origins:
+            return {"ok": False, "error": "Pick where the ships come from and where they're going."}
+        left = _number(b.get("left"))
+        if left is not None and not 0 < left < 500:
+            return {"ok": False, "error": "The stop is a distance in Gm, like 0.5."}
+        drive = next((d for d in self._drives() if d["c"] == b.get("ship")), None)
+        p, ways = snare_plan(sm, system, origins, goal, left), []
+        if p["shared"]:
+            s = p["shared"]
+            o = sm.find(system, s["toward"])
+            ways.append({**describe(sm, system, [sm.jump(system, o.pos, goal, None)], [], drive),
+                         "snare": {"shared": True, "from": s["from"], "toward": s["toward"], "out_km": int(s["out"] / KM)}})
+        for o, x in p["lines"]:
+            ways.append({**describe(sm, system, [x["jump"]], [], drive), "snare": {"from": [o.name], "catch_km": int(x["catch_km"]), "all": x["all"]}})
+        return {"ok": True, "ways": ways, "goal": goal.name, "skipped": p["skipped"], "circles": p["circles"],
+                "error": None if ways else "No snare here: " + "; ".join(f"{s['name']}: {s['why']}" for s in p["skipped"]) + "."}
+
+    def _cargo_lanes(self, sm: Starmap, system: str, scu) -> dict:
+        """The jumps well-paid cargo runs share, from UEX's public prices. Asked for on the player's click."""
+        d = self.uex.commodities()
+        if not d:
+            return {"ok": False, "error": self.uex.error or "no prices yet"}
+        bodies, on = self.planet_data.data["bodies"], {}
+        for k, rows in self.planet_data.data["places"].items():
+            for r in rows:
+                on.setdefault((bodies[k]["s"], r[1].lower()), bodies[k]["n"])
+
+        def where(t):                                         # a terminal: [name, system, planet]
+            p = sm.find(t[1], t[0]) or sm.find(t[1], on.get((t[1], t[0].lower()))) or sm.find(t[1], t[2])
+            return (t[1], p) if p else None
+        hold = int(max(1, min(100000, _number(scu) or 696)))
+        return {"ok": True, "scu": hold, "at": d["at"], "lanes": cargo_lanes(sm, routes(d, hold, legal=False, top=400), where, system)}
 
     # ---------------------------------------------------------------- languages (docs/languages.md)
     def languages(self) -> dict:

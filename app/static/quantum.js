@@ -3,8 +3,8 @@
 // The countdown reads the game's own "distance left" and only speaks and shows: you end the jump yourself, always.
 "use strict";
 let Q = null, qAt = 0;
-const qp = { system: "Stanton", start: null, ship: "", mode: "spot", spot: null, goal: null, legs: [{ to: "", left: "" }], res: null, sel: 0, picks: [] };
-const QMODES = { spot: "Reach a spot", around: "Avoid trouble", quiet: "Find a quiet spot", own: "Build it myself" };
+const qp = { system: "Stanton", start: null, ship: "", mode: "spot", spot: null, goal: null, legs: [{ to: "", left: "" }], res: null, sel: 0, picks: [], snare: { from: [], goal: "", left: "" }, lanes: null };
+const QMODES = { spot: "Reach a spot", around: "Avoid trouble", quiet: "Find a quiet spot", own: "Build it myself", snare: "Set a snare" };
 const gmT = (v) => (v == null ? "-" : `${Number(v).toFixed(1)} Gm`);
 const minT = (s) => (s == null ? "" : s >= 60 ? `${Math.floor(s / 60)} min ${Math.round(s % 60)} s` : `${Math.round(s)} s`);
 const shortP = (n) => { const m = /^([A-Z]{3}-L\d)\b/.exec(n || ""); return m ? m[1] : n || ""; };
@@ -45,12 +45,54 @@ function modeForm(spots) {
       <label>Place <select id="q-goal"><option value="">Pick a place</option>${placeOptions(qp.goal && qp.goal.place, sy)}</select></label></div>`;
   }
   if (qp.mode === "quiet") return `<p class="small muted">Looks for points far from the lines people fly between planets, stations and gateways.</p><button class="primary" data-q="quiet">Find quiet spots</button>`;
+  if (qp.mode === "snare") return snareForm();
   return qp.legs.map((l, i) => `<div class="q-leg" data-leg="${i}"><span class="n">${i + 1}</span><select data-lf="to" aria-label="Jump ${i + 1} toward"><option value="">Jump toward...</option>${placeOptions(l.to)}</select>
       ${qp.legs.length > 1 ? `<button class="small-btn ghost" data-q="legdel" aria-label="Remove jump ${i + 1}">✕</button>` : "<span></span>"}<label>stop with <input type="number" min="0" step="0.1" data-lf="left" value="${esc(l.left)}" placeholder="all the way"> Gm left</label></div>`).join("")
     + `<div class="row"><button class="small-btn" data-q="legadd" ${qp.legs.length > 7 ? "disabled" : ""}>Add a jump</button><button class="primary small-btn" data-q="own">Show it</button></div>`;
 }
+// Where a Mantis sits so that ships on a route pass within its 20 km (app/snare.py). Map positions and public prices only: it doesn't
+// know if anyone is coming, and nothing here reads the telemetry, so there's no countdown for these.
+function snareForm() {
+  const s = qp.snare, l = qp.lanes, big = {};
+  for (const x of (l && l.lanes) || []) (big[x.to] = big[x.to] || []).push(x.from);
+  const all = Object.entries(big).filter(([, f]) => f.length > 1).sort((a, b) => b[1].length - a[1].length)[0];
+  return `<p class="small muted">Pick a route, or click places on the map: first where the ships are going, then where they come from. Add more starting places to look for one spot that covers them all.</p>
+    <label>Ships going to <select id="q-sgoal"><option value="">Pick a place</option>${placeOptions(s.goal)}</select></label>
+    <label>Coming from <select id="q-sfrom"><option value="">${s.from.length ? "Add another place" : "Pick a place"}</option>${placeOptions("")}</select></label>
+    ${s.from.length ? `<div class="chips">${s.from.map((n, i) => `<button class="chip on" data-q="sfdel" data-i="${i}" title="Remove">${esc(shortP(n))} ✕</button>`).join("")}</div>` : ""}
+    <label>Stop with <span class="row"><input type="number" id="q-sleft" min="0.1" step="0.1" value="${esc(s.left)}" placeholder="work it out"> Gm left</span></label>
+    <div class="row"><button class="primary" data-q="snare" ${s.goal && s.from.length ? "" : "disabled"}>Find the spot</button><button class="small-btn" data-q="lanes" ${l && l.busy ? "disabled" : ""}>${l && l.busy ? "Asking UEX..." : "Show cargo routes that pay"}</button></div>
+    ${l && l.error ? `<p class="small bad-text">${esc(l.error)}</p>` : ""}
+    ${l && l.lanes ? `<details ${s.goal ? "" : "open"}><summary>Cargo routes that pay</summary><div class="q-lanes"><p class="small muted">Jumps the best-paid runs in ${esc(qp.system)} have in common, for a ${fmtN(l.scu)} SCU hold at today's UEX prices. That's where cargo pays, not where anyone is right now.</p>
+      ${all ? `<button class="q-lane" data-q="laneall" data-to="${esc(all[0])}"><b>Everything into ${esc(shortP(all[0]))}</b><span class="small muted">${all[1].length} of these routes at once</span></button>` : ""}
+      ${l.lanes.map((x, i) => `<button class="q-lane" data-q="lane" data-i="${i}"><b>${esc(shortP(x.from))} to ${esc(shortP(x.to))}</b><span class="small muted">${x.runs} good run${x.runs === 1 ? "" : "s"}, up to ${fmtN(x.best)} aUEC profit · ${esc(x.goods.join(", "))}</span></button>`).join("") || `<p class="small muted">None in this system.</p>`}</div></details>` : ""}`;
+}
+const snareHead = (w) => (w.snare.shared ? "One spot for several routes" : `On the line from ${esc(shortP(w.snare.from[0]))}`);
+function snareSteps(w) {
+  const s = w.snare, j = w.jumps[0], to = esc(shortP(j.to)), a = esc(shortP(s.shared ? s.toward : s.from[0]));
+  return s.shared ? [`Go to <b>${a}</b> and jump to <b>${to}</b>, all the way.`, `Turn round and fly straight back toward <b>${a}</b> until ${to} is <b class="q-stop">${fmtN(s.out_km)} km</b> away.`, `Stop there and charge the snare.`]
+    : [`Go to <b>${a}</b>, where the ships set off.`, `Jump toward <b>${to}</b>. <b class="q-stop">Stop with ${gmT(j.left)} left</b> <span class="muted small">(starts at ${gmT(j.shown)})</span>.`, `Stay on that line and charge the snare.`];
+}
+function snareCard(w, on, k) {
+  const s = w.snare, j = w.jumps[0];
+  return `<div class="q-way ${on ? "on" : ""}" data-way="${k}" tabindex="0" role="button" aria-pressed="${!!on}"><div class="q-way-h"><b>${snareHead(w)}</b><span class="muted small">${[gmT(w.gone), w.secs ? `about ${minT(w.secs)}` : ""].filter(Boolean).join(" · ")}</span></div>
+    <ol>${snareSteps(w).map((t) => `<li>${t}</li>`).join("")}</ol>
+    <div class="small muted">${s.shared ? `Covers ships from ${s.from.map((n) => esc(shortP(n))).join(", ")}. Nearer to ${esc(shortP(j.to))} covers more, further out covers less.`
+      : `Reaches ships that set off within ${fmtN(s.catch_km)} km of where you did.${s.all ? "" : " Some leaving from further round will miss it: stop with less left to cover more."}`}</div>
+    ${j.error ? `<div class="small bad-text">${esc(j.error)}</div>` : ""}</div>`;
+}
+function snareNotes(r) {
+  const missed = r.ways[0].snare.shared ? qp.snare.from.filter((n) => !r.ways[0].snare.from.includes(n) && !r.skipped.some((s) => s.name === n)) : [];
+  return `${r.skipped.map((s) => `<p class="small warn-text">${esc(shortP(s.name))}: ${esc(s.why)}.</p>`).join("")}
+    ${missed.length ? `<p class="small warn-text">The shared spot doesn't cover ${missed.map((n) => esc(shortP(n))).join(", ")}: they come in from another side.</p>` : ""}
+    ${qp.snare.from.length - r.skipped.length > 1 && !r.ways[0].snare.shared ? `<p class="small warn-text">No single spot covers two of these places: the routes come in from different sides. Pick one line.</p>` : ""}
+    ${r.circles ? `<p class="small warn-text">${esc(shortP(r.goal))} circles ${esc(r.circles)}, so this line drifts. Set up right before you need it, or pick a target that stands still, like a gateway or an L station.</p>` : ""}`;
+}
+const SNARE_TIPS = `<details class="small" open><summary>Before you set it</summary><ul><li>Only the <b>Mantis</b> has a snare. It reaches 20 km each way and takes about 90 seconds to charge. Dampeners on other ships don't pull anyone out.</li>
+  <li>It stops everyone who passes, your friends too. Tell your haulers.</li><li>It's a crime where the law is watching: expect a fine and a CrimeStat.</li><li>It won't run where it touches a station's safe zone. If it refuses, move further out along the same line.</li></ul></details>`;
 function drawQuantum() {
   if (!Q) return;
+  $("#q-start").closest("label").hidden = qp.mode === "snare";
   const spots = Q.spots.map((p, i) => ({ ...p, i })).filter((p) => p.system === qp.system), st = qp.start || {};
   if (st.here && (!Q.here || Q.here.system !== qp.system)) qp.start = { place: (qPlaces().find((p) => p.k === "planet") || {}).n };
   html("#q-system", Object.keys(Q.systems).map((s) => `<option ${s === qp.system ? "selected" : ""}>${esc(s)}</option>`).join(""));
@@ -78,6 +120,7 @@ async function qAsk(what) {
   const turn = ++qTurn;
   qp.res = { busy: true }; drawResults();
   const body = what === "spot" ? { do: "reach", spot: { x: qp.spot.x, y: qp.spot.y, z: qp.spot.z || 0 } } : what === "quiet" ? { do: "quiet" } : what === "around" ? { do: "around", goal: qp.goal }
+    : what === "snare" ? { do: "snare", ...qp.snare }
     : { do: "route", legs: qp.legs.filter((l) => l.to).map((l) => ({ to: l.to, left: l.left === "" ? null : l.left })) };
   const r = await qPost({ system: qp.system, start: qStart(), ship: qp.ship, ...body });
   if (turn !== qTurn) return;                                        // a newer question is on its way
@@ -110,14 +153,15 @@ function drawResults() {
       ${p.inside.length ? `<p class="small muted">${esc(p.inside.join(", "))} can't be avoided on this trip, so these ways come in from an unusual angle.</p>` : ""}
       ${p.ways.length ? "" : `<p class="small muted">No better way than straight there.</p>`}
       ${[p.direct, ...p.ways].map((w, k) => wayCard(w, qp.picks[i] === k, `data-part="${i}" data-pick="${k}"`, k ? `Way around ${k}` : "Straight there")).join("")}`).join("");
-  } else out = r.ways.map((w, k) => wayCard(w, k === qp.sel, `data-way="${k}"`, r.kind === "own" ? "Your route" : `Option ${k + 1}`)).join("");
+  } else if (r.kind === "snare") out = snareNotes(r) + r.ways.map((w, k) => snareCard(w, k === qp.sel, k)).join("") + SNARE_TIPS;
+  else out = r.ways.map((w, k) => wayCard(w, k === qp.sel, `data-way="${k}"`, r.kind === "own" ? "Your route" : `Option ${k + 1}`)).join("");
   if (r.kind === "spot") {
     const n = `${r.count} jump${r.count === 1 ? "" : "s"}`;
     out = `<p class="small ${r.moved || r.near_only ? "warn-text" : "muted"}">${r.moved ? `No number of jumps gets to that spot: every jump ends between you and a place, so you can't get outside the dashed line. These go to the closest point you can reach, ${gmT(r.moved)} away, in ${n}.`
       : r.near_only ? `Couldn't hit that spot exactly. This is the closest found, in ${n}.` : `${n}: the fewest that get there${Q.zones.some((z) => z.on && z.system === qp.system) ? " and stay out of your trouble areas" : ""}.`}</p>` + out;
   }
   const w = qPlan(), end = w && !r.parts && w[w.length - 1].left != null;
-  html("#q-res", `<div class="row q-do"><button class="primary" data-q="guide">Guide me</button><button class="small-btn" data-q="copy">Copy as text</button>
+  html("#q-res", `<div class="row q-do">${r.kind === "snare" ? "" : `<button class="primary" data-q="guide">Guide me</button>`}<button class="small-btn" data-q="copy">Copy as text</button>
     ${end ? `<input id="q-name" type="text" maxlength="60" placeholder="Name this spot"><button class="small-btn" data-q="save">Save spot</button>` : ""}</div>` + out);
 }
 // The chosen route as one list of steps, each with its system.
@@ -128,6 +172,8 @@ function qPlan() {
   return r.ways && r.ways[qp.sel] ? r.ways[qp.sel].jumps.map((j) => ({ ...j, system: qp.system })) : null;
 }
 const planText = (steps) => steps.map((j, i) => `${i + 1}. ${j.system}: jump toward ${j.to}${j.left != null ? `, stop with ${gmT(j.left)} left` : ", all the way"} (starts at ${gmT(j.shown)})`).join("\n");
+
+const snareText = (w) => { const d = document.createElement("div"); return `Snare, ${qp.system}: ${w.snare.from.map(shortP).join(", ")} to ${shortP(w.jumps[0].to)}\n` + snareSteps(w).map((t, i) => { d.innerHTML = t; return `${i + 1}. ${d.textContent}`; }).join("\n"); };
 
 // ------------------------------------------------------------------ the map (seen from above)
 let qv = { x: 0, y: 0, w: 140 }, qDrag = null;
@@ -160,7 +206,12 @@ function drawMap() {
     if (px < -40 || py < 0 || px > W || py > H + 10 || taken.some((t) => b[0] < t[2] && b[2] > t[0] && b[1] < t[3] && b[3] > t[1])) return;
     taken.push(b); names.push(`<text class="q-name ${cls}" x="${X(x + 9 * u)}" y="${X(-y + 4 * u)}" font-size="${X(11.5 * u)}">${esc(text)}</text>`);
   };
-  const S0 = startPos();
+  const S0 = qp.mode === "snare" ? null : startPos();
+  if (qp.mode === "snare") {
+    const g = ps.find((p) => p.n === qp.snare.goal);
+    for (const n of qp.snare.from) { const f = g && ps.find((p) => p.n === n); if (f) s += `<path class="q-aim" d="M${P(f.x, f.y)} L${P(g.x, g.y)}" stroke-width="${X(1.2 * u)}" stroke-dasharray="${X(5 * u)}"/>`; }
+    if (g) { s += `<circle class="q-start" cx="${X(g.x)}" cy="${X(-g.y)}" r="${X(8 * u)}" stroke-width="${X(2 * u)}"/>`; label(g.x, g.y, `Going to: ${shortP(g.n)}`, "me"); }
+  }
   if (S0) label(S0.x, S0.y, `Start: ${S0.n ? shortP(S0.n) : "my spot"}`, "me");
   plan.forEach((j, i) => { if (j.left != null) label(j.end[0], j.end[1], `${i + 1}: stop at ${gmT(j.left)}`, "stop"); });
   for (const p of ps.filter((x) => x.k !== "star").sort((a, b) => rank[a.k] - rank[b.k])) {
@@ -189,6 +240,7 @@ function qZoom(f, at) {
   qv.w = w; drawMap();
 }
 function pickSpot(p, name, i) { qp.spot = { x: p.x, y: p.y, z: p.z || 0, name, i }; drawQuantum(); qAsk("spot"); }
+function snareFrom(n) { const s = qp.snare; if (n && n !== s.goal && !s.from.includes(n) && s.from.length < 8) s.from.push(n); }
 async function saveZones(z) {
   const r = await qPost({ do: "keep", zones: z });
   if (!r || !r.ok) return;
@@ -207,7 +259,8 @@ function mapClick(e) {
     if (!l && qp.legs.length < 8) qp.legs.push(l = { to: "", left: "" });
     if (l) l.to = hit;
     drawQuantum();
-  } else if (hit) { qp.start = { place: hit }; const k = qp.res && qp.res.kind; qp.res = null; drawQuantum(); if (k) qAsk(k); }
+  } else if (hit && qp.mode === "snare") { if (qp.snare.goal) snareFrom(hit); else qp.snare.goal = hit; qp.res = null; drawQuantum(); if (qp.snare.from.length) qAsk("snare"); }
+  else if (hit) { qp.start = { place: hit }; const k = qp.res && qp.res.kind; qp.res = null; drawQuantum(); if (k) qAsk(k); }
   else if (qp.mode === "spot") pickSpot(p);
 }
 
@@ -227,13 +280,18 @@ if (!PHONE) {
   tab.addEventListener("change", (e) => {
     const t = e.target, z = t.closest("[data-z]"), l = t.closest("[data-leg]"), again = qp.res && qp.res.kind;
     if (t.id === "q-system") {
-      Object.assign(qp, { system: t.value, start: Q.here && Q.here.system === t.value ? { here: true } : { place: (qPlaces(t.value).find((p) => p.k === "gateway") || {}).n }, spot: null, res: null, goal: null, legs: [{ to: "", left: "" }] });
+      Object.assign(qp, { system: t.value, start: Q.here && Q.here.system === t.value ? { here: true } : { place: (qPlaces(t.value).find((p) => p.k === "gateway") || {}).n }, spot: null, res: null, goal: null, legs: [{ to: "", left: "" }], snare: { from: [], goal: "", left: "" }, lanes: null });
       qFit(); drawQuantum();
     } else if (t.id === "q-start") { const v = t.value; qp.start = v === "@here" ? { here: true } : v[0] === "@" ? { spot: +v.slice(1) } : { place: v }; qp.res = null; drawQuantum(); if (again) qAsk(again); }
     else if (t.id === "q-ship") { qp.ship = t.value; localStorage.setItem("scdl-q-ship", t.value); if (again) qAsk(again); }
     else if (t.id === "q-spot") { const p = t.value !== "" && Q.spots[+t.value]; if (p) pickSpot(p, p.name, +t.value); }
     else if (t.id === "q-gsys") { qp.goal = { system: t.value, place: "" }; drawQuantum(); }
     else if (t.id === "q-goal") { qp.goal = { system: $("#q-gsys").value, place: t.value }; drawQuantum(); if (t.value) qAsk("around"); }
+    else if (t.id === "q-sgoal" || t.id === "q-sfrom" || t.id === "q-sleft") {
+      if (t.id === "q-sgoal") { qp.snare.goal = t.value; qp.snare.from = qp.snare.from.filter((n) => n !== t.value); } else if (t.id === "q-sfrom") snareFrom(t.value); else qp.snare.left = t.value;
+      qp.res = null; drawQuantum();
+      if (qp.snare.goal && qp.snare.from.length) qAsk("snare");
+    }
     else if (z && t.dataset.zf) saveZones(Q.zones.map((x, i) => (i === +z.dataset.z ? { ...x, [t.dataset.zf]: t.type === "checkbox" ? t.checked : +t.value || 1 } : x)));
     else if (l && t.dataset.lf) qp.legs[+l.dataset.leg][t.dataset.lf] = t.value;
     else if (t.id === "q-voice") localStorage.setItem("scdl-q-voice", t.checked ? "1" : "0");
@@ -245,14 +303,26 @@ if (!PHONE) {
     if (w) { if (w.dataset.way) qp.sel = +w.dataset.way; else qp.picks[+w.dataset.part] = +w.dataset.pick; drawResults(); drawMap(); return; }
     if (!b) return;
     const k = b.dataset.q;
-    if (k === "quiet" || k === "own") qAsk(k);
+    if (k === "quiet" || k === "own" || k === "snare") qAsk(k);
+    if (k === "sfdel") { qp.snare.from.splice(+b.dataset.i, 1); qp.res = null; drawQuantum(); if (qp.snare.from.length) qAsk("snare"); }
+    if (k === "lanes") {
+      const system = qp.system;
+      qp.lanes = { busy: true }; drawQuantum();
+      const r = await qPost({ do: "lanes", system });
+      if (qp.system === system) { qp.lanes = r || { error: "SC DataLink didn't answer." }; drawQuantum(); const d = $("#q-form details"); if (d) d.open = true; }
+    }
+    if (k === "lane" || k === "laneall") {
+      const L = qp.lanes.lanes, to = k === "lane" ? L[+b.dataset.i].to : b.dataset.to;
+      qp.snare = { goal: to, from: k === "lane" ? [L[+b.dataset.i].from] : L.filter((x) => x.to === to).map((x) => x.from), left: "" };
+      drawQuantum(); qAsk("snare");
+    }
     if (k === "legadd") { qp.legs.push({ to: "", left: "" }); drawQuantum(); }
     if (k === "legdel") { qp.legs.splice(+b.closest("[data-leg]").dataset.leg, 1); drawQuantum(); }
     if (k === "zdel") saveZones(Q.zones.filter((_, i) => i !== +b.closest("[data-z]").dataset.z));
     if (k === "zadd") { qp.adding = true; toast("Click a place or an empty point on the map"); }
     if (k === "in" || k === "out") qZoom(k === "in" ? 1 / 1.5 : 1.5);
     if (k === "fit") { qFit(); drawMap(); }
-    if (k === "copy") { try { await navigator.clipboard.writeText(planText(qPlan())); toast("Route copied"); } catch { toast("Couldn't copy", "warn"); } }
+    if (k === "copy") { try { await navigator.clipboard.writeText(qp.res.kind === "snare" ? snareText(qp.res.ways[qp.sel]) : planText(qPlan())); toast("Route copied"); } catch { toast("Couldn't copy", "warn"); } }
     if (k === "save" || k === "sdel") {
       let spots, name;
       if (k === "save") { const j = qPlan().at(-1), [x, y, z] = j.end; name = $("#q-name").value.trim() || `Spot near ${shortP(j.to)}`; spots = [...Q.spots, { name, system: j.system, x, y, z }]; }

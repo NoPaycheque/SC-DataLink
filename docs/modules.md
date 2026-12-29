@@ -67,6 +67,7 @@ Every file, what it owns, and its main entry points. Each file also has a module
 | `app/planets.py`, `app/static/planets.js` | Planet maps: `PlanetData`, `Tracker` (position from heading and speed), `PlanetBook`, `daylight`, `show_location` | [planets.md](planets.md) |
 | `app/standing.py`, `app/static/standing.js` | Guild and faction ranks from your finished contracts | [standing.md](standing.md) |
 | `app/crafting.py`, `app/trades.py` | Materials for the blueprints you picked and where to mine them; round trips and what your cargo runs earned | [industry.md](industry.md) |
+| `app/snare.py` | Snare plans: where a Mantis covers a route, and which jumps paying cargo runs share. Positions and prices only | [quantum.md](quantum.md) |
 | `app/memwatch.py`, `app/qtrange.py`, `app/backup.py` | The low memory warning; quantum range from your own jumps; backup and restore | [settings-and-data.md](settings-and-data.md) |
 | `app/static/power.js` | The Shipyard's power screen: plain sums, no page | [shipyard.md](shipyard.md) |
 | `app/shipmind.py`, `app/static/shipvoice.js` | What a ship remembers and when it says so; the voice studio and playback | [ship-voice.md](ship-voice.md) |

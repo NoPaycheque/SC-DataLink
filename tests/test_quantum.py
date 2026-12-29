@@ -12,6 +12,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+from app import snare
 from app.features import FeatureMixin
 from app.phone import PHONE_GET
 from app.quantum import (CLOSE, QuantumBook, Starmap, StarmapData, after_stop, around, describe, dist, gates, lane_angle,
@@ -176,6 +177,64 @@ class ApiTests(unittest.TestCase):
             self.assertEqual([s["name"] for s in b.spots], ["S"])
             b.keep(zones=[])
             self.assertEqual(QuantumBook(p).zones, [])                # an emptied list stays empty
+
+
+class SnareTests(unittest.TestCase):
+    def setUp(self):
+        self.sm = Starmap(DATA)
+
+    def at(self, system, *names):
+        return [self.sm.find(system, n) for n in names]
+
+    def test_ships_leaving_beside_you_pass_within_reach(self):
+        a, goal = self.at("Stanton", "Hurston", "Crusader")
+        for left in (None, 0.4, 2.0):
+            r = snare.on_line(self.sm, "Stanton", a, goal, left)
+            beside = (a.pos[0], a.pos[1], a.pos[2] + r["catch_km"] * snare.KM)       # across the line, which lies in the plane
+            self.assertAlmostEqual(off_line(beside, goal.pos, r["jump"]["end"]) / snare.REACH, 1.0, places=2)
+        self.assertTrue(snare.on_line(self.sm, "Stanton", a, goal)["all"])
+        self.assertFalse(snare.on_line(self.sm, "Stanton", a, goal, 2.0)["all"])
+
+    def test_one_spot_covers_what_it_says(self):
+        origins = self.at("Pyro", "Checkmate", "Patch City", "Monox", "Nyx Gateway")
+        goal = self.sm.find("Pyro", "Stanton Gateway")
+        s = snare.plan(self.sm, "Pyro", origins, goal)["shared"]
+        self.assertEqual(s["from"], ["Checkmate", "Patch City", "Monox"])             # the Nyx Gateway comes in from another side
+        toward = self.sm.find("Pyro", s["toward"])
+        d = dist(toward.pos, goal.pos)
+        spot = tuple(g + (o - g) * s["out"] / d for g, o in zip(goal.pos, toward.pos))
+        self.assertGreaterEqual(s["out"], snare.NEAREST)
+        for o in origins:
+            self.assertEqual(off_line(o.pos, goal.pos, spot) <= snare.REACH, o.name in s["from"], o.name)
+
+    def test_says_why_not(self):
+        p = snare.plan(self.sm, "Stanton", self.at("Stanton", "Hurston", "Aberdeen"), self.sm.find("Stanton", "HUR-L3"))
+        self.assertEqual((p["lines"], len(p["skipped"])), ([], 2))                    # the star is in the way
+        self.assertEqual(snare.plan(self.sm, "Pyro", self.at("Pyro", "Checkmate"), self.sm.find("Pyro", "Ruin Station"))["circles"], "Terminus")
+        self.assertIsNone(snare.plan(self.sm, "Stanton", self.at("Stanton", "Hurston"), self.sm.find("Stanton", "CRU-L1"))["circles"])
+
+    def test_cargo_routes_go_through_the_gateways(self):
+        where = lambda t: (t[1], self.sm.find(t[1], t[0]))     # noqa: E731
+        runs = [{"item": "Gold", "from": ["Hurston", "Stanton"], "to": ["Checkmate", "Pyro"], "profit": 5}, {"item": "Tin", "from": ["Hurston", "Stanton"], "to": ["Pyro Gateway", "Stanton"], "profit": 9}]
+        self.assertEqual(snare.cargo_lanes(self.sm, runs, where, "Stanton"), [{"from": "Hurston", "to": "Pyro Gateway", "runs": 2, "best": 9, "goods": ["Gold", "Tin"]}])
+        self.assertEqual([(x["from"], x["to"]) for x in snare.cargo_lanes(self.sm, runs, where, "Pyro")], [("Stanton Gateway", "Checkmate")])
+
+    def test_the_page_gets_answers_not_errors(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = ApiTests.app(self, d)
+            a.uex, a.planet_data = SimpleNamespace(commodities=lambda: None, error="offline"), None
+            ok = a.quantum_act({"do": "snare", "system": "Stanton", "from": ["Hurston", "HUR-L1"], "goal": "Pyro Gateway", "ship": "RSI_Mantis"})
+            self.assertTrue(ok["ok"] and ok["ways"][0]["snare"]["shared"])
+            json.dumps(ok, allow_nan=False)
+            for b in ({}, {"from": "x", "goal": "Hurston"}, {"from": [None, {}], "goal": "Hurston"}, {"from": ["Hurston"], "goal": "Hurston"}, {"from": ["Hurston"], "goal": "Crusader", "left": -1}):
+                self.assertFalse(a.quantum_act({"do": "snare", "system": "Stanton", **b})["ok"], b)
+            self.assertEqual(a.quantum_act({"do": "lanes", "system": "Stanton"}), {"ok": False, "error": "offline"})
+
+    def test_it_never_sees_the_log_or_the_telemetry(self):
+        src = (ROOT / "app" / "snare.py").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"^(?:from|import) .*", src, re.M), ["from __future__ import annotations", "from .quantum import Place, Starmap, dist, sub, system_path"])
+        fn = (ROOT / "app" / "features.py").read_text(encoding="utf-8").split("def _snare(")[1].split("# -----")[0]
+        self.assertNotRegex(fn, r"_live_view|self\.(telemetry|servers|state|store|planets)\b|quantum_here")
 
 
 class DisplayOnlyTests(unittest.TestCase):
