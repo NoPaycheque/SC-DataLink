@@ -45,7 +45,43 @@ function drawPlanets() {
   html("#pl-notes", b.notes.length ? b.notes.map((n, i) => ({ ...n, i })).reverse().slice(0, 40).map((n) => `<div class="pl-note"><span class="grow" data-note="${n.i}">${n.k === "rock" ? "&#9670; " : ""}${esc(n.text)} <span class="muted small">${dLocal(n.t * 1000)}</span></span><button class="small-btn ghost" data-pl="unnote" data-i="${n.i}" aria-label="Remove this note">✕</button></div>`).join("")
     : `<div class="empty">Pick the note tool on the map to leave one. Rocks you scan are added by themselves while the app knows where you are.</div>`);
   $("#pl-src").textContent = `Places and rotation: StarOrg Tools, Citizen Navigator and the Star Citizen Wiki, game ${pl.version}. The game never tells an app where on a planet you are, so your track is worked out from heading and speed between named places. Rovers and walking aren't tracked: the game sends no speed for them.`;
-  drawPlList(); drawPlMap();
+  drawPlList(); drawPlMap(); drawPlGuide();
+}
+// ------------------------------------------------------------------ take me there
+// No app can set a route in the game. This names the closest place you can jump to, then counts you in by heading and distance.
+let plg = null, plgSaid = {};
+const plgSay = (t) => { if (localStorage.getItem("scdl-pl-voice") !== "0") sayAlways(t); };
+const plSpoken = (b) => String(b).padStart(3, "0").split("").join(" ");
+function drawPlGuide() {
+  const g = plg || (pl && pl.guide), el = $("#pl-guide");
+  el.hidden = !g; if (!g) return;
+  const live = S && S.telemetry && S.telemetry.live, t = g.turn;
+  const big = g.step === "jump" ? (g.jump ? `Jump to <b>${esc(g.jump)}</b>` : `Fly to <b>${esc(g.body_name)}</b>`) : g.step === "there" ? `<b>You should be there.</b> Look around` : `<b class="q-count">${kmT(g.km)}</b> heading <b class="q-count">${String(g.brg).padStart(3, "0")}°</b>`;
+  const more = g.step === "jump" ? (g.direct ? "It's on your starmap." : g.jump ? `That's the closest place on ${esc(g.body_name)} your starmap lets you jump to. From there it's ${kmT(g.jump_km)}, heading ${String(g.jump_brg).padStart(3, "0")}°.` : "") + (g.lost ? " You're on the right world, but the app doesn't know where. Fly to a named place or paste your location." : "")
+    : `${t == null || Math.abs(t) < 4 ? (g.step === "fly" && t != null ? "Straight ahead. " : "") : `Turn ${t > 0 ? "right" : "left"} ${Math.abs(t)}°. `}${g.exact ? "" : `Your position is give or take ${kmT(g.off)}. ${g.km < 30 || g.step === "there" ? "Type <code>/showlocation</code> and paste it below to be led to the exact spot." : ""}`}`;
+  html(el, `<div class="card-head"><h2>To ${esc(g.name)}</h2><span class="row"><label class="toggle"><input type="checkbox" id="pl-voice" ${localStorage.getItem("scdl-pl-voice") === "0" ? "" : "checked"}> say it</label><button class="small-btn" data-pl="gstop">End</button></span></div>
+    <div class="pl-now">${big}${g.step === "fly" && t != null ? `<svg viewBox="-12 -12 24 24" width="44" height="44" aria-hidden="true" style="transform:rotate(${t}deg)"><path d="M0,-10L7,8L0,4L-7,8Z" fill="currentColor"/></svg>` : ""}</div><p class="small muted" style="margin:6px 0 0">${more}${live ? "" : " The game's telemetry isn't running, so you're not being counted in."}</p>`);
+}
+// Called with every telemetry view (app.js)
+function planetGuide(T) {
+  if (PHONE) return;
+  const g = T && T.live && T.view ? T.view.guide || null : null, was = plg;
+  plg = g;
+  if (!g) { if (was && activeTab === "planets") drawPlGuide(); return; }
+  if (!was || was.name !== g.name) plgSaid = {};
+  const qt = T.view.ship && T.view.ship.qt, busy = qt && qt.state === "traveling";
+  if (!busy && g.step === "fly") {
+    const mark = [100, 50, 20, 10, 5].find((m) => g.km <= m && g.km > m * 0.8);
+    if (!plgSaid.fly) { plgSaid.fly = true; plgSaid.t = Date.now(); plgSay(`Fly heading ${plSpoken(g.brg)}, ${Math.round(g.km)} kilometers`); }
+    else if (mark && !plgSaid[mark]) { plgSaid[mark] = true; plgSaid.t = Date.now(); plgSay(`${mark} kilometers`); }
+    else if (g.turn != null && Math.abs(g.turn) > 12 && Date.now() - (plgSaid.t || 0) > 25000) { plgSaid.t = Date.now(); plgSay(`${g.turn > 0 ? "Right" : "Left"}, heading ${plSpoken(g.brg)}`); }
+  } else if (!busy && g.step === "there" && !plgSaid.there) { plgSaid.there = true; plgSay("You should be there. Look around."); }
+  if (activeTab === "planets" && visible() && !$("#pl-guide").contains(document.activeElement)) drawPlGuide();
+}
+async function plGo(b) {
+  const r = await post("/api/planets", { do: "go", body: pl.body.id, ...b });
+  if (!r || !r.ok) { toast((r && r.error) || "That didn't work", "warn"); return; }
+  plgSaid = {}; plSpot = null; plSetTool("move"); await loadPlanets(); $("#pl-guide").scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 function plOres(L) {
   const by = {};
@@ -84,14 +120,16 @@ function drawPlMap() {
   const notes = b.notes.map((n, i) => `<path class="pl-n" data-note="${i}" d="M${n.at[1]},${-n.at[0] - 1.6 * k}l${1.3 * k},${1.6 * k}l${-1.3 * k},${1.6 * k}l${-1.3 * k},${-1.6 * k}Z"><title>${esc(n.text)}</title></path>`).join("");
   const gaps = b.gaps.map((g, i) => `<g class="pl-g" data-gap="${i}"><circle cx="${g.at[1]}" cy="${-g.at[0]}" r="${3.4 * k}"/><text x="${g.at[1]}" y="${-g.at[0] + 1.2 * k}" font-size="${3.4 * k}" text-anchor="middle">${i + 1}</text></g>`).join("");
   const me = b.here && b.here.at, off = me ? Math.min(60, b.here.off / b.r * 57.3) : 0;
+  const goal = pl.guide && pl.guide.body === b.id && pl.guide.at ? pl.guide.at : null;
+  const way = goal ? `<path class="pl-way" d="M${(me || goal)[1]},${-(me || goal)[0]}L${goal[1]},${-goal[0]}" stroke-width="${0.5 * k}" stroke-dasharray="${1.4 * k} ${k}"/><circle class="pl-goal" cx="${goal[1]}" cy="${-goal[0]}" r="${2.2 * k}" stroke-width="${0.6 * k}"/>` : "";
   const you = me ? `<ellipse class="pl-off" cx="${me[1]}" cy="${-me[0]}" rx="${Math.min(170, off / Math.max(0.1, Math.cos(me[0] / 57.3)))}" ry="${off}"/><circle class="pl-you" cx="${me[1]}" cy="${-me[0]}" r="${1.8 * k}"/>` : "";
   const reg = b.regions.map((r) => `<text class="pl-r" x="${r[3]}" y="${-r[2]}" font-size="${5 * Math.max(0.35, z)}" text-anchor="middle">${esc(r[0].toUpperCase())}<tspan x="${r[3]}" dy="1.2em">${esc(r[1])}</tspan></text>`).join("");
   html("#pl-map", `<svg viewBox="${V.join(" ")}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Map of ${esc(b.n)}"><rect class="pl-ground" x="-180" y="-90" width="360" height="180"/><g class="pl-lines" stroke-width="${0.25 * z}">${lines}</g><g class="pl-cells">${cells}</g>
-    ${b.sun ? `<path class="pl-night" d="${plNight(b.sun)}"/>` : ""}${reg}${gaps}${dots}${notes}${you}${plSpot ? `<circle class="pl-pick" cx="${plSpot[1]}" cy="${-plSpot[0]}" r="${1.6 * k}"/>` : ""}</svg>`);
+    ${b.sun ? `<path class="pl-night" d="${plNight(b.sun)}"/>` : ""}${reg}${gaps}${way}${dots}${notes}${you}${plSpot ? `<circle class="pl-pick" cx="${plSpot[1]}" cy="${-plSpot[0]}" r="${1.6 * k}"/>` : ""}</svg>`);
   const s = b.places.find((p) => p.id === plSel);
   if (plSpot && $("#pl-noteform")) return;                 // you're typing a note: leave the box alone
-  html("#pl-sel", s ? `<b>${esc(s.n)}</b> <span class="muted">${esc(PL_KIND[s.k] || s.k)}</span> · ${s.x ? `visited ${s.x} time${s.x > 1 ? "s" : ""}, last ${dLocal(s.last * 1000)}` : "not visited"}${s.sun ? ` · ${s.sun.clock} there, ${sunT(s.sun)}` : ""}${me ? ` · ${kmT(plKm(me, s.at))} away` : ""}`
-    : plSpot ? `<form class="row" id="pl-noteform"><label class="grow">Note here <input type="text" id="pl-notetext" maxlength="120" placeholder="copper everywhere, landing is flat"></label><button class="primary small-btn">Save</button><button type="button" class="small-btn ghost" data-pl="nonote">Cancel</button></form>` : `<span class="muted">${plTool === "note" ? "Click the spot your note is about." : "Drag to move, scroll to zoom, click a place to pick it."} Bright squares: ground you've flown over low. Filled dots: places you've been. Numbered circles: the emptiest areas.</span>`);
+  html("#pl-sel", s ? `<b>${esc(s.n)}</b> <span class="muted">${esc(PL_KIND[s.k] || s.k)}</span> · ${s.x ? `visited ${s.x} time${s.x > 1 ? "s" : ""}, last ${dLocal(s.last * 1000)}` : "not visited"}${s.sun ? ` · ${s.sun.clock} there, ${sunT(s.sun)}` : ""}${me ? ` · ${kmT(plKm(me, s.at))} away` : ""}${s.qt ? "" : " · not on your starmap"}${s.jump && !s.qt ? ` · closest jump: ${esc(s.jump.n)}, ${kmT(s.jump.km)} off` : ""} <button class="small-btn primary" data-pl="goplace">Take me there</button>`
+    : plSpot ? `<form class="row" id="pl-noteform"><label class="grow">Note here <input type="text" id="pl-notetext" maxlength="120" placeholder="copper everywhere, landing is flat"></label><button class="primary small-btn">Save</button><button type="button" class="small-btn" data-pl="gospot">Take me there</button><button type="button" class="small-btn ghost" data-pl="nonote">Cancel</button></form>` : `<span class="muted">${plTool === "note" ? "Click the spot your note is about." : "Drag to move, scroll to zoom, click a place to pick it."} Bright squares: ground you've flown over low. Filled dots: places you've been. Numbered circles: the emptiest areas.</span>`);
 }
 function plZoom(f, x, y) {
   const V = plv.box, w = Math.max(6, Math.min(360, V[2] * f)), h = w / 2, cx = x ?? V[0] + V[2] / 2, cy = y ?? V[1] + V[3] / 2;
@@ -142,6 +180,7 @@ if (!PHONE) {
   box.addEventListener("pointercancel", () => { plDrag = null; box.classList.remove("moving"); });
   $("#pl-pick").onchange = (e) => loadPlanets(e.target.value);
   $("#pl-track").onchange = async (e) => { await saveSettings({ planet_track: e.target.checked }); loadPlanets(); };
+  $("#tab-planets").addEventListener("change", (e) => { if (e.target.id === "pl-voice") localStorage.setItem("scdl-pl-voice", e.target.checked ? "1" : "0"); });
   $("#pl-q").oninput = (e) => { plv.q = e.target.value; drawPlList(); };
   $("#pl-paste").onsubmit = async (e) => {
     e.preventDefault();
@@ -160,6 +199,9 @@ if (!PHONE) {
     if (c) { plv.show = c.dataset.plshow; localStorage.setItem("scdl-pl-show", plv.show); drawPlList(); return; }
     if (k === "in" || k === "out") { plZoom(k === "in" ? 0.6 : 1.7); return; }
     if (k === "fit") { plv.box = null; drawPlMap(); return; }
+    if (k === "goplace") { plGo({ id: plSel }); return; }
+    if (k === "gospot") { plGo({ lat: plSpot[0], lon: plSpot[1], text: $("#pl-notetext").value }); return; }
+    if (k === "gstop") { await post("/api/planets", { do: "stop" }); plg = null; if (pl) pl.guide = null; drawPlGuide(); return; }
     if (k === "nonote") { plSetTool("move"); return; }
     if (t.closest("[data-pltool]")) { plSetTool(t.closest("[data-pltool]").dataset.pltool); return; }
     if (k === "go") { loadPlanets(pl.now_on); return; }

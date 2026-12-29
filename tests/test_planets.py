@@ -139,6 +139,35 @@ class Track(Base):
         self.assertEqual(next(p["x"] for p in d["places"] if p["id"] == hid[0]), 3)
         self.assertTrue(d["gaps"] and d["gaps"][0]["far"] > 200)
 
+    def test_take_me_there(self):
+        k, r = "Stanton2b", self.body("Daymar")["r"]
+        hid = next(p for p in self.data.data["places"][k] if p[1] == "Onyx Facility S2B1")
+        self.tr.on = lambda: False                                      # works without the map being filled in
+        self.assertTrue(self.tr.go(k, hid[3:5], hid[1], hid[0]))
+        g = self.tr.guide()
+        self.assertEqual((g["step"], g["direct"]), ("jump", False))
+        j = self.place(k, g["jump"])
+        self.assertAlmostEqual(arc_km(j[3:5], hid[3:5], r), g["jump_km"], delta=1)
+        sky = ["Stanton System", "Stanton", "Crusader", "Daymar"]
+        for dest in (g["jump"], None):                                  # the game doesn't always name where a jump went
+            self.tr.reset()
+            self.tr.feed(T, {"me": {"where": ["Stanton"]}, "ship": {"qt": {"state": "traveling", "dest": dest}}})
+            t = self.fly(T + 1, sky, speed=0, secs=2)
+            g = self.tr.guide(heading=0)
+            self.assertEqual(g["step"], "fly", dest)
+            self.assertAlmostEqual(g["km"], g["jump_km"], delta=1)
+        self.assertAlmostEqual(g["turn"], (g["brg"] + 180) % 360 - 180, delta=1)
+        self.fly(t, sky, head=g["brg"], speed=1000, secs=g["km"])
+        self.assertEqual(self.tr.guide()["step"], "there")
+        self.assertEqual(self.book.d, {})                               # nothing kept
+        self.tr.goal = None
+        self.assertIsNone(self.tr.guide())
+
+    def test_hud_line(self):
+        from app.hud import hud_lines
+        g = {"step": "fly", "name": "Onyx", "km": 34, "brg": 7, "turn": -20, "body_name": "Daymar", "jump": "X"}
+        self.assertIn("ONYX  34 km  007  LEFT 20", [x for x, _ in hud_lines({"guide": g}, ["flight"])])
+
     def test_notes(self):
         self.assertFalse(self.tr.note("nowhere", T))
         self.assertTrue(self.tr.note("good copper", T, at=(1, 2), body="Nyx1"))

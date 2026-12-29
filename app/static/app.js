@@ -128,6 +128,7 @@ function connect() {
     tmCallouts(S.telemetry);
     ownAlerts(S.telemetry);
     quantumGuide(S.telemetry);
+    planetGuide(S.telemetry);
     ghostTick(S.telemetry);
     stMoments(S.telemetry);
     if (!visible()) return;

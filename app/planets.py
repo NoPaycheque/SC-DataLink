@@ -203,11 +203,13 @@ class Tracker:
         self._of = None
         self._grids: dict = {}
         self._gaps: tuple = (None, [])
+        self.goal: dict | None = None                 # where the player wants to go: {"body", "at", "name", "id", "jump"}
         self.reset()
 
     def reset(self):
         self.body_id: str | None = None
         self.start = self.at = None                   # the last known point, and the estimate since then
+        self.slack = 5                                # km the last known point may be off
         self.exact = False                            # the last known point came from /showlocation
         self.steps: list = []                         # [km, bearing, low, seconds, time] since the start
         self.flown = 0.0
@@ -244,7 +246,7 @@ class Tracker:
 
     # ---- frames
     def feed(self, t: float, view: dict):
-        if not self.on():
+        if not self.on() and not self.goal:               # a guide needs to know where you are; the map only grows when it's on
             if self.body_id:
                 self.reset()
             return
@@ -253,7 +255,7 @@ class Tracker:
         q = (sh or {}).get("qt") or {}
         with self.book.lock:
             if q.get("state") == "traveling":
-                self._dest = q.get("dest") or self._dest
+                self._dest = q.get("dest") or self._dest or "?"
                 self._finish(None)
                 self.start = self.at = None
                 self._t = t
@@ -272,13 +274,17 @@ class Tracker:
                 self._dest = None
                 if hit:
                     self._known((hit[3], hit[4]))
+                elif self.goal and self.goal["body"] == k and self.goal["jump"] and not self.at:
+                    # the game doesn't always say where a jump went (SDK issue #33): take it that you made the one we planned
+                    self._known(tuple(self.goal["jump"]["at"]), slack=20)
             if place and place[0] != self.place:
                 self.place = place[0]
-                self.book.add_visit(k, place[0], t)
+                if self.on():
+                    self.book.add_visit(k, place[0], t)
                 self._known((place[3], place[4]))
-            elif place:
+            elif place and self.on():
                 self.book.add_visit(k, place[0], t)
-            elif not place:
+            if not place:
                 self.place = None
             self._step(t, k, sh)
         self.book.save()
@@ -309,11 +315,11 @@ class Tracker:
                 self.at = move(self.at, brg, d, b["r"])
             self._acc = None
 
-    def _known(self, p, exact: bool = False):
+    def _known(self, p, exact: bool = False, slack: int = 5):
         """You're at p for certain."""
         self._finish(p)
         self.start = self.at = p
-        self.exact = exact
+        self.exact, self.slack = exact, slack
 
     def _finish(self, end):
         """The track since the last known point goes on the map: up to `end`, or loose when it's None."""
@@ -324,7 +330,7 @@ class Tracker:
         r, g = self.data.data["bodies"][k]["r"], self.grid(k)
 
         def put(p, s):
-            if s[2]:
+            if s[2] and self.on():
                 self.book.add_time(k, cell_of(p, g), s[3], s[4])
         if start:
             pts, p = [], start
@@ -362,8 +368,42 @@ class Tracker:
         """Where you are now, and how far off that may be."""
         if not self.body_id:
             return None
-        off = None if not self.at else round((0.1 if self.exact else 5) + 0.1 * self.flown)
+        off = None if not self.at else round((0.1 if self.exact else self.slack) + 0.1 * self.flown)
         return {"body": self.body_id, "at": [round(x, 3) for x in self.at] if self.at else None, "off": off, "place": self.place}
+
+    # ---- the way to a spot
+    def jumps_near(self, k: str, at, n: int = 3) -> list[dict]:
+        """The places on this body the starmap lets you jump to, nearest to the spot first."""
+        r = self.data.data["bodies"][k]["r"]
+        rows = [{"id": p[0], "n": p[1], "at": [p[3], p[4]], "km": round(arc_km(p[3:5], at, r)), "brg": round(bearing(p[3:5], at))}
+                for p in self.data.data["places"].get(k, []) if not p[5]]
+        return sorted(rows, key=lambda x: x["km"])[:n]
+
+    def go(self, k: str, at, name: str, pid: str = "") -> bool:
+        if k not in self.data.data["bodies"]:
+            return False
+        near = self.jumps_near(k, at)
+        self.goal = {"body": k, "at": [float(at[0]), float(at[1])], "name": name[:80], "id": pid, "jump": near[0] if near else None, "near": near}
+        return True
+
+    def guide(self, heading=None) -> dict | None:
+        """What to do next. step: "jump" (make this quantum jump first), "fly" (heading and distance), "there"."""
+        g = self.goal
+        if not g:
+            return None
+        b, j = self.data.data["bodies"][g["body"]], g["jump"]
+        out = {"name": g["name"], "body": g["body"], "body_name": b["n"], "jump": j and j["n"], "jump_km": j and j["km"], "jump_brg": j and j["brg"],
+               "at": g["at"], "direct": bool(j and j["id"] == g["id"])}
+        h = self.here()
+        if not h or h["body"] != g["body"] or not h["at"]:
+            return {**out, "step": "jump", "lost": bool(h and h["body"] == g["body"])}
+        km = arc_km(h["at"], g["at"], b["r"])
+        if j and km > max(60, 1.6 * j["km"]):                   # jumping is quicker than flying there from here
+            return {**out, "step": "jump", "lost": False, "km": round(km)}
+        brg = bearing(h["at"], g["at"])
+        out.update({"km": round(km, 1) if km < 10 else round(km), "brg": round(brg) % 360, "off": h["off"], "exact": self.exact and h["off"] < 3,
+                    "turn": None if heading is None else round(wrap(brg - heading))})
+        return {**out, "step": "there" if km <= max(2.0, min(12, h["off"])) else "fly"}
 
     def paste(self, text: str, t: float) -> dict:
         d = self._index()
@@ -378,7 +418,8 @@ class Tracker:
                 self.reset()
                 self.body_id = r["body"]
             self._known(r["at"], exact=True)
-            self.book.add_time(r["body"], cell_of(r["at"], self.grid(r["body"])), STEP_S, t)
+            if self.on():
+                self.book.add_time(r["body"], cell_of(r["at"], self.grid(r["body"])), STEP_S, t)
             self.book.save(True)
         return {"ok": True, "body": r["body"], "at": [round(x, 3) for x in r["at"]], "km": r["km"], "name": name}
 
@@ -421,9 +462,16 @@ class Tracker:
                  for c, v in (mine.get("cells") or {}).items()]
         places = [{"id": p[0], "n": p[1], "k": p[2], "at": [p[3], p[4]], "x": (seen.get(p[0]) or [0])[0], "last": (seen.get(p[0]) or [0, 0])[1],
                    "sun": daylight(b, (p[3], p[4]), t)} for p in d["places"].get(k, []) if not p[5] or p[0] in seen]
+        open_ids = {p[0] for p in d["places"].get(k, []) if not p[5]}
         h = self.here()
         h = h if h and h["body"] == k else None
         sun = sun_over(b, t)
+        for p in places:
+            if p["x"]:
+                near = next((j for j in self.jumps_near(k, p["at"], 2) if j["id"] != p["id"]), None)
+                p["jump"] = near and {"n": near["n"], "km": near["km"], "brg": near["brg"]}
+        for p in places:
+            p["qt"] = p["id"] in open_ids
         return {"id": k, "n": b["n"], "s": b["s"], "p": b["p"], "k": b["k"], "r": b["r"], "gas": bool(b.get("gas")), "rot": b.get("rot"),
                 "regions": b.get("regions") or [], "cells": cells, "places": places, "notes": mine.get("notes") or [], "here": h,
                 "here_sun": daylight(b, h["at"], t) if h and h["at"] else None,

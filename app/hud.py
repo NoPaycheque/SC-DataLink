@@ -60,6 +60,14 @@ def hud_lines(view: dict | None, items: list[str], timers: list[dict] = (), now:
             out.append((f"FUEL {sh['fuel_h']}%", _lv(sh["fuel_h"])))
         if sh.get("ralt") is not None and sh["ralt"] < 150 and not sh.get("landed") and sh.get("gear") == "retracted":
             out.append(("GEAR UP", "warn"))
+    g = v.get("guide")
+    if g and "flight" in items:
+        if g["step"] == "jump":
+            out.append((f"JUMP TO {g['jump'].upper()}" if g.get("jump") else f"GO TO {g['body_name'].upper()}", ""))
+        else:
+            t = g.get("turn")
+            side = "" if t is None or abs(t) < 4 else f"  {'RIGHT' if t > 0 else 'LEFT'} {abs(t)}"
+            out.append((f"{g['name'].upper()}  {g['km']} km  {g['brg']:03d}{side}" if g["step"] == "fly" else f"{g['name'].upper()}: LOOK AROUND", "good" if g["step"] == "there" else ""))
     q = (sh or {}).get("qt") or {}
     if "quantum" in items and q.get("state") == "traveling":
         out.append(("JUMP " + " ".join(x for x in (q.get("dest") or "", _clock(q["eta"]) if q.get("eta") is not None else "") if x), ""))

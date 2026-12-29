@@ -118,6 +118,8 @@ class FeatureMixin:
             if full and sh.get("fuel_q") is not None:
                 sh["qt_range"] = round(full * sh["fuel_q"] / 100, 1)
             self.planets.feed(now, view)
+            if self.planets.goal:
+                view["guide"] = self.planets.guide((view.get("ship") or {}).get("heading"))
 
     def _landing(self, rec: dict):
         before = self.landing_log.list()
@@ -473,13 +475,30 @@ class FeatureMixin:
             slug = self.mining_data.place_for(name)
             d["ores"] = [{"o": x["label"], "how": x["group"], "sig": x["sig"], "ground": x.get("ground")} for x in self.mining_data.chart(slug)
                          if x["group"] in ("Ship Mining", "Vehicle Mining", "FPS Mining")]
-        return {"on": bool(self.settings.get("planet_track")), "live": bool(view), "now_on": now_on, "version": self.planet_data.version, "bodies": rows, "body": d}
+        return {"on": bool(self.settings.get("planet_track")), "live": bool(view), "now_on": now_on, "version": self.planet_data.version, "bodies": rows, "body": d,
+                "guide": self.planets.guide()}
 
     def planets_act(self, b: dict) -> dict:
         """POST /api/planets: {do: paste | note | unnote | forget}. Turning the tracking on is a setting."""
         do, k = b.get("do"), str(b.get("body") or "")
         if do == "paste":
             return self.planets.paste(str(b.get("text") or "")[:400], time.time())
+        if do == "go":                                       # a place you picked, or a spot on the map. Only shows and says the way
+            row = self.planets.by_id(str(b.get("id") or ""))
+            if row:
+                body, p = row
+                seen = self.planets.visits(self._log_places()).get(body, {})
+                if p[5] and p[0] not in seen:
+                    return {"ok": False, "error": "You haven't been there yet."}
+                return {"ok": self.planets.go(body, (p[3], p[4]), p[1], p[0])}
+            try:
+                at = (max(-90.0, min(90.0, float(b["lat"]))), (float(b["lon"]) + 180) % 360 - 180)
+            except (KeyError, TypeError, ValueError):
+                return {"ok": False, "error": "no spot picked"}
+            return {"ok": self.planets.go(k, at, str(b.get("text") or "").strip() or "the spot you picked")}
+        if do == "stop":
+            self.planets.goal = None
+            return {"ok": True}
         if do == "note":
             try:
                 at = (max(-90.0, min(90.0, float(b["lat"]))), (float(b["lon"]) + 180) % 360 - 180)

@@ -793,3 +793,6 @@ ul.plain { margin: 4px 0; padding-left: 18px; }
 .pl-tools { position: absolute; top: 10px; left: 10px; display: flex; gap: 4px; }
 .pl-tools button { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; font-size: 13px; }
 .pl-tools button.on { border-color: var(--accent); color: var(--accent); }
+.pl-guide { margin-bottom: 14px; border-color: var(--accent); }
+.pl-now { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 19px; } .pl-now svg { color: var(--accent); }
+.pl-way { stroke: var(--accent); fill: none; pointer-events: none; } .pl-goal { fill: none; stroke: var(--accent); pointer-events: none; }

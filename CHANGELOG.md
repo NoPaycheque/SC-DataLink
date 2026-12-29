@@ -8,6 +8,7 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 ### Added
 - **Volume in the top bar:** a slider, quieter and louder buttons, and mute. It only changes SC DataLink's own voices and sounds, not your browser or your PC. It goes up to 150% for when the game is loud.
 - **Planet maps** (new Planets tab): every planet and moon with the places you've been, the ground you've flown over, and the emptiest areas to look at next with distance and heading. It also lists what you can mine there. Your old logs fill in the places at once. *Fill in while I fly* adds the ground (off by default, this PC only).
+  - **Take me there:** pick any place you've been, also mission sites that aren't on your starmap, like the Onyx facilities. You're told the closest jump, then guided in by heading and distance.
   - The game never tells an app where on a planet you are. Your track is worked out from heading and speed between named places, and corrected at each one. Paste `/showlocation` to place yourself exactly.
   - **Why:** when you're mining or exploring, you want to know where you haven't looked yet.
 - **Reputation** (new tab): your rank with the 5.0 guilds and every faction, what the next rank needs, and the contracts you can take now that pay the most. Counted from your logs, so it's "at least"; type in the real number and it counts on.
