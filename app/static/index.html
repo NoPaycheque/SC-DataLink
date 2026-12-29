@@ -406,14 +406,6 @@
         <div class="q-side"><div class="card"><div class="card-head"><h2>Trouble areas</h2><button class="small-btn" data-q="zadd">Add on the map</button></div>
           <p class="small muted" style="margin-top:0">Routes stay out of these. The list starts with likely ambush places: change it to what you've seen. It isn't live. SC DataLink doesn't know where other players are.</p><div id="q-zones"></div></div>
         <div class="card"><div class="card-head"><h2>My spots</h2></div><div id="q-spots"></div></div></div>
-        <div class="card" id="dr-card"><div class="card-head"><h2>Dead drops</h2></div>
-          <p class="small muted" style="margin-top:0">Leave a note at a spot in empty space and give someone the code. Several in a row make a treasure hunt.</p>
-          <div class="grid2"><div class="form"><b>Hide one</b><div class="small" id="dr-spot"></div>
-            <label>Title <input id="dr-title" type="text" maxlength="60" placeholder="The old smuggler's stash"></label><label>Clue, seen first <input id="dr-clue" type="text" maxlength="400" placeholder="optional"></label>
-            <label>Note, for whoever gets there <textarea id="dr-note" rows="2" maxlength="600"></textarea></label><label>Lock it with a word <input id="dr-lock" type="text" maxlength="60" placeholder="optional" autocomplete="off"></label>
-            <div class="row"><button class="primary small-btn" id="dr-make" data-dr="make">Make the code</button><button class="small-btn" id="dr-add" data-dr="add">Add to a trail</button></div><div id="dr-trail"></div><div id="dr-code"></div></div>
-          <div class="form"><b>Find one</b><label>Code <textarea id="dr-in" rows="3" placeholder="SCDROP1:..."></textarea></label><div class="row"><button class="primary small-btn" data-dr="open">Open it</button></div><div id="dr-found"></div></div></div>
-          <p class="small muted">A code holds only what you put in it, never where you are. Without a word, anyone who has the code can read it.</p></div>
       </div>
     </div>
     <p class="muted small" id="q-src"></p>
@@ -1001,7 +993,6 @@
 <script src="/static/planets.js"></script>
 <script src="/static/standing.js"></script>
 <script src="/static/quantum.js"></script>
-<script src="/static/drops.js"></script>
 <script src="/static/shipvoice.js"></script>
 <script src="/static/studio.js"></script>
 <script src="/static/school.js"></script>

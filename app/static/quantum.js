@@ -63,7 +63,7 @@ function drawQuantum() {
       <span class="nowrap"><input type="number" min="0.1" max="50" step="0.5" data-zf="r" value="${z.r}" aria-label="Radius of ${esc(z.name)} in Gm"> Gm <button class="small-btn ghost" data-q="zdel" aria-label="Remove ${esc(z.name)}">✕</button></span></div>`).join("") || `<p class="small muted">None.</p>`);
   html("#q-spots", spots.length ? spots.map((p) => `<div class="q-zone" data-s="${p.i}"><span>${esc(p.name)} <span class="muted small">${p.x.toFixed(1)}, ${p.y.toFixed(1)}</span></span><button class="small-btn ghost" data-q="sdel" aria-label="Remove ${esc(p.name)}">✕</button></div>`).join("") : `<p class="small muted">None in ${esc(qp.system)} yet. Plan a stop, name it and save it.</p>`);
   $("#q-src").textContent = `Positions: Star Citizen Wiki, game ${Q.game_version}. Ships: stock quantum drive and tank, or what your own jumps used. Only places your starmap shows are used.`;
-  drawResults(); drawMap(); drawGuide(); drawDrops();
+  drawResults(); drawMap(); drawGuide();
 }
 function qStart() {
   const s = qp.start || {}, p = s.spot != null && Q.spots[s.spot];
@@ -277,14 +277,14 @@ function startGuide() {
   if (!steps) return;
   const bad = steps.find((j) => j.error || j.blocked);
   if (bad) { toast(bad.error || `${bad.blocked} is in the way of that jump`, "warn"); return; }
-  qg = { steps, i: 0, spot: qp.res.kind === "spot" ? qp.res.aim : null };
+  qg = { steps, i: 0 };
   gMsg = ""; gq = { on: false }; saveGuide(); drawGuide();
   $("#q-guide").scrollIntoView({ block: "center", behavior: "smooth" });
 }
 function nextStep(msg = "") {
   if (!qg) return;
   qg.i++; gMsg = msg; gq = { on: false };
-  if (qg.i >= qg.steps.length) { dropArrived(qg.spot); qg = null; gMsg = ""; toast("Route finished", "good"); gSay("Route finished"); }
+  if (qg.i >= qg.steps.length) { qg = null; gMsg = ""; toast("Route finished", "good"); gSay("Route finished"); }
   saveGuide(); drawGuide();
 }
 function drawGuide() {

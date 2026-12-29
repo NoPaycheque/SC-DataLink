@@ -197,7 +197,7 @@ class DisplayOnlyTests(unittest.TestCase):
     def test_page_scripts_dont_share_names(self):
         # classic scripts share one scope: a second top-level "let G" stops the whole later file from loading
         seen = {}
-        for f in ("app.js", "live.js", "picker.js", "work.js", "quantum.js", "drops.js", "shipvoice.js", "studio.js", "school.js"):
+        for f in ("app.js", "live.js", "picker.js", "work.js", "quantum.js", "shipvoice.js", "studio.js", "school.js"):
             src = (STATIC / f).read_text(encoding="utf-8")
             for m in re.finditer(r"^(?:let|const|(?:async )?function) +([^\n]*)", src, re.M):
                 line = m[1]

@@ -1,5 +1,5 @@
-"""The ship that remembers you (app/shipmind.py, static/shipvoice.js), your ghost and flight school (app/school.py), and
-dead drops (app/drops.py). Names and places in the made-up records are made up or the game's own."""
+"""The ship that remembers you (app/shipmind.py, static/shipvoice.js) and your ghost and flight school (app/school.py).
+Names and places in the made-up records are made up or the game's own."""
 from __future__ import annotations
 
 import hashlib
@@ -11,7 +11,7 @@ import threading
 import unittest
 from pathlib import Path
 
-from app import drops, landings, shipmind
+from app import landings, shipmind
 from app.features import VOICE_SOURCES
 from app.phone import PHONE_GET, PHONE_POST
 from app.school import DRILLS, School, compare, ghost_of, medal, since
@@ -153,13 +153,13 @@ class VoiceTests(unittest.TestCase):
         self.assertTrue((v / "LICENSE.txt").is_file())
 
     def test_nothing_goes_online_and_nothing_acts(self):
-        for f in ("shipvoice.js", "voice-worker.js", "say-words.js", "melody.js", "school.js", "drops.js"):
+        for f in ("shipvoice.js", "voice-worker.js", "say-words.js", "melody.js", "school.js"):
             js = (STATIC / f).read_text(encoding="utf-8")
             self.assertNotRegex(js, r"https?://", f)
             self.assertNotIn("game_action", js, f)
-        for f in ("shipmind.py", "school.py", "drops.py"):
+        for f in ("shipmind.py", "school.py"):
             self.assertNotRegex((ROOT / "app" / f).read_text(encoding="utf-8"), r"\.press\(|TriggerGameAction|urlopen|import socket|nostr|from \.party", f)
-        for p in ("/api/ship_voice", "/api/school", "/api/drop"):
+        for p in ("/api/ship_voice", "/api/school"):
             self.assertNotIn(p, PHONE_GET + PHONE_POST)
         cfg = (ROOT / "app" / "config.py").read_text(encoding="utf-8")
         self.assertIn('"ship_talk": False', cfg)
@@ -258,44 +258,6 @@ class SchoolTests(unittest.TestCase):
             self.assertGreater(s.best["hover"]["value"], 34)
             s.feed(40, {"ship": {"name": "Test Ship", "landed": True, "ralt": 6, "speed": 0}})      # parked isn't hovering
             self.assertIsNone(s._hover)
-
-
-class DropTests(unittest.TestCase):
-    SPOT = {"system": "Stanton", "x": -6, "y": 9, "z": 0}
-
-    def test_a_trail(self):
-        code = drops.make([{**self.SPOT, "title": "One", "clue": "Look up", "note": "Go on"}, {**self.SPOT, "x": 4, "title": "Two", "note": "Done", "word": "Quiet One"}])
-        a = drops.read(f"here you go: {code}\n")
-        self.assertEqual((a["title"], a["clue"], a["x"], a["step"], a["steps"]), ("One", "Look up", -6, 1, 2))
-        self.assertNotIn("note", a)                                               # not before you're there
-        self.assertNotIn("next", a)
-        a = drops.read(code, there=True)
-        self.assertEqual(a["note"], "Go on")
-        b = drops.read(a["next"])
-        self.assertEqual((b["locked"], "x" in b), (True, False))
-        with self.assertRaisesRegex(ValueError, "not the word"):
-            drops.read(a["next"], "loud one")
-        b = drops.read(a["next"], "quiet ONE!", True)
-        self.assertEqual((b["title"], b["x"], b["note"], "next" in b), ("Two", 4, "Done", False))
-
-    def test_bad_codes_are_refused(self):
-        import base64
-        import zlib
-        good = drops.make([self.SPOT])
-        bomb = "SCDROP1:" + base64.urlsafe_b64encode(zlib.compress(b'{"c":"' + b"a" * 5_000_000 + b'"}', 9)).decode()
-        for bad in ("", "hello", "SCDROP1:", good[:-6], "SCDROP1:!!!!", bomb, drops._pack({"d": {"s": "Stanton", "p": [1, 2], "t": "x"}}), drops._pack({"d": {"s": "../x", "p": [1, 2, 3]}}), drops._pack([1])):
-            with self.assertRaises(ValueError, msg=bad[:40]):
-                drops.read(bad)
-        for steps in ([], None, [{}], [{**self.SPOT, "x": float("inf")}], [self.SPOT] * 11):
-            with self.assertRaises(ValueError):
-                drops.make(steps)
-
-    def test_the_spot_is_the_players_own(self):
-        js = (STATIC / "drops.js").read_text(encoding="utf-8")
-        self.assertNotIn("telemetry", js)                                         # a code can't carry where you are
-        self.assertRegex(js, r"const dropSpot = \(\) => qp\.spot \?")
-        src = (ROOT / "app" / "features.py").read_text(encoding="utf-8").split("def drop_act", 1)[1].split("\n    def ", 1)[0]
-        self.assertNotRegex(src, r"telemetry|_live_view|quantum_here|party")
 
 
 if __name__ == "__main__":

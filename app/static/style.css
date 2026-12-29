@@ -776,9 +776,6 @@ ul.plain { margin: 4px 0; padding-left: 18px; }
 .medal, .mark { font-size: 13px; padding: 2px 9px; border: 1px solid var(--border); border-radius: var(--radius-pill); color: var(--text-2); }
 .medal.gold, .mark.gold.got { background: #E8B923; color: #221900; border-color: transparent; } .medal.silver, .mark.silver.got { background: #C3CCD3; color: #14191D; border-color: transparent; } .medal.bronze, .mark.bronze.got { background: #C98348; color: #1E0F03; border-color: transparent; }
 .marks { gap: 6px; }
-/* Dead drops */
-#dr-card textarea { width: 100%; resize: vertical; font-family: inherit; } #dr-code textarea { font-family: var(--font-mono); font-size: 12px; } .dr-note { white-space: pre-wrap; font-size: 16px; }
-#dr-card .form label { display: grid; gap: 4px; justify-content: stretch; align-items: start; } #dr-card .form input { width: 100%; }
 #bt-text { width: 100%; resize: vertical; font-size: 16px; }
 .bt-row { display: flex; gap: 12px; align-items: center; padding: 8px 10px; border-top: 1px solid var(--border); } .bt-row.on { background: color-mix(in srgb, var(--accent) 12%, transparent); } .bt-row .grow { flex: 1; min-width: 0; }
 #sub-shipvoice .halves { grid-template-rows: auto 1fr; } #sub-shipvoice .half-side { grid-row: 1 / span 2; grid-column: 2; }

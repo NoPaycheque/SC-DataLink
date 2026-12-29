@@ -448,8 +448,6 @@ def make_handler(app: "Companion"):
             if path in ("/api/planets", "/api/standing", "/api/craft_plan", "/api/backup"):       # all kept on this PC
                 return self._json({"/api/planets": app.planets_act, "/api/standing": app.standing_act, "/api/craft_plan": app.craft_plan_act,
                                    "/api/backup": app.backup_act}[path](body))
-            if path == "/api/drop":                        # pack or open a dead drop's code
-                return self._json(app.drop_act(body if isinstance(body, dict) else {}))
             if path == "/api/language_template":
                 return self._json(app.language_template())
             if path == "/api/theme_template":

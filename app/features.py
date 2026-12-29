@@ -22,7 +22,6 @@ from .items import merge_items, place_name
 from .landings import LandingWatcher
 from .memwatch import MemoryWatch, system_memory
 from .mqtt import MqttPublisher
-from . import drops
 from .ai import AiPack, load_manifest
 from .osinfo import IS_WINDOWS
 from .parsers.common import pretty_item, ts_epoch
@@ -313,15 +312,6 @@ class FeatureMixin:
         if not view.get("ship") or not off < 50:
             return {"ok": False}
         return {"ok": True, "best": self.school.record("stop", off, view["ship"].get("name"), time.time())}
-
-    # ---------------------------------------------------------------- dead drops (drops.py): codes the player types and copies
-    def drop_act(self, b: dict) -> dict:
-        try:
-            if b.get("do") == "make":
-                return {"ok": True, "code": drops.make(b.get("steps"))}
-            return {"ok": True, "drop": drops.read(str(b.get("code") or ""), str(b.get("word") or ""), bool(b.get("there")))}
-        except ValueError as e:
-            return {"ok": False, "error": str(e)}
 
     def _telemetry_death(self, card: dict, view: dict):
         """Keeps what a death looked like, for the patterns on the Career tab."""

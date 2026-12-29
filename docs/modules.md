@@ -74,7 +74,6 @@ Every file, what it owns, and its main entry points. Each file also has a module
 | `app/voicefit.py` | Keeps a studio voice the same person: pitch, cutting off the lead-in, choosing the best take | [ship-voice.md](ship-voice.md) |
 | `app/static/voice-worker.js`, `say-words.js`, `melody.js` | The speech model, text to sounds, expressiveness | [ship-voice.md](ship-voice.md) |
 | `app/school.py`, `app/static/school.js` | Your ghost, drills and medals | [flight-school.md](flight-school.md) |
-| `app/drops.py`, `app/static/drops.js` | Dead drops: spots, clues and notes in a code | [quantum.md](quantum.md) |
 | `app/industry.py`, `app/items.py` | Hauling plans, trade routes, timers, rock breaking; where your items are | [industry.md](industry.md) |
 | `app/career.py`, `app/landings.py` | Career totals, explained problems, ship worth, death patterns; landing grades | [career.md](career.md) |
 | `app/alerts.py`, `app/hud.py`, `app/voice.py` | What alerts may be saved; the text HUD; push-to-talk | [alerts.md](alerts.md), [voice.md](voice.md) |
