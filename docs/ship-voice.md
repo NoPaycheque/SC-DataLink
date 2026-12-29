@@ -97,3 +97,7 @@ In the sound booth, *Try every voice*, *Try blends* and *Try every sound* let yo
   was tried first; it changed who was speaking instead.
 - **Settings:** `ship_talk`, `ship_talk_how`, `ship_talk_you`, `ship_voices`, `ship_voice_all`. Routes: `GET` / `POST /api/ship_voice`,
   files under `/ai/<id>/...`. Not on the phone. Tests: `tests/test_ship_voice.py`.
+
+## Volume
+The slider in the top bar (`vol`, `speaker()` in `app.js`) sets the level of every sound the dashboard makes, in this browser only. New sounds must
+connect to `speaker(ctx)`, never to `ctx.destination`; the browser's own speech gets `u.volume = Math.min(1, volGain())`.

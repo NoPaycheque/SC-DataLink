@@ -94,7 +94,7 @@ function svChain(fx) {
     w.curve = curve; chain(into, filt("highpass", 420, 0.9), w, filt("lowpass", 2900, 0.9), out);
   } else if (fx === "computer") { chain(into, filt("highpass", 160), filt("lowpass", 6800), out); echo(0.0085, 0.6, 0.55); echo(0.0131, 0.35, 0.35); out.gain.value = 0.75; }
   else into.connect(out);
-  out.connect(c.destination);
+  out.connect(speaker(c));
   return into;
 }
 let svEnds = 0, svPlaying = new Set();
@@ -117,7 +117,7 @@ function svBrowser(text, v) {
       u.voice = fit.find((x) => sex.test(x.name)) || fit[0] || null;
       u.rate = v.pace / 100; u.pitch = Math.max(0, Math.min(2, svRate(v)));
     } else u.rate = 1.05;
-    speechSynthesis.speak(u);
+    u.volume = Math.min(1, volGain()); speechSynthesis.speak(u);
   } catch { /* no voices */ }
 }
 async function svSpeak(text, v) {

@@ -147,11 +147,11 @@ function alarm() {
       const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime + i * 0.22;
       o.type = "square"; o.frequency.setValueAtTime(880, t);
       g.gain.setValueAtTime(0.05, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
-      o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + 0.19);
+      o.connect(g).connect(speaker(audioCtx)); o.start(t); o.stop(t + 0.19);
     }
   } catch (_) { /* audio blocked until the page is clicked once */ }
 }
-function sayAlways(text) { if (shipSay(text)) return; try { const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u); } catch (_) { /* no voices */ } }
+function sayAlways(text) { if (shipSay(text)) return; try { const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; u.volume = Math.min(1, volGain()); speechSynthesis.speak(u); } catch (_) { /* no voices */ } }
 const alertText = (a) => a.text || `${METRICS[a.metric][0]} ${a.op === "<" ? "below" : "above"} ${a.value}${METRICS[a.metric][1] === "%" ? " percent" : ""}`;
 // Says an alert once when its line is crossed, and again only after the value has come back past the line by a twentieth.
 function ownAlerts(T) {

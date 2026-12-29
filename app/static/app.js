@@ -168,6 +168,49 @@ function setConn(ok) { const p = $("#st-conn"); p.textContent = ok ? "live" : "r
 
 // ---------------------------------------------------------------- alerts
 let audioCtx = null;
+// ------------------------------------------------------------------ volume (top bar): this app's sounds only, kept per browser
+// Every sound goes through speaker(ctx) instead of straight to the PC, so a change is heard at once, also mid-sentence.
+const vol = { v: Math.max(0, Math.min(150, Number(localStorage.getItem("scdl-vol") ?? 100) || 0)), mute: localStorage.getItem("scdl-mute") === "1", out: new Map() };
+const volGain = () => (vol.mute ? 0 : (vol.v / 100) ** 1.6);        // ears don't hear in straight lines
+function speaker(ctx) {
+  if (!vol.out.has(ctx)) {
+    const g = ctx.createGain(), lim = ctx.createDynamicsCompressor();
+    lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.1;       // above 100% it gets louder, not distorted
+    g.gain.value = volGain(); g.connect(lim).connect(ctx.destination); vol.out.set(ctx, g);
+  }
+  return vol.out.get(ctx);
+}
+function setVolume(v, mute) {
+  vol.v = Math.max(0, Math.min(150, Math.round(v))); vol.mute = mute;
+  localStorage.setItem("scdl-vol", vol.v); localStorage.setItem("scdl-mute", mute ? "1" : "0");
+  drawVolume();
+  if (mute && window.speechSynthesis) speechSynthesis.cancel();      // the browser's own voice can't be turned down while it talks
+}
+function drawVolume() {
+  for (const [c, g] of vol.out) g.gain.setTargetAtTime(volGain(), c.currentTime, 0.02);
+  const off = vol.mute || !vol.v, b = $("#vol-mute");
+  $("#vol").value = vol.v; $("#vol").setAttribute("aria-valuetext", vol.mute ? "muted" : `${vol.v}%`);
+  $("#vol-box").classList.toggle("off", off); b.setAttribute("aria-pressed", String(vol.mute));
+  b.title = vol.mute ? "Sound is off. Click to turn it on" : "Mute SC DataLink's voices and sounds";
+  $("#vol-box").title = `Volume ${vol.mute ? "off" : `${vol.v}%`}. Only this app's voices and sounds, in this browser`;
+}
+function volBlip() {        // so you hear how loud it is
+  if (vol.mute || !vol.v) return;
+  try {
+    audioCtx = audioCtx || new AudioContext(); if (audioCtx.state === "suspended") audioCtx.resume();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime;
+    o.type = "sine"; o.frequency.value = 660; g.gain.setValueAtTime(0.16, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+    o.connect(g).connect(speaker(audioCtx)); o.start(); o.stop(t + 0.15);
+  } catch (_) { /* no sound device */ }
+}
+$("#vol").oninput = (e) => setVolume(+e.target.value, false);
+$("#vol").onchange = volBlip;
+$("#vol-mute").onclick = () => { setVolume(vol.v || 50, !(vol.mute || !vol.v)); volBlip(); };
+$("#vol-down").onclick = () => { setVolume(vol.v - 10, vol.mute); volBlip(); };
+$("#vol-up").onclick = () => { setVolume(vol.v + 10, false); volBlip(); };
+window.addEventListener("storage", (e) => { if (e.key === "scdl-vol" || e.key === "scdl-mute") { vol.v = Number(localStorage.getItem("scdl-vol") ?? 100); vol.mute = localStorage.getItem("scdl-mute") === "1"; drawVolume(); } });       // another tab
+drawVolume();
+
 function beep(hostile) {
   if (!S || !S.settings.alert_sound) return;
   try {
@@ -176,7 +219,7 @@ function beep(hostile) {
     o.type = "square"; o.frequency.value = hostile ? 880 : 620;
     g.gain.setValueAtTime(0.06, audioCtx.currentTime);
     g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.35);
-    o.connect(g).connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.36);
+    o.connect(g).connect(speaker(audioCtx)); o.start(); o.stop(audioCtx.currentTime + 0.36);
   } catch (_) { /* audio blocked until user interacts */ }
 }
 function onAlert(it) {
@@ -292,7 +335,7 @@ function chime(good) {
     o.type = "sine"; o.frequency.setValueAtTime(good ? 660 : 520, audioCtx.currentTime);
     o.frequency.linearRampToValueAtTime(good ? 990 : 390, audioCtx.currentTime + 0.18);
     g.gain.setValueAtTime(0.05, audioCtx.currentTime); g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.3);
-    o.connect(g).connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.31);
+    o.connect(g).connect(speaker(audioCtx)); o.start(); o.stop(audioCtx.currentTime + 0.31);
   } catch (_) { /* audio blocked until the page is clicked once */ }
 }
 function notice(text, sev = "info") {
@@ -305,7 +348,7 @@ function notice(text, sev = "info") {
 function say(text) {
   if (!S || !S.settings.tm_voice) return;
   if (shipSay(text) || !window.speechSynthesis) return;            // in your ship's voice, when it has one (shipvoice.js)
-  try { const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; speechSynthesis.speak(u); } catch (_) { /* no voices */ }
+  try { const u = new SpeechSynthesisUtterance(text); u.rate = 1.05; u.volume = Math.min(1, volGain()); speechSynthesis.speak(u); } catch (_) { /* no voices */ }
 }
 // Ground proximity, like an aircraft's GPWS: time to impact = height above the ground / sink rate. 2 = PULL UP,
 // 1 = TERRAIN, 0 = clear. Quiet when landed, in quantum, with no ground reading, or on a gear-down landing approach.
