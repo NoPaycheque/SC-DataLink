@@ -15,7 +15,7 @@ Open **Planets** and pick a planet or moon.
 - **Numbered circles** are the emptiest areas: the points farthest from anywhere you've been. *Where to look next* gives the
   way there as distance and heading, from a named place and from you.
 - **What you can mine** lists the ores. On Nyx I it also says on which ground: copper in the desert, gold in the mountains.
-- **Notes:** click the map to leave one. A rock you scan is added by itself while the app knows where you are.
+- **Notes:** pick the **Note** tool on the map and click a spot. With **Move** you drag the map and click places. A rock you scan is added by itself while the app knows where you are.
 - **Light:** how long it stays light or dark at every place, and where you are (also on the Overview).
 
 **How does it know where I am?** The game doesn't tell apps where on a planet you are, only the name of the place, your heading

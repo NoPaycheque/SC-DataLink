@@ -1,7 +1,7 @@
 // The Planets tab (docs/planets.md): a map of each planet and moon with where you've been and where you haven't, day and night.
 // A plain script after work.js. Everything is worked out by the app (/api/planets, app/planets.py) and stays on this PC.
 "use strict";
-let pl = null, plAt = 0, plTurn = 0, plSel = null, plDrag = null;
+let pl = null, plAt = 0, plTurn = 0, plSel = null, plSpot = null, plDrag = null, plTool = "move";       // plSel: the place picked, by id. plSpot: [lat, lon] for a note
 const plv = { body: localStorage.getItem("scdl-pl-body") || "", box: null, show: localStorage.getItem("scdl-pl-show") || "open", q: "" };
 const PL_KIND = { city: "City", outpost: "Outpost", settlement: "Settlement", place: "Place", mining: "Mining site", science: "Science site", security: "Security post", farm: "Farm", logistics: "Depot", construction: "Building site", terraformer: "Terraformer" };
 const kmT = (k) => (k == null ? "" : k >= 100 ? `${fmtN(Math.round(k))} km` : `${Math.round(k)} km`);
@@ -17,7 +17,7 @@ async function loadPlanets(body) {
   if (!d || !d.bodies) { html("#pl-list", `<p class="bad-text">The planet data couldn't load.</p>`); return; }
   const changed = !pl || !pl.body || !d.body || pl.body.id !== d.body.id;
   pl = d;
-  if (changed) { plv.box = null; plSel = null; }
+  if (changed) { plv.box = null; plSel = plSpot = null; }
   if (d.body) { plv.body = d.body.id; localStorage.setItem("scdl-pl-body", d.body.id); }
   drawPlanets();
 }
@@ -43,7 +43,7 @@ function drawPlanets() {
     : `<div class="empty">${b.gas ? "There's no ground to explore here." : "Go somewhere here first, then the emptiest areas show up."}</div>`);
   html("#pl-ores", b.ores.length ? plOres(b.ores) : `<div class="empty">No mining data for this one.</div>`);
   html("#pl-notes", b.notes.length ? b.notes.map((n, i) => ({ ...n, i })).reverse().slice(0, 40).map((n) => `<div class="pl-note"><span class="grow" data-note="${n.i}">${n.k === "rock" ? "&#9670; " : ""}${esc(n.text)} <span class="muted small">${dLocal(n.t * 1000)}</span></span><button class="small-btn ghost" data-pl="unnote" data-i="${n.i}" aria-label="Remove this note">✕</button></div>`).join("")
-    : `<div class="empty">Click the map to leave a note. Rocks you scan are added by themselves while the app knows where you are.</div>`);
+    : `<div class="empty">Pick the note tool on the map to leave one. Rocks you scan are added by themselves while the app knows where you are.</div>`);
   $("#pl-src").textContent = `Places and rotation: StarOrg Tools, Citizen Navigator and the Star Citizen Wiki, game ${pl.version}. The game never tells an app where on a planet you are, so your track is worked out from heading and speed between named places. Rovers and walking aren't tracked: the game sends no speed for them.`;
   drawPlList(); drawPlMap();
 }
@@ -87,10 +87,11 @@ function drawPlMap() {
   const you = me ? `<ellipse class="pl-off" cx="${me[1]}" cy="${-me[0]}" rx="${Math.min(170, off / Math.max(0.1, Math.cos(me[0] / 57.3)))}" ry="${off}"/><circle class="pl-you" cx="${me[1]}" cy="${-me[0]}" r="${1.8 * k}"/>` : "";
   const reg = b.regions.map((r) => `<text class="pl-r" x="${r[3]}" y="${-r[2]}" font-size="${5 * Math.max(0.35, z)}" text-anchor="middle">${esc(r[0].toUpperCase())}<tspan x="${r[3]}" dy="1.2em">${esc(r[1])}</tspan></text>`).join("");
   html("#pl-map", `<svg viewBox="${V.join(" ")}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Map of ${esc(b.n)}"><rect class="pl-ground" x="-180" y="-90" width="360" height="180"/><g class="pl-lines" stroke-width="${0.25 * z}">${lines}</g><g class="pl-cells">${cells}</g>
-    ${b.sun ? `<path class="pl-night" d="${plNight(b.sun)}"/>` : ""}${reg}${gaps}${dots}${notes}${you}${plSel && plSel.at ? `<circle class="pl-pick" cx="${plSel.at[1]}" cy="${-plSel.at[0]}" r="${1.6 * k}"/>` : ""}</svg>`);
-  const s = plSel && plSel.at ? null : b.places.find((p) => p.id === plSel);
+    ${b.sun ? `<path class="pl-night" d="${plNight(b.sun)}"/>` : ""}${reg}${gaps}${dots}${notes}${you}${plSpot ? `<circle class="pl-pick" cx="${plSpot[1]}" cy="${-plSpot[0]}" r="${1.6 * k}"/>` : ""}</svg>`);
+  const s = b.places.find((p) => p.id === plSel);
+  if (plSpot && $("#pl-noteform")) return;                 // you're typing a note: leave the box alone
   html("#pl-sel", s ? `<b>${esc(s.n)}</b> <span class="muted">${esc(PL_KIND[s.k] || s.k)}</span> · ${s.x ? `visited ${s.x} time${s.x > 1 ? "s" : ""}, last ${dLocal(s.last * 1000)}` : "not visited"}${s.sun ? ` · ${s.sun.clock} there, ${sunT(s.sun)}` : ""}${me ? ` · ${kmT(plKm(me, s.at))} away` : ""}`
-    : plSel && plSel.at ? `<form class="row" id="pl-noteform"><label class="grow">Note here <input type="text" id="pl-notetext" maxlength="120" placeholder="copper everywhere, landing is flat"></label><button class="primary small-btn">Save</button></form>` : `<span class="muted">Scroll to zoom, drag to move. Bright squares: ground you've flown over low. Filled dots: places you've been. Numbered circles: the emptiest areas.</span>`);
+    : plSpot ? `<form class="row" id="pl-noteform"><label class="grow">Note here <input type="text" id="pl-notetext" maxlength="120" placeholder="copper everywhere, landing is flat"></label><button class="primary small-btn">Save</button><button type="button" class="small-btn ghost" data-pl="nonote">Cancel</button></form>` : `<span class="muted">${plTool === "note" ? "Click the spot your note is about." : "Drag to move, scroll to zoom, click a place to pick it."} Bright squares: ground you've flown over low. Filled dots: places you've been. Numbered circles: the emptiest areas.</span>`);
 }
 function plZoom(f, x, y) {
   const V = plv.box, w = Math.max(6, Math.min(360, V[2] * f)), h = w / 2, cx = x ?? V[0] + V[2] / 2, cy = y ?? V[1] + V[3] / 2;
@@ -102,30 +103,43 @@ function plPoint(e) {
   const m = $("#pl-map svg"), p = m.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
   const q = p.matrixTransform(m.getScreenCTM().inverse()); return [q.x, q.y];
 }
+// Brings a point into view: the map only moves when it's outside, and never further than needed.
+function plShow(at) {
+  const [x, y, w, h] = plv.box, m = w * 0.08, into = (v, lo, len) => (v < lo + m ? v - m : v > lo + len - m ? v - len + m : lo);
+  plv.box = plClamp([into(at[1], x, w), into(-at[0], y, h), w, h]);
+}
+function plSetTool(t) {
+  plTool = t; if (t === "move") plSpot = null;
+  $$("[data-pltool]").forEach((b) => { b.classList.toggle("on", b.dataset.pltool === t); b.setAttribute("aria-pressed", String(b.dataset.pltool === t)); });
+  $("#pl-map").dataset.tool = t;
+  if (pl && pl.body) { html("#pl-sel", ""); drawPlMap(); }
+}
 function plFocus(at, w = 60) { const v = Math.min(plv.box[2], w); plv.box = plClamp([at[1] - v / 2, -at[0] - v / 4, v, v / 2]); }
 
 if (!PHONE) {
   const box = $("#pl-map");
   box.addEventListener("wheel", (e) => { if (!pl || !pl.body) return; e.preventDefault(); const [x, y] = plPoint(e); plZoom(e.deltaY > 0 ? 1.25 : 0.8, x, y); }, { passive: false });
-  box.addEventListener("pointerdown", (e) => { if (!pl || !pl.body || e.button) return; plDrag = { x: e.clientX, y: e.clientY, box: [...plv.box], moved: false, el: e.target }; box.setPointerCapture(e.pointerId); });
+  box.addEventListener("pointerdown", (e) => { if (!pl || !pl.body || e.button) return; e.preventDefault(); plDrag = { x: e.clientX, y: e.clientY, box: [...plv.box], moved: false, el: e.target }; box.setPointerCapture(e.pointerId); });
   box.addEventListener("pointermove", (e) => {
     if (!plDrag) return;
     const dx = e.clientX - plDrag.x, dy = e.clientY - plDrag.y;
     if (!plDrag.moved && Math.hypot(dx, dy) < 5) return;
-    plDrag.moved = true;
+    plDrag.moved = true; box.classList.add("moving");
     const f = plDrag.box[2] / box.clientWidth;
     plv.box = plClamp([plDrag.box[0] - dx * f, plDrag.box[1] - dy * f, plDrag.box[2], plDrag.box[3]]); drawPlMap();
   });
   box.addEventListener("pointerup", (e) => {
-    const d = plDrag; plDrag = null;
+    const d = plDrag; plDrag = null; box.classList.remove("moving");
     if (!d || d.moved) return;
+    if (plTool === "note") {
+      const [x, y] = plPoint(e); if (Math.abs(x) > 180 || Math.abs(y) > 90) return;
+      plSel = null; plSpot = [-y, x]; drawPlList(); drawPlMap(); $("#pl-notetext").focus();
+      return;
+    }
     const p = d.el.closest("[data-place]");
-    if (p) plSel = p.dataset.place;
-    else { const [x, y] = plPoint(e); if (Math.abs(x) > 180 || Math.abs(y) > 90) return; plSel = { at: [-y, x] }; }
-    drawPlList(); drawPlMap();
-    if (plSel.at) $("#pl-notetext").focus();
+    plSel = p ? p.dataset.place : null; drawPlList(); drawPlMap();
   });
-  box.addEventListener("pointercancel", () => { plDrag = null; });
+  box.addEventListener("pointercancel", () => { plDrag = null; box.classList.remove("moving"); });
   $("#pl-pick").onchange = (e) => loadPlanets(e.target.value);
   $("#pl-track").onchange = async (e) => { await saveSettings({ planet_track: e.target.checked }); loadPlanets(); };
   $("#pl-q").oninput = (e) => { plv.q = e.target.value; drawPlList(); };
@@ -138,22 +152,24 @@ if (!PHONE) {
   $("#tab-planets").addEventListener("submit", async (e) => {
     if (e.target.id !== "pl-noteform") return;
     e.preventDefault();
-    const r = await post("/api/planets", { do: "note", body: pl.body.id, lat: plSel.at[0], lon: plSel.at[1], text: $("#pl-notetext").value });
-    if (r && r.ok) { plSel = null; loadPlanets(); }
+    const r = await post("/api/planets", { do: "note", body: pl.body.id, lat: plSpot[0], lon: plSpot[1], text: $("#pl-notetext").value });
+    if (r && r.ok) { plSetTool("move"); loadPlanets(); }
   });
   $("#tab-planets").addEventListener("click", async (e) => {
     const t = e.target, c = t.closest("[data-plshow]"), k = t.dataset.pl;
     if (c) { plv.show = c.dataset.plshow; localStorage.setItem("scdl-pl-show", plv.show); drawPlList(); return; }
     if (k === "in" || k === "out") { plZoom(k === "in" ? 0.6 : 1.7); return; }
     if (k === "fit") { plv.box = null; drawPlMap(); return; }
+    if (k === "nonote") { plSetTool("move"); return; }
+    if (t.closest("[data-pltool]")) { plSetTool(t.closest("[data-pltool]").dataset.pltool); return; }
     if (k === "go") { loadPlanets(pl.now_on); return; }
     if (k === "unnote") { await post("/api/planets", { do: "unnote", body: pl.body.id, i: +t.dataset.i }); loadPlanets(); return; }
     if (k === "forget") { if (confirm(`Clear your ${pl.body.n} map? The places in your logs stay.`)) { await post("/api/planets", { do: "forget", body: pl.body.id }); loadPlanets(); } return; }
     if (t.closest("#pl-map")) return;
     const r = t.closest("[data-place]"), g = t.closest("[data-gap]"), n = t.closest("[data-note]");
-    if (r) { plSel = r.dataset.place; plFocus(pl.body.places.find((p) => p.id === plSel).at, 120); drawPlList(); drawPlMap(); }
-    else if (g) { plFocus(pl.body.gaps[+g.dataset.gap].at, 120); drawPlMap(); }
-    else if (n) { plFocus(pl.body.notes[+n.dataset.note].at); drawPlMap(); }
+    if (r) { plSel = r.dataset.place; plSpot = null; plShow(pl.body.places.find((p) => p.id === plSel).at); drawPlList(); drawPlMap(); }
+    else if (g) { plShow(pl.body.gaps[+g.dataset.gap].at); drawPlMap(); }
+    else if (n) { plShow(pl.body.notes[+n.dataset.note].at); drawPlMap(); }
   });
 }
 
