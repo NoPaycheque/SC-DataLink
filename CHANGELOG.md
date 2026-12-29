@@ -6,7 +6,7 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 ## [0.29.0] - 2026-12-25
 ### Added
-- **Search in long dropdowns:** ships, places, planets, ores, blueprint kinds and every other list with more than five entries. Click it and type a few letters: `arcl3` finds ARC-L3. Lists in Settings stay as they were.
+- **Long dropdowns are search fields now,** like the ship finder in the Shipyard: ships, places, planets, ores, blueprint kinds and every other list with more than five entries. Click and type a few letters: `arcl3` finds ARC-L3. Lists in Settings stay as they were.
 - **Settings > General, tidied up:** sections on the left, one setting per line, and a box to find a setting by name.
   - **Why:** it had grown into one long page of tick boxes in no order.
 - **Volume in the top bar:** a slider, quieter and louder buttons, and mute. It only changes SC DataLink's own voices and sounds, not your browser or your PC. It goes up to 150% for when the game is loud.

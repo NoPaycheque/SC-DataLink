@@ -634,11 +634,17 @@ label.set { cursor: pointer; }
 }
 @media (max-width: 560px) { div.set { flex-wrap: wrap; } .set > .row { justify-content: flex-start; } .set select { max-width: 100%; } }
 
-/* A long dropdown opens this list with a search box instead (picker.js) */
-.picker { position: fixed; z-index: 40; display: flex; flex-direction: column; background: var(--surface); color: var(--text); border: 1px solid var(--accent);
-  border-radius: var(--radius-s); box-shadow: 0 10px 30px #0007; overflow: hidden; }
-.picker input { margin: 8px; }
-.picker-list { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--text-2) transparent; overscroll-behavior: contain; padding-bottom: 6px; }
+/* A long dropdown is a search field with this list under it (picker.js) */
+.pick-src { display: none !important; }
+input.pick-in { width: 230px; max-width: 100%; text-overflow: ellipsis; padding-right: 30px !important; cursor: pointer; background-repeat: no-repeat;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-2) 50%), linear-gradient(135deg, var(--text-2) 50%, transparent 50%);
+  background-size: 5px 5px; background-position: right 15px center, right 10px center; }
+.pick-in[aria-expanded=true] { cursor: text; }
+.q-two input.pick-in, #q-start-pick, #q-form input.pick-in, .q-leg input.pick-in { width: 100%; }
+.mfd-top input.pick-in { flex: 1; width: 0; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; }
+.pl-head input.pick-in { width: min(300px, 100%); } #mine-place-pick { width: 300px; } #sy-builds-pick { width: 240px; padding-block: 8px; }
+.picker { position: fixed; z-index: 40; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--text-2) transparent;
+  background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-s); box-shadow: 0 10px 30px #0008; padding: 4px 0 6px; }
 .picker-g { padding: 8px 12px 3px; font-size: 12px; font-weight: 600; color: var(--text-2); }
 .picker-o { padding: 6px 12px; cursor: pointer; overflow-wrap: anywhere; min-height: 1.5em; }
 .picker-o.on { background: color-mix(in srgb, var(--accent) 20%, transparent); }
@@ -721,7 +727,7 @@ ul.plain { margin: 4px 0; padding-left: 18px; }
 .q-grid > div > .card, .q-side > .card { margin-bottom: 14px; }
 .q-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 0 14px; align-items: start; }
 .q-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.q-two label, #tab-quantum .form > label { display: grid; gap: 4px; align-items: start; }
+.q-two label, #tab-quantum .form > label { display: grid; gap: 4px; align-items: start; justify-content: stretch; }
 .q-two select, #q-start, #q-form select { width: 100%; min-width: 0; }
 .q-modes { margin: 14px 0 10px; }
 .q-mapcard { position: relative; padding: 0; overflow: hidden; }
