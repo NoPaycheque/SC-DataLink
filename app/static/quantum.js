@@ -62,7 +62,7 @@ function drawQuantum() {
   html("#q-zones", Q.zones.map((z, i) => `<div class="q-zone ${z.system === qp.system ? "" : "far"}" data-z="${i}"><label class="toggle"><input type="checkbox" data-zf="on" ${z.on ? "checked" : ""}> ${esc(z.name)} <span class="muted small">${esc(z.system)}</span></label>
       <span class="nowrap"><input type="number" min="0.1" max="50" step="0.5" data-zf="r" value="${z.r}" aria-label="Radius of ${esc(z.name)} in Gm"> Gm <button class="small-btn ghost" data-q="zdel" aria-label="Remove ${esc(z.name)}">✕</button></span></div>`).join("") || `<p class="small muted">None.</p>`);
   html("#q-spots", spots.length ? spots.map((p) => `<div class="q-zone" data-s="${p.i}"><span>${esc(p.name)} <span class="muted small">${p.x.toFixed(1)}, ${p.y.toFixed(1)}</span></span><button class="small-btn ghost" data-q="sdel" aria-label="Remove ${esc(p.name)}">✕</button></div>`).join("") : `<p class="small muted">None in ${esc(qp.system)} yet. Plan a stop, name it and save it.</p>`);
-  $("#q-src").textContent = `Positions: Star Citizen Wiki, game ${Q.game_version}. Ships: stock quantum drive and tank. Only places your starmap shows are used.`;
+  $("#q-src").textContent = `Positions: Star Citizen Wiki, game ${Q.game_version}. Ships: stock quantum drive and tank, or what your own jumps used. Only places your starmap shows are used.`;
   drawResults(); drawMap(); drawGuide(); drawDrops();
 }
 function qStart() {

@@ -38,11 +38,13 @@
   <span class="nav-g">Plan</span>
   <button data-tab="shipyard">Shipyard</button>
   <button data-tab="quantum">Quantum</button>
+  <button data-tab="planets">Planets</button>
   <button data-tab="industry">Industry</button>
   <button data-tab="mining">Mining</button>
   <button data-tab="blueprints">Blueprints</button>
   <span class="nav-g">You</span>
   <button data-tab="career">Career</button>
+  <button data-tab="standing">Reputation</button>
   <button data-tab="economy">Economy</button>
   <button data-tab="servers">Servers <span class="badge" id="srv-badge"></span></button>
   <button data-tab="group">Group <span class="badge" id="group-badge"></span></button>
@@ -415,6 +417,27 @@
     <p class="muted small" id="q-src"></p>
   </section>
 
+  <!-- PLANETS: where you've been and where you haven't (planets.js, app/planets.py) -->
+  <section id="tab-planets" class="tab">
+    <div class="pl-head"><select id="pl-pick" aria-label="Planet or moon"></select><label class="toggle"><input type="checkbox" id="pl-track"> fill in while I fly</label><span class="small" id="pl-now"></span></div>
+    <div class="pl-grid"><div>
+      <div class="card q-mapcard"><div id="pl-map"></div><div class="q-zoom"><button data-pl="in" title="Zoom in" aria-label="Zoom in">+</button><button data-pl="out" title="Zoom out" aria-label="Zoom out">&minus;</button><button data-pl="fit" title="Whole map" aria-label="Whole map">&#x2922;</button></div><div id="pl-sel" class="small"></div></div>
+      <div class="tiles" id="pl-tiles"></div>
+      <div class="card"><div class="card-head"><h2>Places</h2><span class="row"><span class="chips" id="pl-show"></span><input type="search" id="pl-q" placeholder="Search places..."></span></div><table class="tbl" id="pl-places"></table></div></div>
+    <div><div class="card"><div class="card-head"><h2>Where to look next</h2></div><div id="pl-gaps"></div></div>
+      <div class="card"><div class="card-head"><h2>What you can mine</h2></div><div id="pl-ores"></div></div>
+      <div class="card"><div class="card-head"><h2>Tell it exactly where you are</h2></div><p class="small muted" style="margin-top:0">Type <code>/showlocation</code> in the game's chat, then paste here. The game puts your position on the clipboard.</p>
+        <form class="row" id="pl-paste"><input type="text" id="pl-loc" placeholder="Coordinates: x:... y:... z:..." class="grow" aria-label="What /showlocation copied"><button class="primary small-btn">Place me</button></form></div>
+      <div class="card"><div class="card-head"><h2>Notes</h2><button class="small-btn ghost" data-pl="forget">Clear this map</button></div><div id="pl-notes"></div></div></div></div>
+    <p class="muted small" id="pl-src"></p>
+  </section>
+
+  <!-- REPUTATION: guild ranks and what raises them (standing.js, app/standing.py) -->
+  <section id="tab-standing" class="tab">
+    <div class="card"><div class="card-head"><h2>Your standing</h2><span class="row"><label class="toggle"><input type="checkbox" id="sta-all"> show all</label><input type="search" id="sta-q" placeholder="Search factions or contracts..."></span></div><div id="sta-list"></div></div>
+    <p class="muted small" id="sta-src"></p>
+  </section>
+
   <!-- INDUSTRY: hauling, trade, timers, items, re-gearing, rocks (work.js, app/industry.py) -->
   <section id="tab-industry" class="tab">
     <datalist id="place-list"></datalist>
@@ -435,7 +458,9 @@
       <form class="row trade-form" id="trade-form"><label>Hold <input id="tr-scu" type="number" min="1" value="46" style="width:80px"> SCU</label><label>Money <input id="tr-budget" type="number" min="0" placeholder="no limit" style="width:120px"></label>
         <label>Buy in <select id="tr-sys"><option value="">Any system</option></select></label><label>Starting at <input id="tr-start" type="text" list="place-list" placeholder="anywhere"></label>
         <label class="toggle"><input id="tr-same" type="checkbox"> stay in one system</label><label class="toggle"><input id="tr-ill" type="checkbox"> include illegal goods</label><button class="primary">Find runs</button></form>
-      <p class="small muted" id="trade-msg"></p><table class="tbl" id="trade-list"></table></div></div>
+      <div class="chips" id="trade-mode" style="margin:10px 0"><button class="chip on" data-tm="one">One way</button><button class="chip" data-tm="round">There and back</button></div>
+      <p class="small muted" id="trade-msg"></p><table class="tbl" id="trade-list"></table></div>
+      <div class="card"><div class="card-head"><h2>What your runs earned</h2></div><div id="runs-sum"></div><table class="tbl" id="runs-list"></table></div></div>
     <div data-sub-of="industry" data-sub-name="timers" hidden><div class="halves"><div class="card half-main"><div class="card-head"><h2>Timers</h2></div><table class="tbl" id="timer-list"></table></div>
       <aside class="half-side"><div class="card"><div class="card-head"><h2>New timer</h2></div><form class="form" id="timer-add">
         <label>For <select id="ti-kind"><option value="refinery">Refinery job</option><option value="rental">Ship rental</option><option value="other">Something else</option></select></label>
@@ -465,6 +490,7 @@
       <div class="card"><div class="card-head"><h2>Crashes and lost connections</h2></div><div id="prob-list"></div></div></div>
   </section>
   <section id="tab-blueprints" class="tab">
+    <div class="card" id="cp-card"><div class="card-head"><h2>What I want to make</h2><span class="row"><label>Mine in <select id="cp-sys"><option value="">any system</option><option>Stanton</option><option>Pyro</option><option>Nyx</option></select></label><button class="small-btn ghost" id="cp-clear">Clear</button></span></div><div id="cp-body"></div></div>
     <div class="card">
       <div class="card-head"><h2>Collection</h2><span class="muted small" id="bk-n"></span></div>
       <div id="bk-sum" class="small"></div>
@@ -737,8 +763,13 @@
             <span class="muted small">takes one screenshot now and reads it - result shows on the Combat tab</span></div>
           <label>Keep last N session log folders <input type="number" id="set-keep" min="1" max="200"></label>
           <label>Dashboard port (restart app to apply) <input type="number" id="set-port" min="1024" max="65535"></label>
+          <label class="toggle"><input type="checkbox" id="set-mem"> warn me before the game runs out of memory</label>
           <div class="row"><button id="open-session">Open session logs</button><button id="open-data">Open data folder</button></div>        </div>
       </div>
+      <div class="card" id="bu-card"><div class="card-head"><h2>Backup</h2></div>
+        <p class="small muted" style="margin-top:0">Your settings, voices, looks, builds, maps, notes and records in one file. Passwords, your group code and paired phones are left out.</p>
+        <div class="row"><button class="primary" id="bu-make">Back up now</button><button id="bu-open">Open the backup folder</button></div><div id="bu-list" style="margin-top:12px"></div>
+        <p class="small muted">On a new PC, put the file in the backup folder there, then restore it here.</p></div>
     </div>
     <div class="card" id="tm-settings">
       <div class="card-head"><h2>Game telemetry (Star Citizen 5.0+)</h2><span class="muted small" id="tm-set-status"></span></div>
@@ -953,6 +984,8 @@
 <script src="/static/app.js"></script>
 <script src="/static/live.js"></script>
 <script src="/static/work.js"></script>
+<script src="/static/planets.js"></script>
+<script src="/static/standing.js"></script>
 <script src="/static/quantum.js"></script>
 <script src="/static/drops.js"></script>
 <script src="/static/shipvoice.js"></script>

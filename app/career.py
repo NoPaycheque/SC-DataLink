@@ -73,8 +73,10 @@ class CareerBuilder:
         self.deaths: list[dict] = []
         self.problems: list[dict] = []
         self.blueprints: list[list] = []
+        self.done: list[list] = []                     # finished contracts, for your standing (standing.py)
+        self._defs: dict[str, tuple] = {}
         self.place = self.ship = self.server = None
-        self.joined = None
+        self.joined = self._downed = None
 
     def feed(self, ev: dict):
         t, ts = ev["type"], ev.get("ts")
@@ -87,8 +89,12 @@ class CareerBuilder:
             if key:
                 self.c["contracts_" + key] += 1
             if key == "done":
+                code, cid = self._defs.get(ev.get("mission_id") or "", ("", ""))
+                self.done.append([ts, ev["name"], code, cid, ev.get("rep") or 0])
                 self.c["rep"] += ev.get("rep") or 0
                 self.givers[ev["name"].split(":")[0].split(" - ")[0][:48]] += 1
+        elif t == "contract_def":
+            self._defs[ev["mission_id"]] = (ev["code"], ev["def"])
         elif t == "qt" and ev["stage"] == "arrive":
             self.c["jumps"] += 1
         elif t == "inv_place":
@@ -97,7 +103,9 @@ class CareerBuilder:
         elif t == "vehicle_release" or t == "qt":
             self.ship = ev.get("ship") or self.ship
         elif t == "downed":
-            self.c["downed"] += 1
+            if self._downed is None or ts_epoch(ts) - self._downed > 135:       # the notice comes twice, 2 minutes apart
+                self.c["downed"] += 1
+            self._downed = ts_epoch(ts)
         elif t == "actor_dead":
             self.c["deaths"] += 1
             self.deaths.append({"ts": ts, "place": self.place, "ship": self.ship})
@@ -121,7 +129,7 @@ class CareerBuilder:
 
     def result(self) -> dict:
         return {"first": self.first, "last": self.last, "c": dict(self.c), "places": dict(self.places),
-                "givers": dict(self.givers), "deaths": self.deaths[-60:], "problems": self.problems[-60:], "blueprints": self.blueprints}
+                "givers": dict(self.givers), "deaths": self.deaths[-60:], "problems": self.problems[-60:], "blueprints": self.blueprints, "done": self.done}
 
 
 def merge_career(chunks: list[dict], visits: list[dict], ships: list[dict], place_name) -> dict:

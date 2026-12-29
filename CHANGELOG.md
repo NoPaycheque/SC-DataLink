@@ -6,6 +6,17 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 ## [0.29.0] - 2026-12-25
 ### Added
+- **Planet maps** (new Planets tab): every planet and moon with the places you've been, the ground you've flown over, and the emptiest areas to look at next with distance and heading. It also lists what you can mine there. Your old logs fill in the places at once. *Fill in while I fly* adds the ground (off by default, this PC only).
+  - The game never tells an app where on a planet you are. Your track is worked out from heading and speed between named places, and corrected at each one. Paste `/showlocation` to place yourself exactly.
+  - **Why:** when you're mining or exploring, you want to know where you haven't looked yet.
+- **Reputation** (new tab): your rank with the 5.0 guilds and every faction, what the next rank needs, and the contracts you can take now that pay the most. Counted from your logs, so it's "at least"; type in the real number and it counts on.
+- **Sunrise and sunset:** how long it stays light where you are, and at every place on the planet maps.
+- **Memory warning:** 5.0 can use more than 55 GB, and grows. You're told before memory runs out, so you can restart somewhere safe.
+- **What I want to make** (Blueprints): pick blueprints, get the materials added up and the fewest places to mine them.
+- **Trade there and back,** and what your own cargo runs really earned.
+- **Quantum range from your own jumps,** and a warning when a jump is longer than your tank.
+- **Backup:** settings, voices, looks, maps and records in one file, without passwords.
+- **Nyx I in the mining data,** with the ground each ore is on. Its rocks give half the usual signature, so nothing there was recognised before.
 - **A new look, and seven more to choose from** (Settings > General > Look). The menu moved to the left side and is grouped (Fly, Plan, You, App), text is larger, tables fill their cards. Pick **Tactical**, **Bridge** (calm, rounded), **Cockpit** (grey metal, dark screens, real keys), **Racer** (petrol, pale blue, an orange stripe), **Velvet** (deep wine, thin type), **Phosphor** (green terminal), **Glass** or **Ledger** (made for reading). Each works in Dark, OLED and Light.
 - **Make your own look.** *Make my own look* gives you a commented CSS file. [docs/themes.md](docs/themes.md) explains every setting. A look someone sends you can't load anything from the internet.
 - **Quantum tab: plan stops in empty space.** Click a spot on the map and get "jump toward ARC-L3, stop with 23.3 Gm left, jump toward CRU-L5, stop with 8.4 Gm left", always with the fewest jumps that get there. It also finds **ways around trouble**, also through the gateways to another system, that stay out of areas you mark and arrive off the lines people usually wait on, and **quiet spots** far from everything. *Guide me* counts you down to each stop from the game's telemetry and corrects the next jump if you stopped a little early or late. Name and save your spots.
@@ -63,6 +74,13 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
   - **Why:** the voice studio renders while you're not playing, and the timer could close the app in the middle of it. The timer was there so old versions didn't keep running. Required updates already install by themselves once the game is closed. While the app is open, your group sees you as online.
 - **Building for Linux.** `build.sh`, its page and the check on GitHub are gone. It was never supported or tested. SC DataLink is a Windows app.
 ### Fixed
+- **Finished contracts counted as zero in 5.0.** The game stopped writing "Contract Complete". Contracts, reputation, Economy and Career count again, also from old logs.
+- **Switching to NAV looked like an attack.** NAV turns the shields off. That showed "ENERGY FIRE", said "shields down", and could save a fight clip.
+- **False warnings:** thrusters during every quantum jump, and weapons whenever the guns had less than full power.
+- **The ground warning came too late on a fast dive,** because the game sends no height above ground when you're high up.
+- **Smaller ones:** objectives reading "Waves Defeated: %ls", a compass stuck in deep space, the server name vanishing after a second, and one downing counted twice.
+  - **Why:** we haven't been able to fly since 5.0 came out. Other projects found these in real sessions and wrote them down. They're credited in docs/telemetry.md.
+- **Group messages meant for someone else** were logged as a bug.
 - **Shipyard power and shields were too high on many ships.** Two power plants were simply added up (the Hammerhead showed 48, it makes 30), and spare shield generators that can't run at the same time counted as shield health.
 - **False low-fuel warning.** Some ships report an empty tank with the engines off. The app then said "0 minutes of hydrogen left" on a full ship. It now shows no reading until the engines run.
 - **Weapon names on the MFD** read "CF-227 Badger Repeater" instead of "KLWE_LaserRepeater_S2_1003628226818".

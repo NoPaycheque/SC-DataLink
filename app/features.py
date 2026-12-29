@@ -13,22 +13,29 @@ from datetime import datetime, timezone
 
 from .career import JsonLog, death_patterns, issue_draft, merge_career, ship_worth
 from .clips import Hotkey, list_videos, parse_hotkey
+from . import backup
 from .config import resource_path
+from .crafting import CraftBook, plan as craft_plan
 from .economy import summarize
 from .industry import Industry, Places, UexPrices, can_break, lots_from_contracts, plan, routes
 from .items import merge_items, place_name
 from .landings import LandingWatcher
+from .memwatch import MemoryWatch, system_memory
 from .mqtt import MqttPublisher
 from . import drops
 from .ai import AiPack, load_manifest
 from .osinfo import IS_WINDOWS
 from .parsers.common import pretty_item, ts_epoch
 from .ships import merge_ships
+from .planets import PlanetBook, PlanetData, Tracker, daylight
+from .qtrange import RangeBook
 from .quantum import CLOSE, QuantumBook, Starmap, StarmapData, after_stop, around, describe, dist, quiet, reach, system_path
 from .school import School, compare, ghost_of
 from .shipmind import VOICES, ShipMind, clean_voice, could_say, default_voice, facts, sample, utc_now
 from .shipyard import CraftData
+from .standing import Standing, StandingData
 from .studio import MOOD, Studio
+from .trades import round_trips, runs
 from .voice import VoiceControl, available, phrases_for
 
 log = logging.getLogger(__name__)
@@ -70,6 +77,13 @@ class FeatureMixin:
         self._studio_made: tuple = (None, {})
         self.mind = ShipMind(self.root / "shipmind.json", self._ship_facts, lambda r: self.broadcaster.send("ship_says", r), self._mind_config)
         self.school = School(self.root / "school.json", lambda m: self.broadcaster.send("medal", m))
+        self.planet_data = PlanetData(self.root / "planet_data.json")
+        self.planets = Tracker(self.planet_data, PlanetBook(self.root / "planet_maps.json"), lambda: bool(self.settings.get("planet_track")))
+        self.mining_ledger.on_scan = self._rock_note
+        self.standing = Standing(self.root / "standing.json", StandingData(self.root / "standing_data.json"))
+        self.craft_book = CraftBook(self.root / "craft_plan.json")
+        self.ranges = RangeBook(self.root / "qt_range.json")
+        self.mem = MemoryWatch()
         self.themes_dir = self.root / "themes"
         self.state.timers_view = self.industry.timers
 
@@ -98,6 +112,12 @@ class FeatureMixin:
             landings.feed(now, view)
             self.school.feed(now, view)
             self.mind.feed(now, view)
+            self.ranges.feed(view)
+            sh = view.get("ship")
+            full = self.ranges.full(sh.get("class")) if sh else None
+            if full and sh.get("fuel_q") is not None:
+                sh["qt_range"] = round(full * sh["fuel_q"] / 100, 1)
+            self.planets.feed(now, view)
 
     def _landing(self, rec: dict):
         before = self.landing_log.list()
@@ -393,6 +413,153 @@ class FeatureMixin:
         return {"ok": True, "routes": rows, "at": d["at"], "error": self.uex.error,
                 "systems": sorted({t[1] for t in d["terminals"].values() if t[1]})}
 
+    def trade_rounds(self, q: dict) -> dict:
+        """GET /api/trade_rounds: the best there-and-back pairs, from the same prices."""
+        d = self.uex.commodities()
+        if not d:
+            return {"ok": False, "error": self.uex.error or "no prices yet"}
+        try:
+            scu, budget = max(1, min(100000, int(float(q.get("scu") or 46)))), max(0, min(10 ** 11, int(float(q.get("budget") or 0))))
+        except (ValueError, OverflowError):
+            return {"ok": False, "error": "hold and money are numbers"}
+        return {"ok": True, "at": d["at"], "error": self.uex.error,
+                "trips": round_trips(d, scu, budget or None, q.get("system") or "", q.get("start") or "", q.get("illegal") != "1", q.get("same") == "1")}
+
+    def trade_runs(self) -> dict:
+        """GET /api/trade_runs: what your own cargo runs earned, from your logs and balance."""
+        w = self.wallet_ledger.between(0.0, float("inf"))
+        return runs(self.servers.economy_chunks(), w["readings"], self.craft_data.data.get("goods") or {}, place_name)
+
+    # ---------------------------------------------------------------- planets, standing, crafting, memory, backup
+    def _log_places(self) -> list:
+        """The storages you opened, from every log. The old logs are only added up again when there are more of them."""
+        key = self.servers.files_key()
+        if getattr(self, "_places_key", None) != key:
+            self._places_key, self._places_old = key, self._places_of_logs([f.get("career") or {} for f in list(self.servers.files.values())])
+        with self.servers.lock:
+            live = self.servers.live_career.result()
+        return self._places_old[1] + ([] if live.get("first") in self._places_old[0] else self._places_of_logs([live])[1])
+
+    @staticmethod
+    def _places_of_logs(chunks) -> tuple:
+        seen, out = set(), []
+        for c in chunks:
+            if c.get("first") and c["first"] not in seen:
+                seen.add(c["first"])
+                out += [(p, n, ts_epoch(c["last"])) for p, n in (c.get("places") or {}).items()]
+        return seen, out
+
+    def _rock_note(self, scan: dict):
+        """A rock you scanned goes on your planet map, when the app knows where you are."""
+        h = self.planets.here() if self.settings.get("planet_track") else None
+        if h and h["at"] and (h["off"] or 99) <= 25:
+            text = scan.get("rock") or "Rock"
+            if isinstance(scan.get("mass"), (int, float)):
+                text += f", {scan['mass']:,.0f} kg"
+            self.planets.note(text, time.time(), "rock")
+
+    def planets_info(self, body: str = "") -> dict:
+        """GET /api/planets?body=: every planet and moon with how much of it you've seen, and one of them in full."""
+        self.planet_data.refresh_later()
+        v = self.planets.visits(self._log_places())
+        view = self._live_view() or {}
+        now_on = self.planets.find((view.get("me") or {}).get("where") or [])[0] or self.planets.body_id
+        rows = self.planets.summary(v)
+        if body not in {r["id"] for r in rows}:
+            body = now_on or max(rows, key=lambda r: (r["seen"], r["pct"]), default={"id": ""})["id"]
+        name = (self.planet_data.data["bodies"].get(body) or {}).get("n")
+        d = self.planets.detail(body, v, time.time())
+        if d:
+            slug = self.mining_data.place_for(name)
+            d["ores"] = [{"o": x["label"], "how": x["group"], "sig": x["sig"], "ground": x.get("ground")} for x in self.mining_data.chart(slug)
+                         if x["group"] in ("Ship Mining", "Vehicle Mining", "FPS Mining")]
+        return {"on": bool(self.settings.get("planet_track")), "live": bool(view), "now_on": now_on, "version": self.planet_data.version, "bodies": rows, "body": d}
+
+    def planets_act(self, b: dict) -> dict:
+        """POST /api/planets: {do: paste | note | unnote | forget}. Turning the tracking on is a setting."""
+        do, k = b.get("do"), str(b.get("body") or "")
+        if do == "paste":
+            return self.planets.paste(str(b.get("text") or "")[:400], time.time())
+        if do == "note":
+            try:
+                at = (max(-90.0, min(90.0, float(b["lat"]))), (float(b["lon"]) + 180) % 360 - 180)
+            except (KeyError, TypeError, ValueError):
+                return {"ok": False, "error": "no spot picked"}
+            text = str(b.get("text") or "").strip()
+            return {"ok": bool(text) and self.planets.note(text, time.time(), "note", at, k)}
+        if do in ("unnote", "forget"):
+            try:
+                self.planets.forget("note" if do == "unnote" else "body", k, int(b.get("i", -1)))
+            except (TypeError, ValueError):
+                return {"ok": False}
+            return {"ok": True}
+        return {"ok": False, "error": "unknown action"}
+
+    def daylight_here(self) -> dict:
+        """GET /api/daylight: sunset or sunrise where you are. Shown on your own pages only."""
+        view = self._live_view() or {}
+        k, place = self.planets.find((view.get("me") or {}).get("where") or [])
+        if not k:
+            return {"ok": False}
+        h = self.planets.here() or {}
+        at = h.get("at") if h.get("body") == k else None
+        at = at or ((place[3], place[4]) if place else None)
+        b = self.planet_data.data["bodies"][k]
+        s = daylight(b, at, time.time()) if at else None
+        return {"ok": bool(s), "body": b["n"], "place": place[1] if place else None, **(s or {})}
+
+    def standing_info(self) -> dict:
+        """GET /api/standing"""
+        self.standing.data.refresh_later()
+        with self.servers.lock:
+            done = [d for f in self.servers.files.values() for d in (f.get("career") or {}).get("done") or []] + list(self.servers.live_career.done)
+        return self.standing.view(done)
+
+    def standing_act(self, b: dict) -> dict:
+        return {"ok": self.standing.put(str(b.get("key") or ""), b.get("value"))}
+
+    def craft_plan_info(self, q: dict) -> dict:
+        """GET /api/craft_plan?system="""
+        c = self.craft_book
+        return {**craft_plan(c.picks, c.have, self.craft_data.data.get("blueprints") or {}, self.mining_data, str(q.get("system") or "")), "picks": c.picks}
+
+    def craft_plan_act(self, b: dict) -> dict:
+        return {"ok": self.craft_book.act(b, self.craft_data.data.get("blueprints") or {})}
+
+    def watch_memory(self, sample: dict):
+        """Every sample of the game's process. Quiet in a fight: nobody can restart then anyway."""
+        if not self.settings.get("mem_watch") or getattr(self, "mem", None) is None or self.clips.fight_active:
+            return
+        text = self.mem.feed(sample["t"], sample["ram_mb"], system_memory())
+        if self.mem.info:
+            sample["mem"] = self.mem.info
+        if text:
+            self.broadcaster.send("memory", {"text": text, **(self.mem.info or {})})
+
+    def backup_act(self, b: dict) -> dict:
+        """POST /api/backup: {do: list | make | look | restore}."""
+        folder, do = self.root / "backups", b.get("do")
+        name = str(b.get("name") or "")
+        try:
+            if do == "make":
+                return {"ok": True, "name": backup.make(self.root, folder).name, "folder": str(folder)}
+            if do == "list":
+                folder.mkdir(parents=True, exist_ok=True)
+                return {"ok": True, "folder": str(folder), "files": [{"name": p.name, "mb": round(p.stat().st_size / 1e6, 1), "t": int(p.stat().st_mtime * 1000)}
+                                                                     for p in sorted(folder.glob("*.zip"), key=lambda p: -p.stat().st_mtime)[:30]]}
+            p = next((p for p in folder.glob("*.zip") if p.name == name), None)
+            if p is None:
+                return {"ok": False, "error": "That backup isn't in the folder."}
+            if do == "look":
+                return {"ok": True, **{k: v for k, v in backup.look(p).items() if k != "names"}}
+            if do == "restore":
+                backup.stage(p, self.root)
+                return {"ok": True}
+        except Exception as e:  # noqa: BLE001 - a damaged zip, no room, no rights
+            log.info("backup: %s", e)
+            return {"ok": False, "error": f"That didn't work ({e})."}
+        return {"ok": False, "error": "unknown action"}
+
     def rock_info(self, q: dict) -> dict:
         """GET /api/rock: which laser heads break a rock of this mass and resistance."""
         try:
@@ -509,7 +676,9 @@ class FeatureMixin:
         for cls, s in (d.get("ships") or {}).items():
             q = next((d["items"].get(x.get("i")) for x in s.get("slots") or [] if x["k"] == "qd"), None)
             if q and q.get("qspd"):
-                out.append({"c": cls, "n": s["n"], "speed": q["qspd"], "range": round(s["qfuel"] / q["fuel"], 1) if q.get("fuel") and s.get("qfuel") else None})
+                own = getattr(self, "ranges", None) and self.ranges.full(cls)
+                out.append({"c": cls, "n": s["n"], "speed": q["qspd"], "own": bool(own),
+                            "range": own or (round(s["qfuel"] / q["fuel"], 1) if q.get("fuel") and s.get("qfuel") else None)})
         return sorted(out, key=lambda x: x["n"])
 
     def quantum_here(self) -> dict | None:

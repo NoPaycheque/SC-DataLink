@@ -39,7 +39,7 @@ log = logging.getLogger("scdatalink.party")
 
 try:
     import websocket  # websocket-client
-    from cryptography.exceptions import InvalidSignature
+    from cryptography.exceptions import InvalidSignature, InvalidTag
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
     from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
@@ -490,7 +490,7 @@ class GroupNet(threading.Thread):
             Ed25519PublicKey.from_public_bytes(b64d(pub)).verify(b64d(inner["s"]),
                                                                  self._signed_bytes(ts, sender, body))
             payload = json.loads(body)
-        except (InvalidSignature, ValueError, KeyError, TypeError, AttributeError):
+        except (InvalidSignature, InvalidTag, ValueError, KeyError, TypeError, AttributeError):
             return                           # not for this group, tampered or forged: expected, stays quiet
                                              # (AttributeError: b64d on a non-string field of a crafted envelope)
         except Exception:

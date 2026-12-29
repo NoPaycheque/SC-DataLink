@@ -46,7 +46,8 @@ find, unless you leave one.
 ### How exact is it?
 - At 200 Mm/s, half a second is 0.1 Gm (100,000 km). Stops are planned to 0.1 Gm, and each route says how close it should
   land. Meet friends by joining their party marker, not by flying to the same numbers.
-- Time and fuel use your ship's **stock** quantum drive and tank, and leave out spooling, speeding up and slowing down.
+- Time and fuel use your ship's **stock** quantum drive and tank until you've made a jump of 3 Gm or more with the telemetry on. Then the range is
+  what your own jumps used (`app/qtrange.py`), and you're told when a jump is longer than your tank. Times leave out spooling, speeding up and slowing down.
 - A station that circles a planet moves with it, so whether the planet is in the way isn't checked for those.
 - The positions are the game's own, published by the Star Citizen Wiki. They were checked against the distances players
   report to UEX, but the planner hasn't been flown in the live game yet. Tell us if a counter starts somewhere else.

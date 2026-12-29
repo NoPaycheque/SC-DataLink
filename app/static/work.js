@@ -16,7 +16,8 @@ async function loadIndustry() {
 function renderIndustry() {
   if (Date.now() - indAt > 5000) loadIndustry(); else drawIndustry();
   const s = indSub();
-  if (s === "trade" && !trade) loadTrade();
+  if (s === "trade" && !trade) { trade = {}; loadTrades(); }
+  if (s === "trade" && !myRuns) loadRuns();
   if (s === "items" && !itemsD) loadItems();
   if (s === "gear" && !gear) loadGear(false);
 }
@@ -59,6 +60,24 @@ async function loadTrade() {
   table("#trade-list", ["Cargo", "Buy at", "Sell at", "SCU#", "You pay#", "Profit#", "Return#", "Price age"], trade.routes.map((r) => `<tr><td><b>${esc(r.item)}</b></td><td>${stop(r.from)}</td><td>${stop(r.to)}${r.jump ? ' <span class="tag warn">other system</span>' : ""}</td>
       <td class="num">${fmtN(r.scu)}</td><td class="num">${fmtN(r.cost)}</td><td class="num lv-good"><b>${fmtN(r.profit)}</b></td><td class="num">${r.roi}%</td><td class="small muted">${ago(r.at * 1000)}</td></tr>`), "Nothing fits those limits.");
 }
+let tradeMode = localStorage.getItem("scdl-trade-mode") || "one", myRuns = null;
+async function loadRounds() {
+  html("#trade-msg", "Asking UEX for prices...");
+  const q = new URLSearchParams({ scu: $("#tr-scu").value || "46", budget: $("#tr-budget").value, system: $("#tr-sys").value, start: $("#tr-start").value, same: $("#tr-same").checked ? "1" : "", illegal: $("#tr-ill").checked ? "1" : "" });
+  const d = await getJson("/api/trade_rounds?" + q);
+  if (!d || !d.ok) { html("#trade-msg", `<span class="bad-text">${esc((d && d.error) || "No answer")}</span>`); return; }
+  html("#trade-msg", `Two places that each sell what the other buys. Prices from <a href="https://uexcorp.space" target="_blank" rel="noopener noreferrer">UEX Corp</a>, fetched ${ago(d.at * 1000)}.${d.error ? ` <span class="lv-warn">${esc(d.error)}, showing the last prices.</span>` : ""}`);
+  const stop = (t) => `${esc(t[0])}<div class="small muted">${esc([t[2], t[1]].filter(Boolean).join(" · "))}</div>`, leg = (l) => `<b>${esc(l.item)}</b><div class="small muted">${fmtN(l.scu)} SCU for ${fmtN(l.cost)}, +${fmtN(l.profit)}</div>`;
+  table("#trade-list", ["Start", "Carry there", "Other end", "Carry back", "You need#", "Both ways#"], d.trips.map((r) => `<tr><td>${stop(r.from)}</td><td>${leg(r.go)}</td><td>${stop(r.to)}${r.jump ? ' <span class="tag warn">other system</span>' : ""}</td><td>${leg(r.back)}</td><td class="num">${fmtN(r.cost)}</td><td class="num lv-good"><b>${fmtN(r.profit)}</b></td></tr>`), "No pair of places pays both ways within those limits.");
+}
+const loadTrades = () => (tradeMode === "round" ? loadRounds() : loadTrade());
+async function loadRuns() {
+  const d = myRuns = await getJson("/api/trade_runs"); if (!d) return;
+  html("#runs-sum", d.runs.length || d.hold.length ? `<div class="tiles">${tileHtml("Trade profit", `<span class="priv">${fmtN(d.profit)}</span>`, `${fmtN(d.n)} run${d.n === 1 ? "" : "s"}`)}${d.per_hour != null ? tileHtml("An hour", `<span class="priv">${fmtN(d.per_hour)}</span>`, "from buying to selling") : ""}${tileHtml("Sold without buying", `<span class="priv">${fmtN(d.found)}</span>`, "mined, salvaged or found")}${d.hold.length ? tile("Not sold yet", fmtN(d.hold.reduce((a, h) => a + h.left, 0)) + " SCU", d.hold.map((h) => h.name).slice(0, 3).join(", ")) : ""}</div>
+    ${d.best.length ? `<p class="small">Best so far: ${d.best.slice(0, 3).map((b) => `<b>${esc(b.name)}</b> ${esc(b.from)} to ${esc(b.to)} (<span class="priv">${fmtN(b.profit)}</span> in ${b.n})`).join(", ")}.</p>` : ""}` : "");
+  table("#runs-list", ["When", "Cargo", "SCU#", "From", "To", "Paid#", "Sold for#", "Profit#"], d.runs.map((r) => `<tr><td class="small">${dLocal(r.ts)}</td><td>${esc(r.name)}${r.sure ? "" : ' <span class="tag" title="The game logs what you asked the counter for, not its answer, and your balance wasn\'t read around then">unconfirmed</span>'}</td><td class="num">${fmtN(r.scu)}</td><td class="small">${esc(r.from || "-")}</td><td class="small">${esc(r.to || "-")}</td>
+      <td class="num priv">${r.cost == null ? "-" : fmtN(r.cost)}</td><td class="num priv">${fmtN(r.sold)}</td><td class="num priv ${r.profit == null ? "muted" : r.profit < 0 ? "lv-bad" : "lv-good"}">${r.profit == null ? "found" : fmtN(r.profit)}</td></tr>`), "Buy and sell cargo at a commodity counter and your runs show up here.");
+}
 async function loadItems() { html("#items-note", "Reading your logs..."); itemsD = await getJson("/api/items"); drawItems(); }
 function drawItems() {
   const d = itemsD; if (!d) return;
@@ -98,7 +117,10 @@ $("#timer-add").onsubmit = async (e) => {
 };
 $("#timer-list").addEventListener("click", async (e) => { const id = e.target.dataset.tdel; if (id && await indAct({ action: "timer_del", id })) { S.timers = ind.timers; drawIndustry(); } });
 $("#goal-amt").onchange = (e) => indAct({ action: "goal", amount: e.target.value });
-$("#trade-form").onsubmit = (e) => { e.preventDefault(); loadTrade(); };
+$("#trade-form").onsubmit = (e) => { e.preventDefault(); loadTrades(); loadRuns(); };
+const tradeChips = () => $$("[data-tm]").forEach((b) => b.classList.toggle("on", b.dataset.tm === tradeMode));
+$("#trade-mode").onclick = (e) => { const m = e.target.dataset.tm; if (!m) return; tradeMode = m; localStorage.setItem("scdl-trade-mode", m); tradeChips(); html("#trade-list", ""); loadTrades(); };
+tradeChips();
 $("#items-q").oninput = drawItems;
 $("#items-wipe").onclick = async () => { await indAct({ action: "items_since", now: !(itemsD && itemsD.since) }); await loadItems(); };
 $("#gear-prices").onclick = () => loadGear(true);
@@ -178,6 +200,7 @@ async function loadCraft() {
 }
 function bpOwned() { return new Set((S.blueprints.all || []).map((b) => b.name.toLowerCase())); }
 function renderBpBook() {
+  if (!cplan) loadCraftPlan();
   if (!craft) { loadCraft(); return; }
   const own = bpOwned(), q = $("#bk-q").value.trim().toLowerCase(), t = $("#bk-type").value, show = $("#bk-show").value;
   const types = {};
@@ -187,12 +210,31 @@ function renderBpBook() {
   html("#bk-sum", `You have <b>${fmtN(have)}</b> of ${fmtN(craft.list.length)} blueprints. ${bar(100 * have / craft.list.length)} <span class="muted small">Star Citizen Wiki data for ${esc(String(craft.game_version).split("-")[0])}. Counted from your logs, so older ones may be missing.</span>`);
   const L = craft.list.filter((b) => (!t || b.t === t) && (!q || b.key.includes(q) || b.ing.some((i) => i[0].toLowerCase().includes(q))) && (show === "all" || (own.has(b.key) || !!b.def) === (show === "have")));
   $("#bk-n").textContent = `${fmtN(L.length)} found${L.length > 200 ? ", showing 200" : ""}`;
-  table("#bk-list", ["Blueprint", "Kind", "Needs", "From"], L.slice(0, 200).map((b) => {
+  table("#bk-list", ["Blueprint", "Kind", "Needs", "From", ""], L.slice(0, 200).map((b) => {
     const f = (craft.from[b.u] || []).slice().sort((x, y) => y[1] / y[2] - x[1] / x[2]);
     return `<tr class="clickable ${own.has(b.key) ? "byme" : ""}" data-bp="${b.u}"><td><b>${esc(b.n)}</b>${own.has(b.key) ? ' <span class="tag good">have it</span>' : b.def ? ' <span class="tag">everyone has it</span>' : ""}</td><td class="small muted">${esc(b.t)}</td>
-      <td class="small">${b.ing.map(([n, scu, c]) => `${esc(n)} ${scu ? `${scu} SCU` : `×${c}`}`).join(", ")}</td><td class="small">${f.length ? `${f.length} contract${f.length > 1 ? "s" : ""}` : '<span class="muted">not from contracts</span>'}</td></tr>`
-      + (bpOpen === b.u ? `<tr><td colspan="4">${f.length ? `<div class="small">${f.slice(0, 12).map(([i, ch, n]) => { const c = craft.contracts[i]; return `<div class="bk-from"><b>${esc(c.n)}</b> <span class="muted">${esc([c.g, c.sys.join(", "), c.rank && !c.rank.includes("PLACEHOLDER") ? `rank ${c.rank}` : "", c.ill ? "illegal" : ""].filter(Boolean).join(" · "))}</span>
+      <td class="small">${b.ing.map(([n, scu, c]) => `${esc(n)} ${scu ? `${scu} SCU` : `×${c}`}`).join(", ")}</td><td class="small">${f.length ? `${f.length} contract${f.length > 1 ? "s" : ""}` : '<span class="muted">not from contracts</span>'}</td><td>${cplan && cplan.picks[b.u] ? '<span class="tag good">on your list</span>' : `<button class="small-btn" data-cpick="${b.u}">Make it</button>`}</td></tr>`
+      + (bpOpen === b.u ? `<tr><td colspan="5">${f.length ? `<div class="small">${f.slice(0, 12).map(([i, ch, n]) => { const c = craft.contracts[i]; return `<div class="bk-from"><b>${esc(c.n)}</b> <span class="muted">${esc([c.g, c.sys.join(", "), c.rank && !c.rank.includes("PLACEHOLDER") ? `rank ${c.rank}` : "", c.ill ? "illegal" : ""].filter(Boolean).join(" · "))}</span>
         <span class="tag">${ch == null ? "?" : `${Math.round(100 * ch)}% to get one of ${n}`}</span></div>`; }).join("")}</div>` : "No contract in the wiki's data awards this one."}${b.sec ? `<div class="muted small">Takes ${Math.round(b.sec / 60)} minutes to craft.</div>` : ""}</td></tr>` : ""); }), "Nothing matches.");
 }
+// ------------------------------------------------------------------ what I want to make: materials added up, and where to mine them
+let cplan = null, cpLoading = false;
+async function loadCraftPlan() { if (cpLoading) return; cpLoading = true; cplan = await getJson(`/api/craft_plan?system=${encodeURIComponent($("#cp-sys").value)}`); cpLoading = false; drawCraftPlan(); }
+async function cpAct(b) { const r = await post("/api/craft_plan", b); if (r && r.ok) { await loadCraftPlan(); renderBpBook(); } return r && r.ok; }
+function drawCraftPlan() {
+  const d = cplan; if (!d) return;
+  const how = { "Ship Mining": "with a ship", "Vehicle Mining": "with a ROC", "FPS Mining": "by hand" };
+  $("#cp-clear").hidden = !d.items.length;
+  if (!d.items.length) { html("#cp-body", `<p class="muted small" style="margin:0">Click <b>Make it</b> on a blueprint below. The materials are added up here, with the fewest places to mine what you're missing.</p>`); return; }
+  const secs = d.items.reduce((a, i) => a + i.sec, 0);
+  html("#cp-body", `<div class="cp-items">${d.items.map((i) => `<span class="tag">${esc(i.n)} <input type="number" min="0" max="99" value="${i.k}" data-cpn="${i.id}" aria-label="How many ${esc(i.n)}"><button class="small-btn ghost" data-cpx="${i.id}" aria-label="Remove ${esc(i.n)}">✕</button></span>`).join(" ")}</div>
+    <div class="grid2"><div><h3 class="small muted">MATERIALS${secs ? `, ${Math.round(secs / 60)} min of crafting` : ""}</h3>${d.materials.map((m) => `<label class="toggle cp-mat ${m.have ? "muted" : ""}"><input type="checkbox" data-cph="${esc(m.name)}" ${m.have ? "checked" : ""}> <b>${m.scu ? `${m.scu} SCU` : `${m.n}×`}</b> ${esc(m.name)}${!m.mined ? ' <span class="tag">not mined</span>' : !m.places ? ' <span class="tag warn">not in this system</span>' : ""}</label>`).join("")}<p class="muted small">Tick what you have. Refining loses some, so bring more ore than this.</p></div>
+      <div><h3 class="small muted">WHERE TO GO</h3>${d.trip.length ? `<ol class="route">${d.trip.map((t) => `<li><b>${esc(t.name)}</b> <span class="muted small">${esc([t.parent && t.parent !== t.system ? t.parent : "", t.system].filter(Boolean).join(" · "))}</span><div class="small">${t.gets.map((g) => `${esc(g.name)} <span class="muted">${esc(how[g.how] || "")}${g.main ? `, ${g.main}% of those rocks` : ""}${g.ground ? ` on ${esc(g.ground)}` : ""}</span>`).join("<br>")}</div></li>`).join("")}</ol>` : `<div class="empty">${d.materials.every((m) => m.have) ? "You have everything." : "Nothing here can be mined."}</div>`}
+      ${d.missing.length ? `<p class="small">Buy, salvage or find: ${d.missing.map(esc).join(", ")}.</p>` : ""}</div></div>`);
+}
+$("#cp-sys").onchange = loadCraftPlan;
+$("#cp-clear").onclick = () => cpAct({ do: "clear" });
+$("#cp-body").addEventListener("change", (e) => { const t = e.target; if (t.dataset.cph) cpAct({ do: "have", name: t.dataset.cph, on: t.checked }); else if (t.dataset.cpn) cpAct({ do: "pick", id: t.dataset.cpn, n: +t.value || 0 }); });
+$("#cp-body").addEventListener("click", (e) => { if (e.target.dataset.cpx) cpAct({ do: "pick", id: e.target.dataset.cpx, n: 0 }); });
 $("#bk-q").oninput = $("#bk-type").onchange = $("#bk-show").onchange = renderBpBook;
-$("#bk-list").addEventListener("click", (e) => { const r = e.target.closest("[data-bp]"); if (r) { bpOpen = bpOpen === r.dataset.bp ? null : r.dataset.bp; renderBpBook(); } });
+$("#bk-list").addEventListener("click", (e) => { if (e.target.dataset.cpick) { cpAct({ do: "pick", id: e.target.dataset.cpick }); return; } const r = e.target.closest("[data-bp]"); if (r) { bpOpen = bpOpen === r.dataset.bp ? null : r.dataset.bp; renderBpBook(); } });

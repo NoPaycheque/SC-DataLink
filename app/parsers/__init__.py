@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import re
 
-from .common import TS_PREFIX_RE, parse_ts
-from .notifications import parse_notification
+from .common import TS_PREFIX_RE, parse_ts, ts_epoch
+from .notifications import _contract_name as contract_name, parse_notification
 from .rules import LINE_RULES, NICK_RE, SYSINFO_RES
 
 NOTIF_START = '<SHUDEvent_OnNotification> Added notification "'
@@ -20,6 +20,7 @@ NOTIF_END_SIMPLE_RE = re.compile(r'"\s*\[(\d+)\] to queue')
 FPS_RE = re.compile(r"CPU \((WholeFrame|MainThread)\)\s*:\s*([\d.]+) FPS \(([\d.]+) ms\)\|\s*([\d.]+)%")
 MEM_RE = re.compile(r"Memory \(WorkingSet\)\s*:\s*Min:\s*([\d.]+) MB Max\s*([\d.]+)")
 FRAMES_RE = re.compile(r"Frames\s*:\s*(\d+)")
+END_WAIT_S = 5.0          # s an ended contract waits for its notice
 NULL_MISSION = "00000000-0000-0000-0000-000000000000"
 
 
@@ -41,18 +42,68 @@ class LineParser:
         self._sysinfo_done: set[str] = set()
         self._nick_done = False
         self.lines_seen = 0
+        self._missions: dict[str, dict] = {}      # mission id -> the contract as you accepted it
+        self._ended: dict[str, dict] = {}         # ended, and no "Contract Complete:" seen yet (5.0 doesn't write one)
 
     # ------------------------------------------------------------------ api
     def flush(self) -> list[dict]:
-        """End of a file. (Nothing waits for a following line any more: the elevator lines, which named other
-        players, were dropped in 0.19.4 - see docs/game-log.md "Not used on purpose".)"""
-        return []
+        """End of a file: contracts whose end is still waiting for its notice."""
+        return self._ends_due(None)
 
     def feed_end(self, line: str | None) -> list[dict]:
         """feed(line), or flush() for None - for loops over a whole file: chain(file, [None])."""
         return self.flush() if line is None else self.feed(line.rstrip("\n"))
 
     def feed(self, line: str) -> list[dict]:
+        out = self._feed(line)
+        if self._missions or self._ended:
+            return self._contract_ends(out, line)
+        for ev in out:
+            if ev["type"] == "contract":
+                return self._contract_ends(out, line)
+        return out
+
+    # ------------------------------------------------ contracts that end (5.0)
+    # Up to 4.10 the game wrote "Contract Complete: <title>". 5.0 writes <EndMission> and then the title alone. So an
+    # ended contract waits END_WAIT_S for a notice of either kind, and then counts with what was known at the start.
+    def _contract_ends(self, out: list, line: str) -> list[dict]:
+        res = []
+        for ev in out:
+            mid = ev.get("mission_id")
+            if ev["type"] == "contract":
+                if ev["status"] in ("accepted", "shared"):
+                    if mid:
+                        if len(self._missions) > 400:
+                            self._missions.pop(next(iter(self._missions)))
+                        self._missions[mid] = ev
+                else:
+                    self._missions.pop(mid, None)
+                    self._ended.pop(mid, None)
+            elif ev["type"] == "end_mission" and mid in self._missions:
+                how = {"complete": "complete", "fail": "failed", "abandon": "abandoned"}.get(ev["completion"].lower())
+                if how:
+                    c = self._missions.pop(mid)
+                    self._ended[mid] = {"type": "contract", "cat": "mission", "status": how, "name": c["name"], "rep": c.get("rep"),
+                                        "bp": c.get("bp", False), "ts": ev["ts"], "mission_id": mid}
+            elif ev["type"] == "notification" and mid in self._ended:
+                name, rep, bp = contract_name(ev["notification"])
+                e = self._ended[mid]
+                if name == e["name"]:
+                    e.update(rep=rep or e["rep"], bp=bp or e["bp"])
+                    res.append(self._ended.pop(mid))
+            res.append(ev)
+        if self._ended:
+            ts = parse_ts(line)
+            if ts:
+                res = self._ends_due(ts) + res
+        return res
+
+    def _ends_due(self, now: str | None) -> list[dict]:
+        t = ts_epoch(now) if now else float("inf")
+        due = [m for m, e in self._ended.items() if t - ts_epoch(e["ts"]) > END_WAIT_S]
+        return [self._ended.pop(m) for m in due]
+
+    def _feed(self, line: str) -> list[dict]:
         self.lines_seen += 1
         out: list[dict] = []
 

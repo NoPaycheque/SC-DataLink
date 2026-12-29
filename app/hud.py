@@ -19,7 +19,7 @@ COLORS = {"": "#E8F3FA", "good": "#2BD67B", "warn": "#FFC23D", "bad": "#FF4D5E",
 TICK_MS = 400
 MARGIN = 18
 WARN_NAME = {"misl": "MISSILE", "hit": "TAKING HITS", "shld": "SHIELDS", "pwr": "POWER", "thr": "THRUSTERS", "wpn": "WEAPONS",
-             "cool": "COOLING", "qdrv": "QUANTUM DRIVE", "radr": "RADAR", "prox": "PROXIMITY"}
+             "cool": "COOLING", "qdrv": "QUANTUM DRIVE", "radr": "RADAR WARNING", "prox": "PROXIMITY"}
 
 
 def _lv(v) -> str:
@@ -46,7 +46,9 @@ def hud_lines(view: dict | None, items: list[str], timers: list[dict] = (), now:
     if "ship" in items and sh:
         if sh.get("health") is not None:
             out.append((f"HULL {sh['health']}%", _lv(sh["health"])))
-        if sh.get("shields") is not None:
+        if sh.get("shields_nav"):
+            out.append(("SHIELDS OFF (NAV)", "dim"))
+        elif sh.get("shields") is not None:
             out.append((f"SHIELDS {sh['shields']}%", _lv(sh["shields"])))
     if "flight" in items and sh:
         parts = [f"{sh['speed']:,} m/s"] if sh.get("speed") is not None else []

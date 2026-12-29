@@ -8,6 +8,10 @@
 Prospector session). So the Mining tab reads the screen (Windows OCR, like the wallet) and combines it with the
 game's spawn data per location.
 
+**Nyx I (5.0):** rocks for a ship's laser give about half the usual signature there: one copper rock reads 2,120, not 4,240. Without a known place both
+readings are listed ("Copper (Ore), Nyx I"). Which ore is where depends on the ground, so the odds are per kind of ground and don't add up.
+Most of the numbers come from game data, not from scans. The wiki has no table for Nyx I yet: `tools/update_planet_data.py` adds it.
+
 ## For players
 - **Ping your radar** near a mining area. The number over a cluster is **base signature x number of rocks**:
   3 titanium rocks (3,855 each) show **11,565**. SC DataLink reads that number off your screen and lists what it can

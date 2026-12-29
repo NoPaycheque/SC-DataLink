@@ -140,6 +140,7 @@ function connect() {
   es.addEventListener("voice", (e) => onVoice(e));
   es.addEventListener("ship_says", (e) => onShipSays(e));
   es.addEventListener("medal", (e) => onMedal(e));
+  es.addEventListener("memory", (e) => { const m = JSON.parse(e.data); toast(m.text, "bad"); if (S && S.settings.tm_voice) say(m.text); else chime(false); });
   es.addEventListener("raw", (e) => {
     raw.push(...JSON.parse(e.data)); if (raw.length > 1500) raw = raw.slice(-1500);
     if (view() === "raw" && visible()) renderRaw();
@@ -207,7 +208,7 @@ function render() {
      gamecfg: () => { if (ucfg === null) loadUcfg(); },
      advisor: () => { if (adv === undefined) loadAdvisor(); },
      clips: () => renderClips(S.settings), replay: renderReplay, ask: renderAsk, shipyard: renderShipyard,
-     industry: () => renderIndustry(), quantum: () => renderQuantum(), career: () => renderCareer() }[view()] || (() => {}))();
+     industry: () => renderIndustry(), quantum: () => renderQuantum(), career: () => renderCareer(), planets: () => renderPlanets(), standing: () => renderStanding() }[view()] || (() => {}))();
 }
 
 // The Ask tab's AI helper (ai.js, WebLLM) is a separate module, loaded the first time the tab is opened: its library
@@ -309,17 +310,18 @@ function say(text) {
 // Ground proximity, like an aircraft's GPWS: time to impact = height above the ground / sink rate. 2 = PULL UP,
 // 1 = TERRAIN, 0 = clear. Quiet when landed, in quantum, with no ground reading, or on a gear-down landing approach.
 function gpws(sh) {
-  if (!sh || sh.landed || sh.ralt == null || sh.vsi == null || sh.vsi >= -2) return 0;
+  const h = sh ? sh.ralt ?? sh.hgt : null;        // hgt: worked out from the altitude while the game sends no height
+  if (!sh || sh.landed || h == null || sh.vsi == null || sh.vsi >= -2) return 0;
   if (sh.qt && ["aligning", "traveling"].includes(sh.qt.state)) return 0;
-  const gear = sh.gear === "deployed" || sh.gear === "deploying", tti = sh.ralt / -sh.vsi;
+  const gear = sh.gear === "deployed" || sh.gear === "deploying", tti = h / -sh.vsi;
   if (gear && sh.vsi > -15) return 0;
   const left = brakeIn(sh);                       // live.js: knows how hard this ship can brake? Then warn by that
   if (left != null) return left < limit("brake_now") ? 2 : left < limit("brake_warn") ? 1 : 0;
-  if (tti < 4 && sh.ralt < 600) return 2;
-  if (tti < 8 && sh.ralt < 1200) return 1;
+  if (tti < 4 && h < 2000) return 2;
+  if (tti < 8 && h < 4000) return 1;
   return 0;
 }
-let gpwsLvl = 0, gpwsSaid = 0, fuelSaid = null;
+let gpwsLvl = 0, gpwsSaid = 0, fuelSaid = null, farSaid = null;
 function tmCallouts(T) {
   const v = T && T.live ? T.view : null, sh = v && v.ship;
   const now = Date.now();
@@ -334,6 +336,10 @@ function tmCallouts(T) {
   if (m != null && sh.fuel_h <= 50) for (const t of [5, 10]) if (m <= t && (fuelSaid == null || fuelSaid > t)) {
     fuelSaid = t; notice(`About ${m} minute${m === 1 ? "" : "s"} of hydrogen left at this burn`, "warn"); break;
   }
+  // a jump longer than the tank, going by what this ship used on your own jumps
+  const Q = sh && sh.qt, far = Q && Q.state === "aligning" && Q.km != null && sh.qt_range != null && Q.km / 1e6 > sh.qt_range ? qtDest(Q) || "far" : null;
+  if (far && far !== farSaid) notice(`That's ${(Q.km / 1e6).toFixed(1)} Gm, and your quantum fuel lasts about ${sh.qt_range} Gm`, "warn");
+  farSaid = far;
   calloutsSpoken(sh, L, now);
 }
 // More spoken callouts (Settings > General, under "say the pop-ups and warnings out loud"): landing, combat and
@@ -378,12 +384,12 @@ function calloutsSpoken(sh, gpwsLevel, now) {
       }
     };
     const sd = limit("shields_down"), sl = limit("shields_low"), hc = limit("hull_critical"), hh = limit("hull_half");
-    lineCall("shld", sh.shields, [sd, sl], { [sl]: "Shields low", [sd]: "Shields down" });
+    lineCall("shld", sh.shields_nav ? null : sh.shields, [sd, sl], { [sl]: "Shields low", [sd]: "Shields down" });
     lineCall("hull", sh.health, [hc, hh], { [hh]: hh === 50 ? "Hull at fifty percent" : `Hull at ${hh} percent`, [hc]: "Hull critical" });
     const misl = !!(sh.warn && sh.warn.misl);
     if (misl) once("misl", "Missile", 6000); else clear("misl");
     const off = (sh.power_off || []).some((p) => p.startsWith("shield"));
-    if (off && sh.shields != null) once("shoff", "Shields powered off"); else if (!off) clear("shoff");
+    if (off && !sh.shields_nav && sh.shields != null) once("shoff", "Shields powered off"); else if (!off) clear("shoff");
   }
   // quantum: ready to jump, arriving, arrived
   if (st.tm_voice_qt !== false && sh.qt) {
@@ -509,7 +515,7 @@ function renderTelemetry() {
     if (sh.qt && sh.qt.state && sh.qt.state !== "off")
       tiles.push(tile("Quantum", esc(tmWord(sh.qt.state)),
         [qtDest(sh.qt), sh.qt.eta != null ? `ETA ${fmtEta(sh.qt.eta)}` : "", sh.qt.km != null ? `${fmtN(sh.qt.km)} km` : ""].filter(Boolean).join(" · ")));
-    tiles.push(tile("Fuel", esc(pct(sh.fuel_h)), `hydrogen${fuelLeft(sh) ? ` ${fuelLeft(sh)}` : ""}${sh.fuel_q != null ? ` · quantum ${sh.fuel_q}%` : ""}${sh.speed != null ? ` · ${fmtN(sh.speed)} m/s` : ""}`));
+    tiles.push(tile("Fuel", esc(pct(sh.fuel_h)), `hydrogen${fuelLeft(sh) ? ` ${fuelLeft(sh)}` : ""}${sh.fuel_q != null ? ` · quantum ${sh.fuel_q}%${sh.qt_range != null ? `, about ${sh.qt_range} Gm` : ""}` : ""}${sh.speed != null ? ` · ${fmtN(sh.speed)} m/s` : ""}`));
   }
   if (v.me) {
     tiles.push(tile("You", esc(pct(me.health)), [capTxt(me), `oxygen ${pct(me.oxygen)}`, me.bpm ? `${me.bpm} bpm` : "",
@@ -520,6 +526,7 @@ function renderTelemetry() {
     if (me.crime) tiles.push(tile("CrimeStat", `<span style="color:var(--bad)">${esc(me.crime)}</span>`, me.law || ""));
     if (me.balance != null) tiles.push(tileHtml("Balance", `<span class="priv">${fmtN(me.balance)}</span>`, "aUEC"));
   }
+  const sun = PHONE ? "" : sunTile(); if (sun) tiles.push(sun);
   if (c) tiles.push(tileHtml("Contract", esc(c.total ? `${c.done}/${c.total}` : "tracked"),
     [esc(c.title), esc(c.objective), c.ends ? `ends in ${cdSpan(c.ends)}` : ""].filter(Boolean).join(" · ")));
   if (p) tiles.push(tile("Game FPS", esc(p.fps ?? "-"), [T.diag && T.diag.who !== undefined && T.diag.n >= 5 ? T.diag.verdict : "",
@@ -546,7 +553,7 @@ function renderTmSettings() {
 // ----------------------------------------------------------------- Ship tab (telemetry): hull and shields at a glance
 const lv = (v) => (v == null ? "" : v >= 60 ? "lv-good" : v >= 30 ? "lv-warn" : "lv-bad");
 const WARN_NAME = { misl: "MISSILE", hit: "TAKING HITS", shld: "SHIELDS", pwr: "POWER", thr: "THRUSTERS", wpn: "WEAPONS",
-  cool: "COOLING", qdrv: "QUANTUM DRIVE", radr: "RADAR", prox: "PROXIMITY" };
+  cool: "COOLING", qdrv: "QUANTUM DRIVE", radr: "RADAR WARNING", prox: "PROXIMITY" };
 const WARN_ORDER = Object.keys(WARN_NAME);
 const POWER_NAME = { powerplants: "power plant", engines: "engines", weapons: "weapons", coolers: "coolers", life_support: "life support",
   gravity_generators: "gravity", sensors: "radar", shield_generators: "shield generators", shield_emitters: "shield emitters" };
@@ -557,7 +564,7 @@ function shipTrack() {
   const sh = S.telemetry && S.telemetry.live && S.telemetry.view && S.telemetry.view.ship, now = Date.now();
   if (!sh || sh.name !== shHist.ship) { shHist.hull = []; shHist.shld = []; shHist.ship = sh ? sh.name : null; }
   if (!sh) return;
-  for (const [k, v] of [["hull", sh.health], ["shld", sh.shields]]) {
+  for (const [k, v] of [["hull", sh.health], ["shld", sh.shields_nav ? null : sh.shields]]) {
     const h = shHist[k];
     if (v == null) { h.length = 0; continue; }
     const last = h.length ? h[h.length - 1][1] : null;
@@ -660,7 +667,7 @@ function renderShip() {
     return `<div class="ship-alert ${bad ? "bad" : ""} ${s.endsWith("flashing") ? "blink" : ""}">${esc(WARN_NAME[k])}</div>`;
   });
   const off = (sh.power_off || []).filter((p) => p.startsWith("shield"));
-  if (off.length && !warn.shld) alerts.push(`<div class="ship-alert">SHIELDS POWERED OFF</div>`);
+  if (off.length && !sh.shields_nav && !warn.shld) alerts.push(`<div class="ship-alert">SHIELDS POWERED OFF</div>`);
   const Hh = sh.hits;
   if (Hh) alerts.unshift(`<div class="ship-alert ${Hh.kind === "energy" ? "" : "bad"}" title="${esc(HIT_TIP[Hh.kind])}">${HIT_NAME[Hh.kind]}${Hh.from ? ` · ${Hh.from.toUpperCase()}` : ""}${Hh.kind === "ballistic" ? `<small>through your shields</small>` : Hh.kind === "hull" ? `<small>shields down</small>` : ""}</div>`);
   const G = st.tm_gpws === false ? 0 : gpws(sh);
@@ -670,11 +677,12 @@ function renderShip() {
   landBox.hidden = !landing;
   if (landing) html(landBox, landPanel(sh));
   shGauge("hull", sh.health, "#sh-hull-g");
-  shGauge("shld", sh.shields, "#sh-shld-g");
+  shGauge("shld", sh.shields_nav ? null : sh.shields, "#sh-shld-g");
+  if (sh.shields_nav) html("#sh-shld-d", "off while in NAV");
   // shield faces in the game's order: front, back, left, right (1 = bubble, 2 = front/back, 4 = quadrants)
   const hitFace = sh.hits && sh.hits.from;
   const F = sh.faces || [], face = (cls, name, x) => `<div class="face ${cls} ${lv(x)} ${hitFace && hitFace === name.toLowerCase() ? "hitface" : ""}">${x == null ? "-" : x + "%"}<small>${name}${hitFace && hitFace === name.toLowerCase() ? " · HIT" : ""}</small></div>`;
-  html("#sh-faces", `<div class="lab">SHIELD FACES</div>` + (sh.shields == null ? `<div class="bubble muted face">no shields</div>`
+  html("#sh-faces", `<div class="lab">SHIELD FACES</div>` + (sh.shields == null || sh.shields_nav ? `<div class="bubble muted face">${sh.shields_nav ? "off while in NAV" : "no shields"}</div>`
     : F.length <= 1 ? face("bubble", "bubble", F.length ? F[0] : sh.shields)
     : face("f", "FRONT", F[0]) + face("b", "BACK", F[1]) + (F.length >= 4 ? face("l", "LEFT", F[2]) + face("r", "RIGHT", F[3]) : "")
       + `<div class="ico">&#9650;</div>`));
@@ -683,7 +691,7 @@ function renderShip() {
   if (sh.guns && sh.guns[1]) tiles.push(tile("Guns ready", `<span class="${sh.guns[0] < sh.guns[1] ? "lv-warn" : ""}">${sh.guns[0]}/${sh.guns[1]}</span>`, sh.preset || ""));
   if (sh.boost != null) tiles.push(tile("Boost", `<span class="${sh.boost_low ? "lv-bad" : lv(sh.boost)}">${sh.boost}%</span>`, sh.boost_low ? "too low to boost" : "afterburner reserve"));
   if (sh.speed != null) tiles.push(tile("Speed", `${fmtN(sh.speed)}`, `m/s${sh.g != null ? ` · ${sh.g} G` : ""}`));
-  tiles.push(tile("Fuel", `<span class="${lv(sh.fuel_h)}">${pct(sh.fuel_h)}</span>`, `hydrogen${fuelLeft(sh) ? ` ${fuelLeft(sh)}` : ""}${sh.fuel_q != null ? ` · quantum ${sh.fuel_q}%` : ""}`));
+  tiles.push(tile("Fuel", `<span class="${lv(sh.fuel_h)}">${pct(sh.fuel_h)}</span>`, `hydrogen${fuelLeft(sh) ? ` ${fuelLeft(sh)}` : ""}${sh.fuel_q != null ? ` · quantum ${sh.fuel_q}%${sh.qt_range != null ? `, about ${sh.qt_range} Gm` : ""}` : ""}`));
   if (sh.qt && sh.qt.state && !["off", "idle"].includes(sh.qt.state))
     tiles.push(tile("Quantum", esc(tmWord(sh.qt.state)), [qtDest(sh.qt), sh.qt.eta != null ? `ETA ${fmtEta(sh.qt.eta)}` : ""].filter(Boolean).join(" · ")));
   if ((sh.power_off || []).length) tiles.push(tile("Switched off", `<span class="lv-warn">${sh.power_off.length}</span>`, sh.power_off.map((p) => POWER_NAME[p] || p).join(", ")));
@@ -1060,7 +1068,7 @@ function renderFeed(fresh = false) {
       <span class="t">${tLocal(f.ts)}</span><span class="sev ${esc(f.sev)}"></span>
       <span>${esc(f.title)}${f.detail ? ` <span class="muted small">${esc(f.detail)}</span>` : ""}</span>
       <span class="cat">${esc(CAT_LABEL[f.cat] || f.cat)}</span></li>`).join("")
-    : `<li class="empty">Nothing yet. Events show up here as soon as the game writes them.</li>`);
+    : `<li class="empty" style="display:block">Nothing yet. Events show up here as soon as the game writes them.</li>`);
 }
 $("#feed-filters").addEventListener("click", (e) => {
   const b = e.target.closest(".chip"); if (!b) return;
@@ -1689,10 +1697,10 @@ function renderMining() {
     `<tr><td class="num">${c.pct}%</td><td>${esc(c.ore)}</td><td class="num">${c.q ?? ""}</td></tr>`), "");
   // chart for this place
   $("#mine-chart-note").textContent = M.place_name ? `${M.place_name}${M.place_system ? " · " + M.place_system : ""}` : "pick a location above";
-  const hi = (d, n) => n >= d.cluster[0] && n <= d.cluster[1];
-  table("#mine-chart", ["Deposit", "Kind", "Odds#", "Cluster#", "1#", "2#", "3#", "4#", "5#", "6#", "7#", "8#"],
+  const hi = (d, n) => d.ground || n >= d.cluster[0] && n <= d.cluster[1];
+  table("#mine-chart", ["Deposit", "Kind", M.chart.some((d) => d.ground) ? "Ground#" : "Odds#", "Cluster#", "1#", "2#", "3#", "4#", "5#", "6#", "7#", "8#"],
     M.chart.map((d) => `<tr><td>${esc(d.label)} ${rarityTag(d.rarity)}</td><td class="small muted">${esc(d.group)}</td>
-      <td class="num">${d.p}%</td><td class="num">${d.cluster[0]}-${d.cluster[1]}</td>
+      <td class="num">${d.ground ? `<span class="small">${esc(d.ground)}</span>` : `${d.p}%`}</td><td class="num">${d.ground ? "-" : `${d.cluster[0]}-${d.cluster[1]}`}</td>
       ${d.sums.map((v, i) => `<td class="num ${hi(d, i + 1) ? "" : "muted"}">${hi(d, i + 1) ? `<b>${fmtN(v)}</b>` : fmtN(v)}</td>`).join("")}</tr>`),
     "No mining data for this location.");
   // cargo
@@ -1769,7 +1777,7 @@ function renderOreFind() {
        <span class="muted small"> · ${esc(kind[r.group] || r.group)} · not in the game's spawn data, so no odds or quality</span></td></tr>`
     : `<tr class="clickable" data-slug="${esc(r.slug)}" title="Make this your mining location">
     <td><b>${esc(r.name)}</b> <span class="muted small">${esc([r.type, r.parent && r.parent !== r.system ? r.parent : "", r.system].filter(Boolean).join(" · "))}</span></td>
-    <td>${esc(kind[r.group] || r.group)}</td><td class="num">${r.main ? r.main + "%" : "-"}</td><td class="num">${r.any}%</td>
+    <td>${esc(kind[r.group] || r.group)}</td><td class="num">${r.main ? r.main + "%" : "-"}${r.ground ? `<div class="small muted">on ${esc(r.ground)}</div>` : ""}</td><td class="num">${r.any}%</td>
     <td class="num">${r.q || "-"}</td><td class="small">${esc(r.rocks.join(", "))}</td></tr>`),
     $("#ore-pick").value ? "That ore doesn't spawn for this kind of mining." : "Pick an ore to see where it spawns.");
   $("#ore-find-note").textContent = `${(oreFind.ores || []).length} ores in the game data (${S.mining ? S.mining.data_version : "?"})`;

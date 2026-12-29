@@ -48,6 +48,14 @@ Don't build features that assume these exist; we have looked:
 | Header lines (CPU, GPU, RAM, Performance Index...) | System info | `SYSINFO_RES` |
 | `Reallocating render resources with scale factor 0.67 (2560x1440)` and (**4.x only**) `FSR initialized successfully` | Render scale and upscaler for the PC advisor (gameperf.py). **5.0 no longer writes the upscaler line**, so the advisor says "upscaling at 67%" without naming FSR / DLSS | gameperf.py |
 
+## Contracts in 5.0
+| Marker | Meaning |
+|---|---|
+| `<EndMission> ... MissionId[..] ... CompletionType[Complete/Fail/Abandon]` | How a contract ended. 5.0 writes **no `Contract Complete:` notice**, only the title alone, so `LineParser._contract_ends` makes the `contract` event from this line. It waits 5 s for either notice, so 4.x logs still count once |
+| `<CLocalMissionPhaseMarker::CreateMarker> ... contract [code], contractDefinitionId[uuid]` | Which contract it is, by the game's own id. The line also has coordinates: not read |
+| `<CEntityComponentCommodityUIProvider::SendCommodityBuyRequest / SellRequest> ... price / amount[..] ... resourceGUID[..] ... quantity[4600 cSCU / 46]` | What you asked a cargo counter for, never its answer. From other projects' examples, not in our logs yet |
+| `Standby, Local Emergency Services...` | Shown twice for one downing, about two minutes apart: counted once |
+
 ## Ship destruction (kills)
 ```
 <Vehicle Destroyed> Vehicle 'ANVL_Hornet_F7A_Mk2_Exec_Military_980505442289' [980505442289] class 'ANVL_Hornet_F7A_Mk2_Exec_Military'

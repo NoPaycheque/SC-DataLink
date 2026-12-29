@@ -26,6 +26,14 @@ def _contract_name(raw: str) -> tuple[str, int | None, bool]:
     return " ".join(raw.split()).strip(" :"), rep, bp
 
 
+def objective_text(s: str | None) -> str | None:
+    """5.0 sends some counters without their number: "Waves Defeated: %ls" (SDK issue #29) reads "Waves Defeated"."""
+    if not s or "%" not in s:
+        return s
+    s = " ".join(re.sub(r"%(?:l?s|l?d|i|u|\.?\d*f)\b", " ", s).split()).strip(" :/-")
+    return s[:1].upper() + s[1:]
+
+
 def _amount(s: str) -> int:
     return int(re.sub(r"[^\d]", "", s) or 0)
 
@@ -40,9 +48,9 @@ NOTIF_RULES: list[tuple[re.Pattern, callable]] = [
     (re.compile(r"^Contract (Accepted|Complete|Completed|Failed|Abandoned|Withdrawn|Expired|Shared):\s*(.+)$", re.S),
      _contract),
     (re.compile(r"^New Objective:\s*(.+)$", re.S),
-     lambda m: {"type": "objective", "cat": "mission", "status": "new", "text": " ".join(m.group(1).split()).strip(" :")}),
+     lambda m: {"type": "objective", "cat": "mission", "status": "new", "text": objective_text(" ".join(m.group(1).split()).strip(" :"))}),
     (re.compile(r"^Objective Complete:\s*(.+)$", re.S),
-     lambda m: {"type": "objective", "cat": "mission", "status": "complete", "text": " ".join(m.group(1).split()).strip(" :")}),
+     lambda m: {"type": "objective", "cat": "mission", "status": "complete", "text": objective_text(" ".join(m.group(1).split()).strip(" :"))}),
     (re.compile(r"^Received Blueprint:\s*(.+)$", re.S),
      lambda m: {"type": "blueprint", "cat": "blueprint", "name": " ".join(m.group(1).split()).strip(" :")}),
     (re.compile(r"^Standby, Local Emergency Services Are En Route"),
@@ -111,7 +119,7 @@ NOTIF_RULES: list[tuple[re.Pattern, callable]] = [
     (re.compile(r"^You sent (\S+):\s*\n\s*([\d,]+) a?UEC", re.S),
      lambda m: {"type": "uec_sent", "cat": "economy", "name": m.group(1), "amount": _amount(m.group(2))}),
     (re.compile(r"^Objective Withdrawn:\s*(.+)$", re.S),
-     lambda m: {"type": "objective", "cat": "mission", "status": "withdrawn", "text": " ".join(m.group(1).split()).strip(" :")}),
+     lambda m: {"type": "objective", "cat": "mission", "status": "withdrawn", "text": objective_text(" ".join(m.group(1).split()).strip(" :"))}),
     (re.compile(r"^You've Earned: (.+?)\s*\n", re.S),
      lambda m: {"type": "rewards", "cat": "mission", "what": m.group(1).strip()}),
     (re.compile(r"^(Entering|Leaving) (Private Property|Restricted Area)"),

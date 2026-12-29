@@ -91,6 +91,10 @@ STORE_RE = re.compile(r"<StoreItem> Request\[\d+\] store '[^']*' \[\d+\] by '([^
 SHOP_BUY_RE = re.compile(
     r"<CEntityComponentShop(?:UI|ping)Provider::Send\w*?(Buy|Sell)Request> .*?shopId\[(\d+)\] shopName\[([^\]]*)\].*?"
     r"client_price\[([\d.]+)\].*?itemName\[([^\]]*)\] quantity\[(\d+)\]")
+# Cargo counters. What you asked for; the game doesn't log the answer (trades.py). 100 cSCU is 1 SCU. A sale without the
+# unit counts SCU. Line shape: published by the Quantum Wake and sc-telemetry projects, not seen in our own logs yet.
+CARGO_RE = re.compile(r"<CEntityComponentCommodityUIProvider::SendCommodity(Buy|Sell)Request> .*?shopName\[([^\]]*)\].*?(?:price|amount)\[([\d.]+)\]"
+                      r".*?resourceGUID\[([0-9a-fA-F-]{36})\].*?quantity\[([\d.]+)( cSCU)?")
 # The confirmation. Shop terminals: "Response - shopId[..] kioskId[..] result[Success] type[Buying]".
 # Kiosks / dealerships: "Shop Flow Response - playerId[..] result[Success]" - no shop id (it answers the request just
 # before it; the pairing code falls back to the latest open request).
@@ -101,6 +105,11 @@ SHOP_RESP_RE = re.compile(
 END_MISSION_RE = re.compile(
     r"<EndMission> Ending mission for player\. MissionId\[([^\]]+)\] Player\[([^\]]*)\] PlayerId\[(\d+)\] "
     r"CompletionType\[(\w+)\] Reason\[([^\]]*)\]")
+
+# Your contract's own id, the same each time it's taken (standing.py: who it pays reputation with). The line also has
+# coordinates: not read.
+CONTRACT_DEF_RE = re.compile(r"CreateMarker> Creating objective marker: missionId \[([^\]]+)\], generator name \[[^\]]*\], "
+                             r"contract \[(.+?)\], contractDefinitionId\[([0-9a-f-]{36})\]")
 
 # Written in a burst for a dead body near you: first the body ('body_01_noMagicPocket_<id>'), then the gear on it.
 # It is written for OTHER players' bodies too (dozens per evening in busy areas) - it's only YOUR death when the
@@ -205,10 +214,15 @@ LINE_RULES = [
                 "frontend": m.group(1).lower().startswith("frontend")}),
     ("ShopFlowResponse", SHOP_RESP_RE,
      lambda m: {"type": "shop_response", "cat": "economy", "shop_id": m.group(1), "result": m.group(2), "kind": m.group(3)}),
+    ("<CEntityComponentCommodityUIProvider::SendCommodity", CARGO_RE,
+     lambda m: {"type": "cargo_request", "cat": "economy", "kind": m.group(1).lower(), "shop": m.group(2), "price": float(m.group(3)),
+                "guid": m.group(4).lower(), "scu": round(float(m.group(5)) / (100 if m.group(6) else 1), 2)}),
     ("Request>", SHOP_BUY_RE, _shop),
     ("<EndMission>", END_MISSION_RE,
      lambda m: {"type": "end_mission", "cat": "mission", "mission_id": m.group(1), "player": m.group(2),
                 "player_id": m.group(3), "completion": m.group(4), "reason": m.group(5)}),
+    ("<CLocalMissionPhaseMarker::CreateMarker>", CONTRACT_DEF_RE,
+     lambda m: {"type": "contract_def", "cat": "mission", "mission_id": m.group(1), "code": m.group(2), "def": m.group(3)}),
     ("<Error Popup Opened>", ERROR_POPUP_RE,
      lambda m: {"type": "error_popup", "cat": "server", "code": m.group(1)}),
     ("<Channel ", DISCONNECT_RE,

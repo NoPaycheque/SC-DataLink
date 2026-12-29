@@ -25,6 +25,7 @@ import re
 import threading
 import time
 
+from .parsers.notifications import objective_text
 from .hits import HitReader, Trail, death_clues
 from .perfdiag import PerfDoctor
 
@@ -41,6 +42,7 @@ _SEAT_ID = re.compile(r"_\d{6,}$")
 # Readings the game sends when it has none (seen in players' captures; community field notes, docs/telemetry.md):
 NO_READING = 1e30                  # radar altitude reads 3.4e38 (the largest float) with no ground under it
 ABSOLUTE_ZERO_C = -273.0           # outside temperature reads -273.15 in vacuum and for the first frames after spawning
+DOWNED_REPEAT_S = 135.0
 FUEL_WINDOW_S = 60.0               # fuel time left: the burn over the last minute...
 FUEL_MIN_S = 15.0                  # ...once it covers this long...
 FUEL_MIN_DROP = 0.003              # ...and the tank fell by at least 0.3 % in it (else: not burning, no estimate)
@@ -117,8 +119,11 @@ def frame_view(f, types, contract: dict, memo: dict | None = None) -> dict:
             p["server_max_ms"], p["hitches"] = _r(d.server.max_frame_time_ms), d.server.hitch_count
         if d.HasField("shard_id"):
             p["shard"] = d.shard_id
-        if d.HasField("shard_name"):
-            p["shard_name"] = d.shard_name
+        # the name comes for one refresh after joining and is empty after that (SDK issue #43): keep it for this shard
+        if d.HasField("shard_name") and d.shard_name:
+            memo["shard_name"] = (d.shard_id, d.shard_name)
+        if (memo.get("shard_name") or (None,))[0] == d.shard_id and d.shard_id:
+            p["shard_name"] = memo["shard_name"][1]
         v["perf"] = p
     if f.HasField("actor"):
         a, st, vit = f.actor, f.actor.state, f.actor.vitals
@@ -160,7 +165,7 @@ def frame_view(f, types, contract: dict, memo: dict | None = None) -> dict:
                 contract.clear()
                 contract.update({"rev": tc.revision, "id": d.contract_id or d.title, "title": d.title,
                                  "giver": d.giver_name or None,
-                                 "objective": d.current_objective.text if d.HasField("current_objective") else None,
+                                 "objective": objective_text(d.current_objective.text) if d.HasField("current_objective") else None,
                                  "done": d.objectives_completed, "total": d.objectives_total,
                                  "ends": int(d.ends_at_unix_ms) if d.HasField("ends_at_unix_ms") else None})
             if contract.get("rev") == tc.revision:
@@ -184,6 +189,8 @@ def frame_view(f, types, contract: dict, memo: dict | None = None) -> dict:
         if s.HasField("master_mode"):
             ship["mode"] = _enum(types.VehicleMasterMode, s.master_mode.mode, "VEHICLE_MASTER_MODE_")
             ship["spooled"] = s.master_mode.spooled
+            if ship["mode"] == "navigation":
+                ship["shields_nav"] = True       # NAV switches the shields off by itself: no damage, no warning
         if s.HasField("quantum_travel"):
             q = s.quantum_travel
             qt = {"state": _enum(types.QuantumTravelState, q.state, "QUANTUM_TRAVEL_STATE_"),
@@ -203,7 +210,7 @@ def frame_view(f, types, contract: dict, memo: dict | None = None) -> dict:
             engines_off = s.HasField("power") and not (s.power.engines and s.power.powerplants)
             ship["fuel_h"] = None if engines_off and ins.hydrogen_fuel <= 0 else _r(100 * ins.hydrogen_fuel)
             if ins.HasField("quantum_fuel"):
-                ship["fuel_q"] = _r(100 * ins.quantum_fuel)
+                ship["fuel_q"], ship["fuel_qx"] = _r(100 * ins.quantum_fuel), _r(100 * ins.quantum_fuel, 1)
             ship["boost"] = _r(100 * ins.boost.reserves)
             ship["boost_low"] = ins.boost.critical
             if ins.HasField("g_meter"):
@@ -223,7 +230,10 @@ def frame_view(f, types, contract: dict, memo: dict | None = None) -> dict:
             if ins.HasField("altitude"):
                 ship["alt"] = _reading(ins.altitude)
             ship["ralt"], ship["vsi"] = _reading(ins.radar_altitude), _reading(ins.vertical_speed_indicator, 1)
-            ship["heading"], ship["atmo"] = _r(ins.heading) % 360, _r(ins.atmospheric_density, 2)
+            # with no planet below, the game keeps sending the last heading however you turn: no reading
+            ship["heading"] = _r(ins.heading) % 360 if ins.HasField("altitude") and _reading(ins.altitude) is not None else None
+            ship["atmo"] = _r(ins.atmospheric_density, 2)
+            _height(ship, (v.get("me") or {}).get("where") or [], memo)
             # {assist: True on / False off}; assists the ship doesn't have are left out
             ship["ifcs"] = {fld.name[5:]: getattr(fl.settings, fld.name).active
                             for fld in fl.settings.DESCRIPTOR.fields
@@ -236,6 +246,7 @@ def frame_view(f, types, contract: dict, memo: dict | None = None) -> dict:
                 state = _enum(types.VehicleAnnunciator.AnnunciatorState, getattr(an, fld.name), "ANNUNCIATOR_STATE_")
                 if state and state not in ("nominal", "off"):
                     warn[fld.name] = state
+            _quiet(ship, warn)
             ship["warn"] = warn
             # the whole warning panel, lit or not (MFD power page)
             ship["ann"] = {fld.name: _enum(types.VehicleAnnunciator.AnnunciatorState, getattr(an, fld.name),
@@ -270,6 +281,41 @@ def frame_view(f, types, contract: dict, memo: dict | None = None) -> dict:
     return v
 
 
+GAS_GIANTS = {"Crusader", "Pyro V"}      # no ground to measure from
+JUMP_STATES = {"traveling", "cooldown"}
+
+
+def _quiet(ship: dict, warn: dict) -> None:
+    """Lights that are lit for a normal reason aren't warnings. They still show on the MFD's panel. Seen by several projects
+    in real 5.0 sessions (docs/telemetry.md): the thruster light is on for the whole of every quantum jump and some seconds
+    after; amber weapons means less than full power on the guns; NAV switches the shields off."""
+    if (ship.get("qt") or {}).get("state") in JUMP_STATES:
+        warn.pop("thr", None)
+    if warn.get("wpn", "").startswith("minor"):
+        warn.pop("wpn")
+    if ship.get("shields_nav"):
+        warn.pop("shld", None)
+
+
+def _height(ship: dict, where: list, memo: dict) -> None:
+    """The game sends no height above ground when you're high up. "hgt" then is the height above the ground last measured
+    near here, else above sea level, so the ground warning starts in time on a fast dive."""
+    alt, ralt = ship.get("alt"), ship.get("ralt")
+    place = where[-1] if where else None
+    if alt is None or (where and where[-1] in GAS_GIANTS):
+        return
+    if ralt is not None:
+        memo["ground"] = (place, alt - ralt)
+        return
+    g = memo.get("ground")
+    ship["hgt"] = max(0, alt - (g[1] if g and g[0] == place else 0))
+
+
+def shields_idle(ship: dict | None) -> bool:
+    """The shields are switched off rather than shot down: NAV mode, or the generators have no power."""
+    return bool(ship) and (bool(ship.get("shields_nav")) or "shield_generators" in (ship.get("power_off") or ()))
+
+
 class FuelBurn:
     """Minutes of hydrogen left at the current burn, from how fast the tank fell over the last minute. None while the
     tank isn't falling (landed, coasting), just after refuelling or a ship change, or before there's enough to go by."""
@@ -297,7 +343,7 @@ def fight_sample(v: dict, frame) -> dict:
     """What fights.FightWatcher needs from one frame: live (fight clips) and when replaying a recording (recorder.py)."""
     me, sh = v.get("me") or {}, v.get("ship")
     return {"health": me.get("health"), "ship": sh is not None, "hull": (sh or {}).get("health"),
-            "shields": (sh or {}).get("shields"), "warn": set((sh or {}).get("warn") or ()),
+            "shields": None if shields_idle(sh) else (sh or {}).get("shields"), "warn": set((sh or {}).get("warn") or ()),
             "events": list(v.get("events") or ()),
             "gunfire": frame.force_feedback.gunfire if frame.HasField("force_feedback") else 0.0}
 
@@ -336,7 +382,7 @@ class TelemetryClient(threading.Thread):
         self._memo: dict = {"weapon_name": item_name}   # item_name(class) -> a part's real name (shipyard.py)
         self._fuel = FuelBurn()
         self._hits = HitReader()           # ballistic / energy fire and from which side (hits.py)
-        self._hit_ship = None
+        self._hit_ship, self._idle = None, False
         self._trail = Trail()              # the last 30 s, for the death card
         self._downed_at = 0.0
         self.death: dict | None = None     # the death card: the latest death's clues and trail (until the next one)
@@ -482,14 +528,23 @@ class TelemetryClient(threading.Thread):
             if sh.get("class") != self._hit_ship:
                 self._hits.reset()
                 self._hit_ship = sh.get("class")
-            hits = self._hits.feed(now, sh.get("health"), sh.get("shields"), sh.get("faces"))
+            idle = shields_idle(sh)
+            if idle and not self._idle:
+                self._hits.reset()               # going into NAV drains the shields: that isn't somebody shooting
+            self._idle = idle
+            hits = self._hits.feed(now, sh.get("health"), None if idle else sh.get("shields"), () if idle else sh.get("faces"))
             if hits:
                 sh["hits"] = hits
         else:
             self._hit_ship = None
         self._trail.feed(now, v, sh.get("hits") if sh else None)
+        if "actor_respawn" in v["events"]:
+            self._downed_at = 0.0
         if "actor_downed" in v["events"]:
-            self._downed_at = now
+            if now - self._downed_at < DOWNED_REPEAT_S:      # 5.0 sends the same downing several times
+                v["events"] = [e for e in v["events"] if e != "actor_downed"]
+            else:
+                self._downed_at = now
         if "actor_dead" in v["events"]:
             pts = self._trail.points
             self.death = {"t": int(now * 1000), "clues": death_clues(pts, downed=now - self._downed_at < 300),

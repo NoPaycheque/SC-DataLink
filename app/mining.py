@@ -88,7 +88,7 @@ class MiningData:
         for loc in self.locations.values():
             for g in loc.get("groups", []):
                 for d in g.get("deposits", []):
-                    bases.setdefault(int(d["sig"]), set()).add((g["group"], _deposit_label(g["group"], d)))
+                    bases.setdefault(int(d["sig"]), set()).add((g["group"], _where_label(g["group"], d, loc)))
         self.bases = {k: sorted(v) for k, v in sorted(bases.items())}
 
     @property
@@ -135,6 +135,17 @@ class MiningData:
         if m and (slug := self._by_norm.get(_norm(m.group(1)))):
             return slug
         return self._by_norm.get(_norm(dest))
+
+    def place_among(self, names: list[str]) -> str | None:
+        """The innermost mining location in the game's list of place names, outermost first: ["Stanton", "Crusader", "CRU-L1
+        Ambitious Dream Station"] -> cru-l1."""
+        for n in reversed(names or []):
+            if slug := self._by_norm.get(_norm(n)):
+                return slug
+            m = re.match(r"([A-Za-z]{3}\d?)[- ]L(\d)\b", n or "")
+            if m and (slug := f"{m.group(1)}-l{m.group(2)}".lower()) in self.locations:
+                return slug
+        return None
 
     def place_info(self, slug: str | None) -> dict | None:
         loc = self.locations.get(slug or "")
@@ -199,12 +210,12 @@ class MiningData:
         for g in loc.get("groups", []):
             for d in g.get("deposits", []):
                 label = _deposit_label(g["group"], d)
-                if (label, d["sig"]) in seen:
+                if (label, d["sig"], d.get("ground")) in seen:
                     continue
-                seen.add((label, d["sig"]))
+                seen.add((label, d["sig"], d.get("ground")))
                 lo, hi = d.get("cluster") or (1, 1)
                 rows.append({"label": label, "group": g["group"], "sig": d["sig"], "rarity": d.get("rarity"),
-                             "cluster": [lo, hi], "p": round((g.get("p") or 0) * (d.get("p") or 0) / 100, 2),
+                             "ground": d.get("ground"), "cluster": [lo, hi], "p": round((g.get("p") or 0) * (d.get("p") or 0) / 100, 2),
                              "sums": [d["sig"] * n for n in range(1, max_n + 1)]})
         return rows
 
@@ -242,15 +253,22 @@ class MiningData:
                 if g["group"] not in FINDER_GROUPS or (group and g["group"] != group):
                     continue
                 main = anyp = 0.0
-                q, rocks = 0, []
+                q, rocks, ground = 0, [], []
                 for d in g.get("deposits", []):
                     comp = [c for c in d.get("comp", []) if _norm(c.get("ore")) == want]
                     if not comp:
                         continue
                     p = d.get("p") or 0
-                    anyp += p
-                    if _norm((d.get("comp") or [{}])[0].get("ore")) == want:
-                        main += p
+                    first = _norm((d.get("comp") or [{}])[0].get("ore")) == want
+                    if d.get("ground"):              # Nyx I: the odds hold on one kind of ground, they don't add up
+                        anyp = max(anyp, p)
+                        if first:
+                            main = max(main, p)
+                            ground.append(d["ground"])
+                    else:
+                        anyp += p
+                        if first:
+                            main += p
                     q = max([q] + [int((c.get("q") or [0, 0])[-1]) for c in comp])
                     rocks.append(d["name"])
                 if anyp:
@@ -258,7 +276,7 @@ class MiningData:
                                  "type": loc.get("type"), "parent": loc.get("parent"), "group": g["group"],
                                  "main": round(main, 1), "any": round(min(anyp, 100), 1), "q": q,
                                  "share": g.get("p"),     # % of everything that spawns there that's this kind
-                                 "rocks": sorted(set(rocks))[:6]})
+                                 "rocks": sorted(set(rocks))[:6], "ground": " or ".join(dict.fromkeys(ground)) or None})
         rows.sort(key=lambda r: (-r["main"], -r["any"], -(r["share"] or 0), -r["q"], r["name"] or ""))
         if not rows:
             sp = next((v for k, v in SPECIAL_ORES.items() if _norm(k) == want), None)
@@ -299,6 +317,11 @@ def _system_of(loc: dict) -> str | None:
     if low.startswith("nyx"):
         return "Nyx"
     return None
+
+
+def _where_label(group: str, d: dict, loc: dict) -> str:
+    """For when we don't know where you are: a rock with half the usual signature is only like that in one place (Nyx I)."""
+    return _deposit_label(group, d) + (f", {loc.get('name')}" if d.get("half") else "")
 
 
 def _deposit_label(group: str, d: dict) -> str:
@@ -510,6 +533,7 @@ class MiningLedger:
         except (OSError, ValueError, AttributeError):
             self.scans, self.group = [], []
         self._ids = {r.get("id") for r in self.group}
+        self.on_scan = lambda scan: None          # a rock you scanned: noted on your planet map (features.py)
 
     def add_scan(self, scan: dict) -> bool:
         with self.lock:
@@ -519,6 +543,7 @@ class MiningLedger:
             self.scans.append(scan)
             del self.scans[:-self.MAX]
             self._save()
+            self.on_scan(scan)
             return True
 
     def add_group(self, rec: dict) -> bool:

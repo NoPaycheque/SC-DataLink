@@ -36,3 +36,17 @@ The request to UEX holds nothing about you: a fixed address and the app's name.
 - `industry.plan` tries every order for up to 7 places, then nearest-next improved by moving stops.
 - Update once per patch: `tools/update_craft_data.py --cache DIR`, then `tools/update_ship_data.py --cache DIR` and `tools/update_starmap_data.py`. The ship
   tool keeps the last patch's main numbers under `prev`, which is how the Shipyard shows what a patch did to a build.
+
+## There and back, and what your runs earned
+**Trade > There and back** finds two places that each sell what the other buys. *You need* is the most money you have out at any time:
+the way back is paid from the first sale.
+
+**What your runs earned** puts each cargo purchase in your log with its sale (`app/trades.py`). The log only says what you *asked* the
+counter for, so a run is held against your balance: a request where the money didn't move is dropped, and one without a balance reading
+says *unconfirmed*. Cargo sold without a purchase is counted apart, as mined or found.
+
+The log line's shape comes from other projects' published examples. It hasn't been seen in our own logs yet, so check the first run.
+
+## What I want to make
+Click **Make it** on a blueprint (Blueprints tab). The materials are added up, you tick what you have, and the page lists the fewest
+places to mine the rest (`app/crafting.py`): always the place with the most of what's left, the better odds deciding a tie.

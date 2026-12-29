@@ -136,6 +136,11 @@ def main() -> int:
         out[r["slug"]] = {"name": r["name"], "type": typ, "parent": parent.get("name"),
                           "system": (system.get("name") or "").replace(" System", "") or None, "groups": groups}
         print(f"  [{i + 1}/{len(locs)}] {r['slug']}: " + ", ".join(f"{g['group']} {len(g['deposits'])}" for g in groups))
+    if "nyx-i" not in out:                                   # the wiki has no spawn table for it yet: keep ours (update_planet_data.py)
+        try:
+            out["nyx-i"] = json.loads(OUT.read_text(encoding="utf-8"))["locations"]["nyx-i"]
+        except (OSError, ValueError, KeyError):
+            pass
     data = {"game_version": version, "built": time.strftime("%Y-%m-%d"), "source": "api.star-citizen.wiki",
             "locations": out}
     OUT.parent.mkdir(parents=True, exist_ok=True)

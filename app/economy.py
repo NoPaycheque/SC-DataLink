@@ -69,6 +69,7 @@ class EconomyBuilder:
     def __init__(self):
         self.events: list[dict] = []
         self._pending: dict[str, dict] = {}
+        self._at: str | None = None     # the last storage you opened: where a cargo counter is (trades.py)
         self._me: str | None = None     # your character id: from the connection line (or the login line)
 
     def feed(self, ev: dict):
@@ -85,6 +86,10 @@ class EconomyBuilder:
             if req and ev["result"].lower() == "success":
                 self.events.append({"ts": req.get("ts"), "k": req["kind"], "item": req["item"],
                                     "qty": req["quantity"], "price": req["price"], "shop": req["shop"]})
+        elif t == "inv_place":
+            self._at = ev["place"]
+        elif t == "cargo_request":
+            self.events.append({"ts": ev.get("ts"), "k": "cargo_" + ev["kind"], "guid": ev["guid"], "scu": ev["scu"], "price": ev["price"], "at": self._at})
         elif t == "uec_received":
             self.events.append({"ts": ev.get("ts"), "k": "recv", "from": ev["name"], "amount": ev["amount"]})
         elif t == "uec_sent":

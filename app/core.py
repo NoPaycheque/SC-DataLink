@@ -12,7 +12,7 @@ from itertools import chain
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import APP_NAME, __version__, advisor, browsers
+from . import APP_NAME, __version__, advisor, backup, browsers
 from .shipmind import GAP_S, clean_name, clean_voice
 from .osinfo import IS_WINDOWS, open_path
 from .config import JsonFile, Settings, data_dir
@@ -64,8 +64,12 @@ class Companion(FeatureMixin):
         self.log_override = log_override
         self.started = time.time()
         self.stop_event = threading.Event()
-        self.settings = Settings()
         self.root = data_dir()
+        try:
+            backup.finish(self.root)          # a backup picked in Settings goes back in before anything is read
+        except Exception:  # noqa: BLE001 - a bad backup must never keep the app from starting
+            log.exception("restoring a backup")
+        self.settings = Settings()
         self.store = SessionStore(self.root, int(self.settings.get("keep_sessions")))
         self.contacts = JsonFile(self.root / "contacts.json")
         self.servers = ServerHistory(self.root / "server_history.json")
@@ -658,6 +662,7 @@ class Companion(FeatureMixin):
 
     def _sample(self, sample: dict):
         """Process CPU/RAM sample (every 2 s) + live FPS when the overlay's frame monitor runs."""
+        self.watch_memory(sample)
         if not self.settings.get("perf_live"):
             return   # live charts switched off: nothing is kept or sent to the dashboard
         f = self.fps.snapshot() if self.fps.running and self.settings.get("perf_log_fps") else {}
@@ -1122,20 +1127,28 @@ class Companion(FeatureMixin):
             return picked
         return self.mining_data.place_for(self.state.location.get("arrived"))
 
+    def mining_view_place(self) -> str | None:
+        """The same for your own page: the game's telemetry knows better than the log. Records your group gets never use it."""
+        picked = str(self.settings.get("mining_place") or "")
+        if picked and picked != "auto" and picked in self.mining_data.locations:
+            return picked
+        view = self._live_view() or {}
+        return self.mining_data.place_among((view.get("me") or {}).get("where") or []) or self.mining_place()
+
     def mining_info(self) -> dict:
         """The Mining tab (kept small: the location's chart and the last readings, not the whole data file)."""
         d, r = self.mining_data, self.mining
-        place = self.mining_place()
+        place = self.mining_view_place()
         info = d.place_info(place)
         sig = dict(r.signature) if r.signature else None
         if sig:
             sig.pop("t", None)
-            sig["decoded"] = d.decode(sig["value"], sig.get("place") or place)[:8]
+            sig["decoded"] = d.decode(sig["value"], place or sig.get("place"))[:8]
             sig["place_name"] = (d.place_info(sig.get("place")) or {}).get("name")
         return {"status": r.status if self.settings.get("mining_ocr") else "off",
                 "data_version": d.version, "place": place, "place_name": info and info["name"],
                 "place_system": info and info["system"],
-                "auto_place": d.place_for(self.state.location.get("arrived")),
+                "auto_place": place if (self.settings.get("mining_place") or "auto") == "auto" else d.place_for(self.state.location.get("arrived")),
                 "picked": self.settings.get("mining_place") or "auto",
                 "chart": d.chart(place), "signature": sig, "results": r.results, "cargo": r.cargo,
                 "scans": self.mining_ledger.recent(15), "tally": self.mining_ledger.tally(place),
@@ -1214,7 +1227,7 @@ class Companion(FeatureMixin):
             v = int(re.sub(r"[^\d]", "", value or ""))
         except ValueError:
             return {"ok": False, "error": "type a signature number, e.g. 8000"}
-        place = place if place in self.mining_data.locations else self.mining_place()
+        place = place if place in self.mining_data.locations else self.mining_view_place()
         return {"ok": True, "value": v, "place": place, "decoded": self.mining_data.decode(v, place)[:12]}
 
     def browsers_info(self) -> dict:
@@ -1286,7 +1299,7 @@ class Companion(FeatureMixin):
         return advisor.open_target(key)
 
     def open_folder(self, which: str) -> dict:
-        target = {"session": self.store.dir, "data": self.root, "themes": self.themes_dir, "languages": self.root / "languages", "studio": self.root / "studio", "studio_shared": self.root / "studio" / "shared"}.get(which, self.store.dir)
+        target = {"session": self.store.dir, "data": self.root, "themes": self.themes_dir, "languages": self.root / "languages", "studio": self.root / "studio", "studio_shared": self.root / "studio" / "shared", "backups": self.root / "backups"}.get(which, self.store.dir)
         try:
             open_path(target)
             return {"ok": True}

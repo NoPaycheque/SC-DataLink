@@ -339,6 +339,17 @@ def make_handler(app: "Companion"):
             if path in ("/api/industry", "/api/trade", "/api/rock"):
                 q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
                 return self._json({"/api/industry": app.industry_info, "/api/trade": app.trade_info, "/api/rock": app.rock_info}[path](q))
+            if path in ("/api/trade_rounds", "/api/craft_plan"):
+                q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+                return self._json({"/api/trade_rounds": app.trade_rounds, "/api/craft_plan": app.craft_plan_info}[path](q))
+            if path == "/api/trade_runs":
+                return self._json(app.trade_runs())
+            if path == "/api/planets":                     # the planet maps; ?body= one of them in full
+                return self._json(app.planets_info(parse_qs(urlparse(self.path).query).get("body", [""])[0]))
+            if path == "/api/daylight":
+                return self._json(app.daylight_here())
+            if path == "/api/standing":
+                return self._json(app.standing_info())
             if path == "/api/items":
                 return self._json(app.items_info())
             if path == "/api/regear":                      # ?prices=1 asks UEX for shop prices (on the player's click)
@@ -434,6 +445,9 @@ def make_handler(app: "Companion"):
                 return self._json(app.studio_act(body if isinstance(body, dict) else {}))
             if path == "/api/school":
                 return self._json(app.school_stop(body if isinstance(body, dict) else {}))
+            if path in ("/api/planets", "/api/standing", "/api/craft_plan", "/api/backup"):       # all kept on this PC
+                return self._json({"/api/planets": app.planets_act, "/api/standing": app.standing_act, "/api/craft_plan": app.craft_plan_act,
+                                   "/api/backup": app.backup_act}[path](body))
             if path == "/api/drop":                        # pack or open a dead drop's code
                 return self._json(app.drop_act(body if isinstance(body, dict) else {}))
             if path == "/api/language_template":

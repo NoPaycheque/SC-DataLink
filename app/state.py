@@ -24,6 +24,8 @@ HOSTILE, FRIENDLY, UNKNOWN = "hostile", "friendly", "unknown"
 def _now_iso() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())
 
+DOWNED_REPEAT_S = 135.0      # the game shows the downed notice again about two minutes after the first
+
 
 class AppState:
     """Everything known about this game session (plus merged history for Flyers/Ships/Servers).
@@ -664,6 +666,9 @@ class AppState:
         last = self._last_death
         if last and abs(ts_epoch(ev["ts"]) - ts_epoch(last["ts"])) <= 5:
             return None
+        t = ts_epoch(ev["ts"])
+        if any(d["kind"] == "downed" and 0 <= t - ts_epoch(d["ts"]) < DOWNED_REPEAT_S for d in self.deaths):
+            return None                      # the game shows its tips in pairs, about 2 minutes apart: one downing
         self.my["downs"] += 1
         d = self._record_incident(ev, "downed", "Downed - emergency services en route", replay, reason="downed")
         return [self._feed(ev, "You were downed - emergency services en route", "bad", detail=self._nearby_text(d))]

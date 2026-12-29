@@ -187,6 +187,17 @@ class GameTelemetryTerms(unittest.TestCase):
             bad = [l.strip() for l in lines if "telemetry" in l and "telemetry_info" not in l]
             self.assertEqual(bad, [], name)
 
+    def test_planet_maps_stay_here_and_are_opt_in(self):
+        self.assertIn('"planet_track": False', (self.APP / "config.py").read_text(encoding="utf-8"))
+        core = (self.APP / "core.py").read_text(encoding="utf-8")
+        self.assertIn("self.mining_ledger, self.mining_place, self._mark_dirty", core)      # shared records: your pick or the log
+        shared = core.split("def mining_place(")[1].split("def ")[0]
+        self.assertNotIn("_live_view", shared)
+        for name in ("party.py", "state.py", "intel.py", "mining.py"):
+            self.assertNotIn("planets", (self.APP / name).read_text(encoding="utf-8"), name)
+        page = (self.APP / "static" / "planets.js").read_text(encoding="utf-8")
+        self.assertNotIn("clipboard.read", page)
+
     def test_game_actions_only_from_a_click(self):
         # "Send only documented commands that the player deliberately initiates... A display may update
         # automatically in response to telemetry. That update must never trigger a gameplay action."

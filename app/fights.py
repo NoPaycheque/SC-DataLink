@@ -87,6 +87,8 @@ class FightWatcher:
             self.prev = None
             return
         cur = (s.get("health"), s.get("hull") if s.get("ship") else None, s.get("shields") if s.get("ship") else None)
+        if cur[2] is None and self.hist and self.hist[-1][3] is not None:
+            self.hist = deque(((*h[:3], None) for h in self.hist))      # shields switched off (NAV): not damage
         self.hist.append((now, *cur))
         while self.hist and now - self.hist[0][0] > WINDOW:
             self.hist.popleft()

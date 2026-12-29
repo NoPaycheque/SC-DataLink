@@ -38,7 +38,7 @@ RATE_HZ = 5                 # frames written per second at most (events always)
 FLUSH_EVERY_S = 10.0        # a recording being written stays readable up to this far back
 SUFFIX = ".sctm.gz"
 ID_RE = re.compile(r"\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}")
-SERIES_VERSION = 2          # 2: hits (ballistic / energy fire and its side)
+SERIES_VERSION = 3          # 3: shields switched off in NAV are no hits; 2: hits (ballistic / energy fire and its side)
 SHARE_DIR = "shareable"
 _ENTITY_ID = re.compile(r"_\d{6,}$")     # the game appends entity ids to seat, ship and weapon names
 
@@ -307,7 +307,7 @@ def build_series(messages, fight_settings: dict) -> dict:
     hits: [[t, kind or None, side or None]]}. `t` is seconds from the first frame, by the game's own clock
     (FrameHeader.game_time_unix_ms). warn: "m" missile, "h" taking hits. fire / side: the kind of fire (hits.py) and the
     shield face hit most during the fight."""
-    from .telemetry import fight_sample, frame_view, load_schema
+    from .telemetry import fight_sample, frame_view, load_schema, shields_idle
     _, api, types = load_schema()
     clock = {"t": 0.0}
     cfg = {k: fight_settings.get(k) for k in FIGHT_KEYS}
@@ -332,13 +332,14 @@ def build_series(messages, fight_settings: dict) -> dict:
 
     watcher = FightWatcher(cfg, saved, None, active, clock=lambda: clock["t"])
     contract: dict = {}
+    memo: dict = {}
     t0 = None
     start_ms = None
     points, events, ships, places, hits = [], [], [], [], []
     reader, last_hit = HitReader(), (None, None)
     last_sec = None
     last_ship = last_place = None
-    synth = 0.0
+    synth, idle = 0.0, False
     for raw in messages:
         try:
             f = api.TelemetryStreamResponse.FromString(raw)
@@ -353,7 +354,7 @@ def build_series(messages, fight_settings: dict) -> dict:
             synth += 1.0 / RATE_HZ
             t = synth
         clock["t"] = t
-        v = frame_view(f, types, contract)
+        v = frame_view(f, types, contract, memo)
         watcher.feed(fight_sample(v, f))
         for kind in v.get("events") or ():
             events.append([round(t, 1), kind])
@@ -363,7 +364,11 @@ def build_series(messages, fight_settings: dict) -> dict:
             ships.append([round(t, 1), name])
             last_ship = name
             reader.reset()
-        h = reader.feed(t, sh.get("health"), sh.get("shields"), sh.get("faces")) if sh else None
+        off = shields_idle(sh)
+        if off and not idle:
+            reader.reset()
+        idle = off
+        h = reader.feed(t, sh.get("health"), None if off else sh.get("shields"), () if off else sh.get("faces")) if sh else None
         now_hit = (h["kind"], h["from"]) if h else (None, None)
         if now_hit != last_hit:
             hits.append([round(t, 1), *now_hit])

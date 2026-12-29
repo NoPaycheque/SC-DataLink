@@ -117,10 +117,11 @@ function liveSettings() {
   document.documentElement.classList.toggle("streamer", !!st.streamer_mode);
   if (st.language && st.language !== langNow) setLanguage(st.language);
   const key = JSON.stringify([st.alerts, st.callout_limits, st.streamer_mode, st.voice_control, st.voice_key, st.hud_on, st.hud_items, st.hud_corner,
-    st.hud_size, st.mqtt_on, st.mqtt_host, st.mqtt_port, st.mqtt_user, st.language]);
+    st.hud_size, st.mqtt_on, st.mqtt_host, st.mqtt_port, st.mqtt_user, st.language, st.mem_watch]);
   if (key === liveSettingsKey || PHONE) return;
   liveSettingsKey = key;
   const set = (id, v) => { const el = $(id); if (el && document.activeElement !== el) { if (el.type === "checkbox") el.checked = !!v; else el.value = v ?? ""; } };
+  set("#set-mem", st.mem_watch !== false);
   set("#set-streamer", st.streamer_mode); set("#set-voice", st.voice_control); set("#set-voice-key", st.voice_key);
   set("#set-hud", st.hud_on); set("#set-hud-corner", st.hud_corner); set("#set-hud-size", st.hud_size);
   $$("[data-hud]").forEach((b) => { b.checked = (st.hud_items || []).includes(b.dataset.hud); });
@@ -131,7 +132,7 @@ function liveSettings() {
 }
 
 // ------------------------------------------------------------------ your own alerts
-const METRICS = { hull: ["Hull", "%", (v) => v.ship?.health], shields: ["Shields", "%", (v) => v.ship?.shields], speed: ["Speed", "m/s", (v) => v.ship?.speed],
+const METRICS = { hull: ["Hull", "%", (v) => v.ship?.health], shields: ["Shields", "%", (v) => (v.ship?.shields_nav ? null : v.ship?.shields)], speed: ["Speed", "m/s", (v) => v.ship?.speed],
   ralt: ["Height above ground", "m", (v) => v.ship?.ralt], fuel_h: ["Hydrogen fuel", "%", (v) => v.ship?.fuel_h], fuel_q: ["Quantum fuel", "%", (v) => v.ship?.fuel_q],
   g: ["G-force", "G", (v) => v.ship?.g], boost: ["Boost", "%", (v) => v.ship?.boost], decoys: ["Decoys left", "", (v) => v.ship?.cm?.decoy],
   noise: ["Noise left", "", (v) => v.ship?.cm?.noise], health: ["Your health", "%", (v) => v.me?.health], oxygen: ["Oxygen", "%", (v) => v.me?.oxygen],
@@ -247,8 +248,9 @@ function learnBrake(sh, now) {
 // seconds left before full braking must start, or null when it can't say
 function brakeIn(sh) {
   const a = sh && brakeSeen[sh.class];
-  if (!a || sh.ralt == null || sh.vsi == null || sh.vsi >= -5) return null;
-  return (sh.ralt - (sh.vsi * sh.vsi) / (2 * a * 0.85)) / -sh.vsi;
+  const h = sh ? sh.ralt ?? sh.hgt : null;
+  if (!a || h == null || sh.vsi == null || sh.vsi >= -5) return null;
+  return (h - (sh.vsi * sh.vsi) / (2 * a * 0.85)) / -sh.vsi;
 }
 
 // ------------------------------------------------------------------ quantum: what's left on arrival
@@ -364,4 +366,29 @@ function renderBoard(v) {
     const [k, L] = cur(), [m] = L.splice(boardDrag, 1);
     L.splice(+d.dataset.i, 0, m); boardDrag = null; boards[k] = L; saveBoards();
   });
+}
+
+// ------------------------------------------------------------------ backup (Settings > General, app/backup.py)
+async function loadBackups() {
+  const d = await post("/api/backup", { do: "list" }); if (!d || !d.ok) return;
+  html("#bu-list", d.files.length ? d.files.map((f) => `<div class="row" data-bu="${esc(f.name)}" style="justify-content:space-between;padding:5px 0"><span class="small">${esc(f.name)} <span class="muted">${f.mb} MB</span></span><button class="small-btn" data-bu-do="look">Restore...</button></div>`).join("") : `<div class="muted small">No backups yet.</div>`);
+}
+if (!PHONE) {
+  $("#set-mem").onchange = (e) => saveSettings({ mem_watch: e.target.checked });
+  $("#bu-make").onclick = async (e) => { e.target.disabled = true; const r = await post("/api/backup", { do: "make" }); e.target.disabled = false; toast(r && r.ok ? `Saved ${r.name}` : (r && r.error) || "The backup failed", r && r.ok ? "good" : "bad"); loadBackups(); };
+  $("#bu-open").onclick = () => post("/api/open_folder", { which: "backups" });
+  $("#bu-list").addEventListener("click", async (e) => {
+    const row = e.target.closest("[data-bu]"), name = row && row.dataset.bu, k = e.target.dataset.buDo; if (!k) return;
+    if (k === "no") { loadBackups(); return; }
+    if (k === "look") {
+      const r = await post("/api/backup", { do: "look", name });
+      if (!r || !r.ok) { toast((r && r.error) || "That file can't be read", "bad"); return; }
+      html(row, `<div class="note small"><b>From ${dLocal(r.made * 1000)}</b>, version ${esc(r.version)}: ${[r.settings ? "settings" : "", r.voices ? `${r.voices} voices` : "", r.looks ? `${r.looks} looks` : "", r.records.length ? `${r.records.length} kinds of records` : ""].filter(Boolean).join(", ")}. It replaces what you have now. A copy of that is kept in the data folder, under restore-old.
+        <div class="row" style="margin-top:8px"><button class="small-btn primary" data-bu-do="yes">Restore it</button><button class="small-btn ghost" data-bu-do="no">Leave it</button></div></div>`);
+      return;
+    }
+    const r = await post("/api/backup", { do: "restore", name });
+    if (r && r.ok) html(row, `<div class="note small"><b>Ready.</b> Close SC DataLink and start it again to finish.</div>`); else toast((r && r.error) || "That didn't work", "bad");
+  });
+  loadBackups();
 }

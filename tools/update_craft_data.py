@@ -136,7 +136,8 @@ def main():
     bps = blueprints()
     print(len(bps), "blueprints")
     d = {"game_version": ver, "built": datetime.date.today().isoformat(), "source": "api.star-citizen.wiki",
-         "blueprints": bps, "contracts": contracts(bps), "mining": mining(), "places": places()}
+         "blueprints": bps, "contracts": contracts(bps), "mining": mining(), "places": places(),
+         "goods": {c["uuid"]: c["name"] for c in pages("commodities") if c.get("name")}}
     OUT.write_text(json.dumps(d, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(OUT, OUT.stat().st_size // 1024, "KB", ver, len(d["contracts"]), "contracts", len(d["mining"]["lasers"]), "lasers",
           len(d["mining"]["modules"]), "modules", len(d["places"]), "places")

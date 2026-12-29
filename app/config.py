@@ -86,6 +86,8 @@ DEFAULT_SETTINGS = {
     "fight_quiet_ship": 20,     # the same in a ship
     "fight_gap": 2,             # minutes between fight clips at least (0 = no limit)
     "fight_markers": True,      # mark the fight in OBS's recording, when one is running
+    "planet_track": False,      # fill in the planet maps while you fly (planets.py; this PC only, opt-in like the recorder)
+    "mem_watch": True,          # say so before the game runs out of memory (memwatch.py)
     "alerts": [],               # your own alerts: [{"id", "metric", "op", "value", "text", "sound", "on"}] (alerts.py)
     "callout_limits": {},       # your own limits for the built-in callouts; empty = the built-in ones (alerts.py)
     "streamer_mode": False,     # hide your name, group code, server names and money from pages and overlays (privacy.py)

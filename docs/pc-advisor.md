@@ -68,3 +68,9 @@ inside the Terms of Service ([terms-of-service.md](terms-of-service.md)) and avo
   scale in both busy and light areas (GPU time scaled by the pixel count, a rough estimate); upscaling on / one step
   further and GPU-heavy settings when the graphics card limits; view distance, lights and particles (USER.cfg) when
   the CPU limits; the FPS cap; VSync in USER.cfg; hitches (frames over 50 ms); memory; windowed mode.
+
+## Memory warning
+Players measured Star Citizen 5.0 asking for more than 55 GB, growing the longer they played. When Windows has none left, the game
+stutters and then crashes. SC DataLink says so before that (`app/memwatch.py`; Settings > General turns it off): when memory plus page
+file is 93% used, or when it will run out within 20 minutes at the rate it's growing. It's quiet in a fight and repeats at most every 20
+minutes. Restarting the game in a safe place gives the memory back. The app only watches: it closes nothing.

@@ -22,6 +22,13 @@
 | `shipmind.json` | `ShipMind` | Which remarks were said when, so they don't repeat. Safe to delete |
 | `school.json` | `School` | Your medals and bests. Not in any log: keep it |
 | `quantum.json` | `QuantumBook` | Your trouble areas and saved spots ([quantum.md](quantum.md)). Not in any log: keep it |
+| `planet_maps.json` | `PlanetBook` | Your planet maps: squares flown over, visits, notes ([planets.md](planets.md)). Not in any log: keep it |
+| `standing.json` | `Standing` | Reputation you typed in ([standing.md](standing.md)) |
+| `craft_plan.json` | `CraftBook` | The blueprints you want to make and the materials you have |
+| `qt_range.json` | `RangeBook` | How far a full quantum tank took each ship, from your last 7 jumps |
+| `planet_data.json`, `standing_data.json` | `ShipData.refresh` | Newer copies of the bundled data. Safe to delete |
+| `backups` (folder) | `backup.make` | Your backups. Copy them somewhere else |
+| `restore-old` (folder) | `backup.unpack` | What a restore replaced. Safe to delete |
 | `starmap_data.json` | `StarmapData` | A newer copy of the starmap positions. Safe to delete |
 | `languages\` | `FeatureMixin.languages` | Your own translations ([languages.md](languages.md)) |
 | `industry.json` | `Industry` | Your timers, cargo and savings goal. Not in any log: keep it |
@@ -44,6 +51,12 @@
 | `party_peers.json` | `party.Pins` | Group members' public keys (trust on first use) |
 | `updates\` | `Updater` | Downloads in progress |
 | `app.log` | `main._setup_logging` | Debug log of this run. The previous run's is kept as `app.prev.log` |
+
+## Backup
+**Settings > General > Backup** puts your settings, voices, looks, builds, maps, notes and records in one zip in `backups`. The telemetry
+passphrase, the MQTT password, your group code, paired phones and this PC's folders are left out (`backup.NEVER`), so enter those again
+on a new PC. To restore, put the zip in that folder, click **Restore**, then close and start the app. It happens at the start, because the
+running app would write its own files over them. Only file names on the list (`backup.FILES`, `backup.TREES`) are taken from a zip.
 
 ## Settings (`config.DEFAULT_SETTINGS`)
 **To add a setting, add it to `DEFAULT_SETTINGS` with a comment.** Keys not listed there are dropped silently, both when loading and in `Settings.update`.
@@ -90,6 +103,8 @@
 | `tm_voice_land` | true | With `tm_voice`: landing callouts (height on the way down, check gear, sink rate, touchdown) |
 | `tm_voice_combat` | true | With `tm_voice`: shields low / down, hull at fifty percent / critical, missile, shields powered off |
 | `ship_talk`, `ship_talk_how`, `ship_talk_you` | false, "normal", "Captain" | Your ship talks to you; how often (rare, normal, chatty); what it calls you ([ship-voice.md](ship-voice.md)) |
+| `planet_track` | false | Fill in the planet maps while you fly (opt-in, this PC only) |
+| `mem_watch` | true | Warn before the game runs out of memory |
 | `ship_voice_default` | "" | The studio voice of every ship without its own |
 | `ship_voices`, `ship_voice_all` | {}, true | Each ship's voice; use it for the built-in callouts too |
 | `tm_voice_qt` | true | With `tm_voice`: quantum ready, arriving, quantum travel complete |

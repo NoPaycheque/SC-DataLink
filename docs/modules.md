@@ -64,6 +64,10 @@ Every file, what it owns, and its main entry points. Each file also has a module
 | `app/static/obs.html`, `app/static/obs.js` | Stream overlays for an OBS Browser source (`?w=ship|vitals|flight|combat`); listen to `/events?overlay=1` and draw. [clips.md](clips.md#stream-overlays-appstaticobshtml-obsjs) |
 | `app/features.py` | `FeatureMixin`: the glue in `Companion` for everything below | [industry.md](industry.md), [career.md](career.md) |
 | `app/quantum.py`, `app/static/quantum.js` | The quantum planner: routes to a spot, around trouble, quiet spots; the map and the countdown | [quantum.md](quantum.md) |
+| `app/planets.py`, `app/static/planets.js` | Planet maps: `PlanetData`, `Tracker` (position from heading and speed), `PlanetBook`, `daylight`, `show_location` | [planets.md](planets.md) |
+| `app/standing.py`, `app/static/standing.js` | Guild and faction ranks from your finished contracts | [standing.md](standing.md) |
+| `app/crafting.py`, `app/trades.py` | Materials for the blueprints you picked and where to mine them; round trips and what your cargo runs earned | [industry.md](industry.md) |
+| `app/memwatch.py`, `app/qtrange.py`, `app/backup.py` | The low memory warning; quantum range from your own jumps; backup and restore | [settings-and-data.md](settings-and-data.md) |
 | `app/static/power.js` | The Shipyard's power screen: plain sums, no page | [shipyard.md](shipyard.md) |
 | `app/shipmind.py`, `app/static/shipvoice.js` | What a ship remembers and when it says so; the voice studio and playback | [ship-voice.md](ship-voice.md) |
 | `app/studio.py`, `app/static/studio.js` | The voice studio: describe, write, render, share, and play finished files | [ship-voice.md](ship-voice.md) |
