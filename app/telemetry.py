@@ -44,6 +44,7 @@ NO_READING = 1e30                  # radar altitude reads 3.4e38 (the largest fl
 ABSOLUTE_ZERO_C = -273.0           # outside temperature reads -273.15 in vacuum and for the first frames after spawning
 DOWNED_REPEAT_S = 135.0
 ACC_WINDOW_S = 0.6                 # s - speeding up / slowing down is measured over this long
+ACC_AFTER_JUMP_S = 3.0             # s - dropping out of quantum isn't your brakes
 ACC_STEADY = 0.5                   # m/s² - less than this is a steady speed
 FUEL_WINDOW_S = 60.0               # fuel time left: the burn over the last minute...
 FUEL_MIN_S = 15.0                  # ...once it covers this long...
@@ -409,6 +410,7 @@ class TelemetryClient(threading.Thread):
         self._memo: dict = {"weapon_name": item_name}   # item_name(class) -> a part's real name (shipyard.py)
         self._fuel = FuelBurn()
         self._acc = SpeedChange()
+        self._acc_from = 0.0
         self._hits = HitReader()           # ballistic / energy fire and from which side (hits.py)
         self._hit_ship, self._idle = None, False
         self._trail = Trail()              # the last 30 s, for the death card
@@ -552,8 +554,11 @@ class TelemetryClient(threading.Thread):
                 sh["fuel_h_min"] = left
         else:
             self._fuel.reset()
+        # not JUMP_STATES: the cooldown goes on long after a jump, while you fly normally (seen in a real flight)
+        if sh is not None and (sh.get("qt") or {}).get("state") == "traveling":
+            self._acc_from = now + ACC_AFTER_JUMP_S
         if (sh is not None and frame.vehicle.state.HasField("flight") and not sh.get("landed")
-                and (sh.get("qt") or {}).get("state") not in JUMP_STATES):
+                and now >= self._acc_from):
             sh["acc"] = self._acc.feed(now, sh.get("class"), frame.vehicle.state.flight.instruments.speed)
         else:
             self._acc.reset()

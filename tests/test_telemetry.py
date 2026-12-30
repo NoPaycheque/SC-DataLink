@@ -153,6 +153,21 @@ class FrameViewTests(unittest.TestCase):
         self.assertIsNone(sc.feed(3.05, "other", 300))              # another ship: start over
         self.assertIsNone(sc.feed(9, "other", 0))                   # a gap: start over
 
+    def test_speed_change_in_cooldown_but_not_in_a_jump(self):
+        c = telemetry.TelemetryClient(threading.Event(), lambda: (False, "", 0))
+        def fly(t0, state, n=20):
+            for i in range(n):
+                f = make_frame()
+                f.vehicle.state.quantum_travel.state = T.QuantumTravelState.Value("QUANTUM_TRAVEL_STATE_" + state)
+                f.vehicle.state.flight.state.is_landed = False
+                f.vehicle.state.flight.instruments.speed = 100 + 2 * i          # 40 m/s² at 20 frames a second
+                with mock.patch.object(telemetry.time, "time", return_value=t0 + i * .05):
+                    c._frame(f, T)
+            return c.view["ship"].get("acc")
+        self.assertIsNone(fly(1000, "TRAVELING"))
+        self.assertIsNone(fly(1001, "COOLDOWN"))         # just out of quantum: not your brakes
+        self.assertAlmostEqual(fly(1010, "COOLDOWN"), 40, delta=.2)
+
     def test_full_frame(self):
         v = frame_view(make_frame(contract_rev=1), T, {})
         self.assertEqual(v["game"], {"state": "in_game", "menu": False, "mode": "SC_Default"})
