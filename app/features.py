@@ -602,13 +602,13 @@ class FeatureMixin:
         return {**d, "since": self.industry.d["items_since"], "scan": self.servers.scan_status}
 
     def you_info(self) -> dict:
-        """GET /api/you: what you had on when you last spawned, what you moved since, and what's stored where. All from the log.
+        """GET /api/you: what you have on, what you moved since you spawned, and what's stored where. All from the log.
         The game never lists your pockets or your backpack, so the page can't either."""
         with self.servers.lock:
             live = self.servers.live_items.result()
             here = self.servers.live_items.here
         with self.state.lock:
-            worn = self.state.loadout.without(live["moves"]).view(self.servers.prices())
+            worn = self.state.loadout.view(self.servers.prices())
         for g in worn["groups"]:
             for i in g["items"]:
                 i["name"] = self._item_name(i["item"]) or i["name"]

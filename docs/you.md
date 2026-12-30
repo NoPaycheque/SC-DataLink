@@ -8,9 +8,9 @@ Everything about you on one page. It only shows things, and nothing on it leaves
 
 - **Readings** come from the game's telemetry ([telemetry.md](telemetry.md)): health, oxygen, water, food, temperature, place, balance, contract, and a
   few of your ship's. Without telemetry this part says how to turn it on.
-- **On you** is the burst of `<AttachmentReceived>` lines the game writes when you spawn (`ships.Loadout`). 5.0 writes no line when you swap
-  gear on your body afterwards, so the page says when the list is from. Items you put into a storage since then are taken off it
-  (`Loadout.without`), and those moves are listed below.
+- **On you** follows the `<AttachmentReceived>` lines (`ships.Loadout`): the burst when you spawn starts with `Body_ItemPort`, and 5.0 writes one more
+  line for each piece you put on. `local` lines are the game's guess and are skipped, `persistent` ones count. A `Store` move takes something off
+  the list. Dropping something isn't logged. Moves in and out of storage since you spawned are listed below it.
 - **In storage** is the same count as *Industry > Items*: item moves in your logs, an estimate. The storage where you are now comes first
   (`<Update Inventory Location>`).
 - The game never lists your pockets or your backpack, in the log or in telemetry, so the page can't show them.

@@ -31,7 +31,7 @@ The request to UEX holds nothing about you: a fixed address and the app's name.
 
 ## For developers
 - Log lines (`parsers/rules.py`): `<RequestLocationInventory>` names the storage you open, `<RequestOrCreatePersonalInventoryData>`
-  gives its id, `<Inventory Mgmt Request Queued>` is one move with item and amount. `items.ItemBuilder` runs once per log
+  gives its id (5.0 writes `<Query Inventory> Request[n] Inventory[you:Location:id]` instead), `<Inventory Mgmt Request Queued>` is one move with item and amount. `items.ItemBuilder` runs once per log
   file, cached in `server_history.json`.
 - `industry.plan` tries every order for up to 7 places, then nearest-next improved by moving stops.
 - Update once per patch: `tools/update_craft_data.py --cache DIR`, then `tools/update_ship_data.py --cache DIR` and `tools/update_starmap_data.py`. The ship

@@ -166,8 +166,10 @@ def gear_group(port: str) -> str | None:
     p = port.lower()
     if COSMETIC_PORT.match(port):
         return None
-    if p.startswith("armor_") or p.startswith("backpack"):
+    if p.startswith(("armor_", "backpack", "helmethook")):
         return "Armor"
+    if p.startswith("weapon_attach_hand"):
+        return "In your hands"
     if p.startswith("wep_"):
         return "Weapons"
     if p.startswith(("magazine", "optics", "barrel", "underbarrel")):
@@ -179,64 +181,68 @@ def gear_group(port: str) -> str | None:
     return "Other"
 
 
+# Ports on a gun or tool, not on your body: "magazine_attach" sits in a gun, "magazine_attach_1" on your armor.
+_ON_ITEM = re.compile(r"(?i)^(magazine|module|optics|barrel|underbarrel)_?(attach)?$")
+
+
 class Loadout:
-    """What you're wearing and carrying right now (live log only)."""
-    BATCH_GAP_S = 20   # AttachmentReceived arrives as one burst per spawn: a new burst replaces the old loadout
+    """What you're wearing and carrying right now (live log only), from <AttachmentReceived>.
+
+    Spawning writes one burst that starts with your body (Body_ItemPort). After that 5.0 writes each piece you put on:
+    first as "local" (the game's guess, often class Default), then as "persistent" when the server agrees. Taking
+    something off is only seen as a Store into a storage. Dropping something isn't in the log."""
 
     def __init__(self):
-        self.items: list[dict] = []     # {"item", "port", "group"}
+        self.items: list[dict] = []     # {"item", "port", "group", "id", "on": id of the gun or tool it sits on}
         self.since: str | None = None
-        self._last_attach = 0.0
+        self._last_item: str | None = None
 
     def feed(self, ev: dict, me: str | None):
         t = ev["type"]
         if t == "attach":
             if not me or ev["player"].lower() != me.lower():
                 return False
-            now = ts_epoch(ev.get("ts"))
-            if now - self._last_attach > self.BATCH_GAP_S:
-                self.items, self.since = [], ev.get("ts")
-            self._last_attach = now
-            self._add(ev["item"], ev["port"])
+            if ev["port"].lower() == "body_itemport" or self.since is None:
+                self.items, self.since, self._last_item = [], ev.get("ts"), None
+            if ev.get("status") == "local":
+                return False
+            self._add(ev["item"], ev["port"], ev.get("entity_id"))
             return True
         if t == "equip":
             self._add(ev["item"], ev["port"])
             return True
-        if t == "store":
-            if me and ev["player"].lower() != me.lower():
+        if t == "store" or (t == "inv_move" and ev.get("worn") and ev["dst"]):
+            if t == "store" and me and ev["player"].lower() != me.lower():
                 return False
-            for i, it in enumerate(self.items):
-                if it["item"] == ev["item"]:
-                    del self.items[i]
+            for it in self.items:
+                if it["item"].lower() == ev["item"].lower():
+                    self._remove(it)
                     return True
         return False
 
-    def without(self, moves: list) -> "Loadout":
-        """The same list less what you've put into a storage since (items.ItemBuilder moves: [ts, place, item, +/- n]).
-        5.0 logs those moves, but no line for taking something off your body."""
-        away: Counter = Counter()
-        for ts, _place, item, n in moves:
-            if self.since and ts_epoch(ts) >= ts_epoch(self.since):
-                away[item.lower()] = max(0, away[item.lower()] + n)
-        out = Loadout()
-        out.since = self.since
-        for it in self.items:
-            if away[it["item"].lower()] > 0:
-                away[it["item"].lower()] -= 1
-            else:
-                out.items.append(it)
-        return out
+    def _remove(self, it: dict):
+        self.items = [x for x in self.items if x is not it and not (it["id"] and x["on"] == it["id"])]
 
-    def _add(self, item: str, port: str):
+    def _add(self, item: str, port: str, eid: str | None = None):
         group = gear_group(port)
-        if group:
-            self.items.append({"item": item, "port": port, "group": group})
+        if not group:
+            return
+        part = bool(_ON_ITEM.match(port))
+        for it in list(self.items):
+            if eid and it["id"] == eid:                              # the same thing on another port: a helmet on its hook
+                self.items = [x for x in self.items if x is not it]
+            elif eid and it["port"].lower() == port.lower() and (not part or it["on"] == self._last_item):
+                self._remove(it)                                     # something new in its place
+        if not part:
+            self._last_item = eid if group in ("Weapons", "Tools", "In your hands") else self._last_item
+        if item.lower() != "default":
+            self.items.append({"item": item, "port": port, "group": group, "id": eid, "on": self._last_item if part else None})
 
     def view(self, prices: dict[str, float]) -> dict:
         groups: dict[str, Counter] = {}
         for it in self.items:
             groups.setdefault(it["group"], Counter())[it["item"]] += 1
-        order = ["Weapons", "Armor", "Attachments & ammo", "Consumables", "Tools", "Other"]
+        order = ["In your hands", "Weapons", "Armor", "Attachments & ammo", "Consumables", "Tools", "Other"]
         out = []
         total, priced, count = 0.0, 0, 0
         for g in order:

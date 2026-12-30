@@ -34,10 +34,10 @@ function drawYouHud() {
 }
 function drawWorn() {
   const w = youD.worn, L = (i) => `<span title="${esc(i.item)}">${i.count > 1 ? `<b>${i.count}×</b> ` : ""}${esc(i.name)}</span>`;
-  $("#you-since").textContent = w.since ? `What you had on when you spawned at ${tLocal(w.since)}, less what you've put into storage since. The game doesn't log what you put on after that, and never lists your pockets or backpack.` : "";
+  $("#you-since").textContent = w.since ? `Follows what you put on and put away since you spawned at ${tLocal(w.since)}. The game doesn't log what you drop, and never lists your pockets or backpack.` : "";
   html("#you-worth", w.priced ? `about <b class="priv">${fmtN(w.value)}</b> aUEC, ${w.priced} of ${w.count} priced from what you paid` : "");
-  html("#you-worn", w.groups.length ? w.groups.map((g) => `<div class="you-g"><h3 class="muted small">${esc(g.group.toUpperCase())}</h3>${g.items.map(L).join("")}</div>`).join("") : `<div class="empty">${w.since ? "Everything you spawned with is in storage now." : "Your gear shows up here once you spawn."}</div>`);
-  html("#you-moves", youD.moves.length ? `<h3 class="muted small">MOVED SINCE THEN</h3>${youD.moves.map((m) => `<div class="small"><span class="muted">${tLocal(m.ts)}</span> ${m.put ? "Put away" : "Took"} ${m.n > 1 ? `${fmtN(m.n)}× ` : ""}<b>${esc(m.name)}</b>${m.place ? ` ${m.put ? "at" : "from"} ${esc(m.place)}` : ""}</div>`).join("")}` : "");
+  html("#you-worn", w.groups.length ? w.groups.map((g) => `<div class="you-g"><h3 class="muted small">${esc(g.group.toUpperCase())}</h3>${g.items.map(L).join("")}</div>`).join("") : `<div class="empty">${w.since ? "Nothing on you: it's all in storage." : "Your gear shows up here once you spawn."}</div>`);
+  html("#you-moves", youD.moves.length ? `<h3 class="muted small">IN AND OUT OF STORAGE</h3>${youD.moves.map((m) => `<div class="small"><span class="muted">${tLocal(m.ts)}</span> ${m.put ? "Put away" : "Took"} ${m.n > 1 ? `${fmtN(m.n)}× ` : ""}<b>${esc(m.name)}</b>${m.place ? ` ${m.put ? "at" : "from"} ${esc(m.place)}` : ""}</div>`).join("")}` : "");
 }
 function drawStore() {
   const q = $("#you-q").value.trim().toLowerCase(), here = youD.here;

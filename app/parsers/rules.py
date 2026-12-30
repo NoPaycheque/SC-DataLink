@@ -191,7 +191,8 @@ def _inv_move(m):
     item = re.sub(r"_\d{9,}$", "", stored) if kind == "Store" else moved
     if src == dst or item in ("NULL", "NONE", ""):
         return None                      # moved inside one storage, or between your pockets
-    return {"type": "inv_move", "cat": "gear", "src": src, "dst": dst, "item": item, "n": int(n) or 1}
+    return {"type": "inv_move", "cat": "gear", "src": src, "dst": dst, "item": item, "n": int(n) or 1,
+            "worn": kind == "Store"}       # put away from your body or hands, not out of a pocket
 
 
 # (quick substring prefilter, regex, handler(match))

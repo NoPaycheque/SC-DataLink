@@ -107,7 +107,7 @@ RSI handles have no spaces, so a "name" with whitespace is a ship or object (e.g
 ## Gear and money
 | Marker | Use |
 |---|---|
-| `<AttachmentReceived> Player[X] Attachment[full_id, class, id] Status[..] Port[..]` | full loadout at spawn |
+| `<AttachmentReceived> Player[X] Attachment[full_id, class, id] Status[..] Port[..]` | full loadout at spawn (that burst starts with `Port[Body_ItemPort]`), then one more for each piece put on, drawn or holstered. `Status[local]` is the game's guess, `persistent` is confirmed |
 | `<EquipItem> ... Class[..] ... Port[..]`, `<StoreItem> ... Class[..]` | loadout changes |
 | Shop terminals: `<CEntityComponentShopUIProvider::SendShopBuyRequest> ... shopId[S] ... client_price[P] ... itemName[<class>] quantity[Q]`, confirmed by `<...ShopUIProvider::RmShopFlowResponse> Response - shopId[S] ... result[Success] type[Buying]` | purchases (and sales: `Sell`). `client_price` is the **total**, so `P / Q` is the unit price (`PriceBook`) |
 | Kiosks and dealerships (cargo offices, ship dealers): `<CEntityComponentShoppingProvider::SendStandardItemBuyRequest> ...` (same fields), confirmed by `<...ShoppingProvider::RmShopFlowResponse> Shop Flow Response - playerId[..] result[Success]`, **with no shop id**. The confirmation answers the request just before it (`common.take_shop_request`). Before 0.15.1 these were missed, including every ship purchase | purchases |

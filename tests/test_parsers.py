@@ -1258,7 +1258,8 @@ class ShipTests(unittest.TestCase):
     def test_loadout_and_prices(self):
         from app.ships import Loadout, PriceBook, merge_prices
         p, lo, pb = LineParser(), Loadout(), PriceBook()
-        lines = [ATTACH.format(ts="2026-12-11T21:49:47.849Z", item="behr_rifle_ballistic_03", port="wep_stocked_2"),
+        lines = [ATTACH.format(ts="2026-12-11T21:49:47.848Z", item="body_01_noMagicPocket", port="Body_ItemPort"),
+                 ATTACH.format(ts="2026-12-11T21:49:47.849Z", item="behr_rifle_ballistic_03", port="wep_stocked_2"),
                  ATTACH.format(ts="2026-12-11T21:49:47.850Z", item="rsi_odyssey_undersuit_01_01_01", port="Armor_Undersuit"),
                  ATTACH.format(ts="2026-12-11T21:49:47.851Z", item="Head_Teeth", port="Teeth_ItemPort"),  # body part: ignored
                  ATTACH.format(ts="2026-12-11T21:49:47.852Z", item="behr_rifle_ballistic_03_mag", port="magazine_attach_1"),
@@ -1267,8 +1268,8 @@ class ShipTests(unittest.TestCase):
                  BUY_OK.format(ts="2026-12-11T21:55:00.500Z"),
                  BUY.format(ts="2026-12-11T21:56:00.000Z", price="8790.000000", item="behr_rifle_ballistic_03_mag", q=10),
                  BUY_OK.format(ts="2026-12-11T21:56:00.500Z")]
-        for l in lines:
-            for ev in p.feed(l):
+        for n, l in enumerate(lines):
+            for ev in p.feed(l.replace("200000000219", str(200000000219 + n))):      # every item has its own id
                 lo.feed(ev, "Me_Pilot")
                 pb.feed(ev)
         prices = merge_prices([pb.result()])
@@ -1278,9 +1279,10 @@ class ShipTests(unittest.TestCase):
         self.assertEqual(v["count"], 4)
         self.assertEqual((v["value"], v["priced"]), (4575 + 2 * 879, 3))
         self.assertEqual(v["groups"][0]["items"][0]["name"], "Behring rifle ballistic 03")
-        # A new spawn burst replaces the loadout
-        for ev in p.feed(ATTACH.format(ts="2026-12-11T23:00:00.000Z", item="klwe_pistol_energy_01", port="wep_sidearm")):
-            lo.feed(ev, "Me_Pilot")
+        # A new spawn (it starts with your body) replaces the loadout
+        for n, (item, port) in enumerate([("body_01_noMagicPocket", "Body_ItemPort"), ("klwe_pistol_energy_01", "wep_sidearm")]):
+            for ev in p.feed(ATTACH.format(ts="2026-12-11T23:00:00.000Z", item=item, port=port).replace("200000000219", str(200000000300 + n))):
+                lo.feed(ev, "Me_Pilot")
         self.assertEqual(lo.view(prices)["count"], 1)
 
     def test_snapshot_has_ships(self):

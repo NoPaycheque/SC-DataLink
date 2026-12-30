@@ -895,6 +895,9 @@ class AppState:
     def _on_store(self, ev, replay):
         self.loadout.feed(ev, self.me["name"])
 
+    def _on_inv_move(self, ev, replay):
+        self.loadout.feed(ev, self.me["name"])
+
     def _ships(self) -> dict:
         """The ship you're in (status bar), and known item prices (gear value of a death)."""
         srv = self.servers

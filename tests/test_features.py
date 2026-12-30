@@ -65,15 +65,28 @@ class ItemTests(unittest.TestCase):
             b.feed(ev)
         self.assertIsNone(b.here)
 
-    def test_gear_put_away_is_no_longer_on_you(self):
+    def test_loadout_follows_what_you_put_on(self):
         from app.ships import Loadout
-        w = Loadout()
-        for item, port in (("klwe_pistol_energy_01", "wep_sidearm"), ("klwe_pistol_energy_01_mag", "magazine_attach"), ("klwe_pistol_energy_01_mag", "magazine_attach_1")):
-            w.feed({"type": "attach", "ts": "2026-12-30T01:00:00.000Z", "player": "Test_Pilot", "item": item, "port": port}, "Test_Pilot")
-        gone = [["2026-12-29T01:00:00.000Z", "1", "klwe_pistol_energy_01", 1],                       # before you spawned: not this one
-                ["2026-12-30T02:00:00.000Z", "1", "klwe_pistol_energy_01_mag", 1]]
-        self.assertEqual([i["item"] for i in w.without(gone).items], ["klwe_pistol_energy_01", "klwe_pistol_energy_01_mag"])
-        self.assertEqual(len(w.items), 3)
+        w, me = Loadout(), "Test_Pilot"
+        def on(port, item, eid, status="persistent"):
+            w.feed({"type": "attach", "ts": "2026-12-30T01:00:00.000Z", "player": me, "item": item, "port": port, "entity_id": eid, "status": status}, me)
+        def has():
+            return sorted(i["item"] for i in w.items)
+        on("Body_ItemPort", "body_01", "1"); on("Armor_Undersuit", "suit_a", "2"); on("magazine_attach_1", "mag_a", "3")
+        on("wep_sidearm", "pistol", "4"); on("magazine_attach", "mag_a", "5"); on("Armor_Helmet", "helmet", "6")
+        self.assertEqual(has(), ["helmet", "mag_a", "mag_a", "pistol", "suit_a"])
+        on("Armor_Torso", "Default", "9", "local"); on("Armor_Torso", "core", "10")                 # one more piece: the rest stays
+        on("Armor_Undersuit", "suit_b", "11"); on("helmethook_attach", "helmet", "6")                # another suit; the helmet on its hook
+        self.assertEqual(has(), ["core", "helmet", "mag_a", "mag_a", "pistol", "suit_b"])
+        on("wep_stocked_3", "rifle", "12"); on("magazine_attach", "mag_b", "13")                     # a second gun with its own magazine
+        self.assertEqual(has(), ["core", "helmet", "mag_a", "mag_a", "mag_b", "pistol", "rifle", "suit_b"])
+        on("weapon_attach_hand_right", "rifle", "12"); on("magazine_attach", "mag_b", "13")          # drawn: still one rifle, one magazine
+        self.assertEqual((has().count("rifle"), has().count("mag_b")), (1, 1))
+        put = {"type": "inv_move", "src": None, "dst": "1", "n": 1}
+        w.feed({**put, "item": "pistol", "worn": True}, me); w.feed({**put, "item": "mag_a", "worn": False}, me)      # the gun with its magazine; a spare from a pocket
+        self.assertEqual(has(), ["core", "helmet", "mag_a", "mag_b", "rifle", "suit_b"])
+        on("Body_ItemPort", "body_01", "20")
+        self.assertEqual(has(), [])
 
     def test_place_names(self):
         for raw, name in (("RR_CRU_LEO", "Seraphim Station"), ("RR_P6_L4", "Pyro 6 L4"), ("RR_JP_StantonPyro", "Pyro Gateway (Stanton)"),
