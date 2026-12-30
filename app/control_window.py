@@ -193,6 +193,11 @@ class ControlWindow:
                            activebackground=PANEL, activeforeground=FG, highlightthickness=0, bd=0, font=("Segoe UI", 9),
                            command=lambda: self.app.settings.update({"overlay_server": self.ov_server.get()})
                            ).grid(row=4, column=0, columnspan=3, sticky="w", pady=(6, 0))
+            self.ov_always = tk.BooleanVar(value=bool(self.app.settings.get("overlay_always")))
+            tk.Checkbutton(opts, text="Keep showing when I alt-tab", variable=self.ov_always, bg=PANEL, fg=FG, selectcolor=BTN,
+                           activebackground=PANEL, activeforeground=FG, highlightthickness=0, bd=0, font=("Segoe UI", 9),
+                           command=lambda: self.app.settings.update({"overlay_always": self.ov_always.get()})
+                           ).grid(row=5, column=0, columnspan=3, sticky="w")
 
             # RivaTuner: draws inside the game's frames, so nothing sits on top of the game (no added latency)
             rt = tk.Frame(self.ov_details, bg=PANEL)
@@ -480,8 +485,9 @@ class ControlWindow:
             self.color_swatch.configure(fg=col)
         if self.ov_pos.get() != (self.app.settings.get("overlay_corner") or "top-left"):
             self.ov_pos.set(self.app.settings.get("overlay_corner") or "top-left")  # changed from the dashboard
-        if self.ov_server.get() != bool(self.app.settings.get("overlay_server")):
-            self.ov_server.set(bool(self.app.settings.get("overlay_server")))
+        for var, key in ((self.ov_server, "overlay_server"), (self.ov_always, "overlay_always")):
+            if var.get() != bool(self.app.settings.get(key)):
+                var.set(bool(self.app.settings.get(key)))
         # one compact line - the details are in the collapsible part
         ri = self.app.rtss.info()
         attention = None

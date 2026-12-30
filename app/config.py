@@ -58,6 +58,7 @@ DEFAULT_SETTINGS = {
     "overlay_color": "#EFEFEF",     # FPS text colour (RivaTuner and window overlay)
     "overlay_mode": "auto",        # auto = RTSS (in-game, no added latency) when it runs, else window; rtss; window
     "overlay_server": True,         # a line with the server's FPS under your own (needs the game's telemetry)
+    "overlay_always": False,        # keep the counter's window up while another window is active (alt-tab)
     "overlay_panel_open": False,    # control window: FPS overlay options expanded?
     "rtss_prompted": False,       # asked once whether to install RivaTuner
     "capture_mode": "game",     # "game" = find the Star Citizen window on any monitor; "monitor" = always capture_monitor

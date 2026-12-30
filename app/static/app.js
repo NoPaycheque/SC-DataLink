@@ -2052,6 +2052,7 @@ function renderSettings() {
   $("#set-ov-corner").value = st.overlay_corner || "top-left";
   if (document.activeElement !== $("#set-ov-size")) $("#set-ov-size").value = st.overlay_size || 16;
   $("#set-ov-server").checked = st.overlay_server !== false;
+  $("#set-ov-always").checked = !!st.overlay_always;
   $("#set-ov-mode").value = st.overlay_mode || "auto";
   if (document.activeElement !== $("#set-ov-color")) $("#set-ov-color").value = (st.overlay_color || "#EFEFEF").toLowerCase();
   if (document.activeElement !== $("#set-monitor")) $("#set-monitor").value = st.capture_monitor;
@@ -2247,6 +2248,7 @@ $("#set-rtss-close").onchange = (e) => saveSettings({ rtss_close_on_exit: e.targ
 $("#set-ov-corner").onchange = (e) => saveSettings({ overlay_corner: e.target.value });
 $("#set-ov-size").onchange = (e) => saveSettings({ overlay_size: Math.min(40, Math.max(9, Number(e.target.value) || 16)) });
 $("#set-ov-server").onchange = (e) => saveSettings({ overlay_server: e.target.checked });
+$("#set-ov-always").onchange = (e) => saveSettings({ overlay_always: e.target.checked });
 $("#set-ov-mode").onchange = (e) => saveSettings({ overlay_mode: e.target.value });
 $("#set-ov-color").onchange = (e) => saveSettings({ overlay_color: e.target.value.toUpperCase() });
 $("#set-capture-mode").onchange =(e) => saveSettings({ capture_mode: e.target.value });

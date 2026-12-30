@@ -846,7 +846,7 @@ class Companion(FeatureMixin):
                                        for k, v in raw.items() if k in SHIP_LAYOUTS and isinstance(v, list)}
         for k in ("fight_clips", "fight_gunfire", "fight_markers", "tm_notices", "tm_notice_sound", "tm_voice", "tm_gpws",
                   "tm_land_view", "tm_voice_land", "tm_voice_combat", "tm_voice_qt", "tm_record", "streamer_mode",
-                  "voice_control", "mqtt_on", "hud_on", "ship_talk", "ship_voice_all", "overlay_server"):
+                  "voice_control", "mqtt_on", "hud_on", "ship_talk", "ship_voice_all", "overlay_server", "overlay_always"):
             if k in changes:
                 changes[k] = bool(changes[k])
         for k, lo, hi in (("clip_seconds", 10, 600), ("clip_delay", 5, 30), ("fight_foot_dmg", 2, 80),

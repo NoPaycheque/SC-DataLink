@@ -311,6 +311,25 @@ class FpsServerLineTests(unittest.TestCase):
                          "<C=EFEFEF>84 FPS  11.9 ms<C>\n<C=FBB315>SERVER 13 FPS<C>")
 
 
+class FpsAltTabTests(unittest.TestCase):
+    def test_stays_up_only_when_asked_and_while_the_game_is_there(self):
+        from unittest import mock
+        from app import overlay
+        rect = {"left": 0, "top": 0, "width": 800, "height": 600}
+        for always, front, game, shown in ((False, True, rect, True), (False, False, rect, False),
+                                           (True, False, rect, True), (True, False, None, False)):
+            o = overlay.FpsOverlay.__new__(overlay.FpsOverlay)
+            o.monitor, o.view = mock.Mock(snapshot=lambda: {"base_fps": 80, "frametime_ms": 12.5}), lambda: None
+            o.settings = {"overlay_mode": "window", "overlay_always": always, "overlay_size": 16}
+            o.top, o.big, o.small, o.server = (mock.Mock() for _ in range(4))
+            o.top.winfo_reqwidth.return_value = o.top.winfo_reqheight.return_value = 50
+            o.moving, o._rtss_on, o._visible, o._size, o._shown, o._pos, o._last_rect = False, False, False, 16, None, None, None
+            o._apply_styles = mock.Mock()
+            with mock.patch.object(overlay, "find_game_window", return_value=game),                     mock.patch.object(overlay, "game_is_foreground", return_value=front):
+                o._update()
+            self.assertEqual(o._visible, shown, (always, front, bool(game)))
+
+
 class HudTests(unittest.TestCase):
     def test_lines(self):
         v = {"ship": {"health": 40, "shields": 90, "speed": 1200, "ralt": 80, "gear": "retracted", "warn": {"misl": "major_flashing"}, "qt": {"state": "idle"}}, "me": {"health": 100}}

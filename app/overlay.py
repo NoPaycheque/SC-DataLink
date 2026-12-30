@@ -232,7 +232,7 @@ class FpsOverlay:
 
         rect = find_game_window()
         self._last_rect = rect or self._last_rect
-        if not self.moving and (not rect or not game_is_foreground()):
+        if not self.moving and (not rect or not (self.settings.get("overlay_always") or game_is_foreground())):
             if self._visible:
                 self.top.withdraw()
                 self._visible = False
