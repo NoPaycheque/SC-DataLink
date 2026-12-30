@@ -174,6 +174,17 @@ def make_handler(app: "Companion"):
             self.end_headers()
             self.wfile.write(data)
 
+        def _refuse(self):
+            """403 to a POST. Its (small) body is read and thrown away first: hanging up with it unread makes Windows reset the
+            connection, and the answer gets lost on the way."""
+            try:
+                self.connection.settimeout(2)
+                self.rfile.read(min(max(0, int(self.headers.get("Content-Length") or 0)), 65536))
+            except (OSError, ValueError):
+                pass
+            self.close_connection = True
+            return self.send_error(403)
+
         def _body(self) -> dict:
             n = int(self.headers.get("Content-Length") or 0)
             if not n:
@@ -423,7 +434,7 @@ def make_handler(app: "Companion"):
 
         def do_POST(self):
             if not self._allowed("POST", urlparse(self.path).path):
-                return self.send_error(403)
+                return self._refuse()
             path = urlparse(self.path).path
             body = self._body()
             if path == "/api/game_action":                 # one click on the Ship tab's controls = one action
