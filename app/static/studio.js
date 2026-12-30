@@ -21,7 +21,7 @@ function stPack(cls) {
 async function stFetch(vid) {
   if (!vid) return null;
   const at = ST ? ST.version : 0, had = stLines.get(vid);
-  if (had && had.at === at) return had;
+  if (had && had.at === at) { stLoad(); return had; }          // and any line that failed to load
   const l = await getJson("/api/studio_lines?voice=" + vid);
   if (!l) return had || null;
   const v = { at, ...l };
@@ -35,20 +35,20 @@ let stLoading = false;
 async function stLoad() {
   if (stLoading) return;
   stLoading = true;
-  try { for (const [k, b] of stSound) if (!b) { const r = await fetch("/studio/" + k); if (r.ok) stSound.set(k, await svAudio().decodeAudioData(await r.arrayBuffer())); else stSound.delete(k); } } catch { /* the app is restarting: next time */ }
+  try { for (const [k, b] of stSound) if (!b) { const r = await fetch("/studio/" + k); if (r.ok) stSound.set(k, await svDecode(await r.arrayBuffer())); else stSound.delete(k); } } catch { /* the app is restarting: next time */ }
   stLoading = false;
 }
 async function stGet(vid, f) {
   const k = `${vid}/${f}`;
   if (stSound.get(k)) return stSound.get(k);
-  try { const r = await fetch("/studio/" + k); if (!r.ok) return null; const b = await svAudio().decodeAudioData(await r.arrayBuffer()); if (vid !== "takes") stSound.set(k, b); return b; } catch { return null; }
+  try { const r = await fetch("/studio/" + k); if (!r.ok) return null; const b = await svDecode(await r.arrayBuffer()); if (vid !== "takes") stSound.set(k, b); return b; } catch { return null; }
 }
 function stStart(buffer, v) {
   const c = svAudio(), n = c.createBufferSource(), rate = v ? svRate(v) : 1;
   n.buffer = buffer; n.playbackRate.value = rate; n.connect(svChain(v ? v.fx : "clean"));
   const at = Math.max(c.currentTime + 0.02, svEnds);
   n.start(at); svEnds = at + buffer.duration / rate + 0.15;
-  svPlaying.add(n); n.onended = () => svPlaying.delete(n);
+  svPlaying.add(n); n.onended = () => svPlaying.delete(n); svCheck();
 }
 async function stPlay(vid, f, v, cut) { const b = await stGet(vid, f); if (!b) return false; if (cut) svHush(); stStart(b, v); return true; }
 // One of an action's lines, not the same one twice in a row. True if there was one ready to play.

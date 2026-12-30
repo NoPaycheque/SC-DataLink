@@ -159,6 +159,7 @@ function connect() {
     if (!visible()) return;
     if (activeTab === "overview") renderTelemetry();
     else if (activeTab === "ship") renderShip();
+    else if (activeTab === "me") drawYouHud();
     else if (view() === "general") renderTmSettings();
     else if (view() === "perf") renderDiag();
   });
@@ -206,6 +207,17 @@ function speaker(ctx) {
   }
   return vol.out.get(ctx);
 }
+// Browsers keep a page silent until you click in it, also after it reloads itself. So the first click or key wakes every sound output,
+// not only the one that button uses: otherwise the mute button beeps while the ship's voice waits, unheard.
+function wakeSound() { for (const c of vol.out.keys()) if (c.state === "suspended") c.resume().catch(() => { /* closed meanwhile */ }); }
+for (const t of ["pointerdown", "keydown"]) window.addEventListener(t, wakeSound, { capture: true, passive: true });
+// Another headset, or a screen with speakers that slept: an old output can go on playing into nothing. Start with new ones.
+function newSound() {
+  for (const c of vol.out.keys()) c.close().catch(() => { /* closed already */ });
+  vol.out.clear(); audioCtx = null;
+  if (typeof svDropAudio === "function") svDropAudio();
+}
+if (navigator.mediaDevices) navigator.mediaDevices.addEventListener("devicechange", newSound);
 function setVolume(v, mute) {
   vol.v = Math.max(0, Math.min(150, Math.round(v))); vol.mute = mute;
   localStorage.setItem("scdl-vol", vol.v); localStorage.setItem("scdl-mute", mute ? "1" : "0");
@@ -277,7 +289,7 @@ function render() {
      gamecfg: () => { if (ucfg === null) loadUcfg(); },
      advisor: () => { if (adv === undefined) loadAdvisor(); },
      clips: () => renderClips(S.settings), replay: renderReplay, ask: renderAsk, shipyard: renderShipyard,
-     industry: () => renderIndustry(), quantum: () => renderQuantum(), career: () => renderCareer(), planets: () => renderPlanets(), standing: () => renderStanding() }[view()] || (() => {}))();
+     industry: () => renderIndustry(), quantum: () => renderQuantum(), career: () => renderCareer(), planets: () => renderPlanets(), standing: () => renderStanding(), me: () => renderYou() }[view()] || (() => {}))();
 }
 
 // The Ask tab's AI helper (ai.js, WebLLM) is a separate module, loaded the first time the tab is opened: its library

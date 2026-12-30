@@ -211,6 +211,22 @@ class Loadout:
                     return True
         return False
 
+    def without(self, moves: list) -> "Loadout":
+        """The same list less what you've put into a storage since (items.ItemBuilder moves: [ts, place, item, +/- n]).
+        5.0 logs those moves, but no line for taking something off your body."""
+        away: Counter = Counter()
+        for ts, _place, item, n in moves:
+            if self.since and ts_epoch(ts) >= ts_epoch(self.since):
+                away[item.lower()] = max(0, away[item.lower()] + n)
+        out = Loadout()
+        out.since = self.since
+        for it in self.items:
+            if away[it["item"].lower()] > 0:
+                away[it["item"].lower()] -= 1
+            else:
+                out.items.append(it)
+        return out
+
     def _add(self, item: str, port: str):
         group = gear_group(port)
         if group:

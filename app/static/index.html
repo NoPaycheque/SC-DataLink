@@ -45,6 +45,7 @@
   <button data-tab="mining">Mining</button>
   <button data-tab="blueprints">Blueprints</button>
   <span class="nav-g">You</span>
+  <button data-tab="me">You</button>
   <button data-tab="career">Career</button>
   <button data-tab="standing">Reputation</button>
   <button data-tab="economy">Economy</button>
@@ -431,6 +432,15 @@
   <section id="tab-standing" class="tab">
     <div class="card"><div class="card-head"><h2>Your standing</h2><span class="row"><label class="toggle"><input type="checkbox" id="sta-all"> show all</label><input type="search" id="sta-q" placeholder="Search factions or contracts..."></span></div><div id="sta-list"></div></div>
     <p class="muted small" id="sta-src"></p>
+  </section>
+
+  <!-- YOU: your HUD readings, what you wear, what's stored where (you.js) -->
+  <section id="tab-me" class="tab">
+    <div id="you-hud"></div>
+    <div class="you-two">
+      <div class="card"><div class="card-head"><h2>On you</h2><span class="muted small" id="you-worth"></span></div><p class="small muted" id="you-since"></p><div id="you-worn"></div><div id="you-moves"></div></div>
+      <div class="card"><div class="card-head"><h2>In storage</h2><input id="you-q" type="search" placeholder="Search items or places..."></div><p class="small muted" id="you-note"></p><div id="you-store"></div></div>
+    </div>
   </section>
 
   <!-- INDUSTRY: hauling, trade, timers, items, re-gearing, rocks (work.js, app/industry.py) -->
@@ -992,6 +1002,7 @@
 <script src="/static/work.js"></script>
 <script src="/static/planets.js"></script>
 <script src="/static/standing.js"></script>
+<script src="/static/you.js"></script>
 <script src="/static/quantum.js"></script>
 <script src="/static/shipvoice.js"></script>
 <script src="/static/studio.js"></script>

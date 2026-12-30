@@ -841,3 +841,8 @@ ul.plain { margin: 4px 0; padding-left: 18px; }
 .pl-guide { margin-bottom: 14px; border-color: var(--accent); }
 .pl-now { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 19px; } .pl-now svg { color: var(--accent); }
 .pl-way { stroke: var(--accent); fill: none; pointer-events: none; } .pl-goal { fill: none; stroke: var(--accent); pointer-events: none; }
+/* the You tab */
+.you-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-bottom: 12px; }
+.you-head h2 { margin: 0; }
+.you-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: var(--gap); align-items: start; margin-top: var(--gap); }
+.you-g { margin-bottom: 12px; } .you-g h3, #you-moves h3 { margin: 0 0 4px; } .you-g > span { display: block; padding: 2px 0; }

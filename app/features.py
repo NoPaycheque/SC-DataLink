@@ -601,6 +601,28 @@ class FeatureMixin:
         d = merge_items(chunks, self._item_name, self.industry.d["items_since"])
         return {**d, "since": self.industry.d["items_since"], "scan": self.servers.scan_status}
 
+    def you_info(self) -> dict:
+        """GET /api/you: what you had on when you last spawned, what you moved since, and what's stored where. All from the log.
+        The game never lists your pockets or your backpack, so the page can't either."""
+        with self.servers.lock:
+            live = self.servers.live_items.result()
+            here = self.servers.live_items.here
+        with self.state.lock:
+            worn = self.state.loadout.without(live["moves"]).view(self.servers.prices())
+        for g in worn["groups"]:
+            for i in g["items"]:
+                i["name"] = self._item_name(i["item"]) or i["name"]
+        items, places = self.items_info(), {}
+        for p in items["places"]:
+            places[p["id"]] = p["name"]
+        for pid, raw in live["places"].items():
+            places.setdefault(pid, place_name(raw))
+        since = ts_epoch(worn["since"]) if worn["since"] else 0.0
+        moves = [{"ts": ts, "name": self._item_name(c) or pretty_item(c), "n": abs(n), "put": n > 0, "place": places.get(pid)}
+                 for ts, pid, c, n in live["moves"] if worn["since"] and ts_epoch(ts) >= since]
+        return {"worn": worn, "moves": moves[::-1][:30], "here": here, "here_name": places.get(here) if here else None,
+                "places": items["places"], "first": items["since"] or items["first"]}
+
     def regear_info(self, prices: bool) -> dict:
         """GET /api/regear: what you had on when you last died (or have on now), and where to buy it again."""
         with self.state.lock:

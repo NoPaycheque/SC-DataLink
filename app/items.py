@@ -48,6 +48,7 @@ class ItemBuilder:
     def __init__(self):
         self.places: dict[str, str] = {}
         self.moves: list[list] = []
+        self.here: str | None = None      # the storage id of the place you're at; None in space
         self._opened: str | None = None
 
     def feed(self, ev: dict):
@@ -56,6 +57,8 @@ class ItemBuilder:
             self._opened = ev["place"]
         elif t == "inv_id" and self._opened:
             self.places.setdefault(ev["id"], self._opened)
+        elif t == "inv_here":
+            self.here = None if ev["id"] == "0" else ev["id"]
         elif t == "inv_move" and len(self.moves) < self.MAX_MOVES:
             if ev["src"]:
                 self.moves.append([ev["ts"], ev["src"], ev["item"], -ev["n"]])

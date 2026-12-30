@@ -56,9 +56,9 @@ def static_fingerprint() -> str:
     version number does (two builds can share a version while testing, and a tab would keep the old page)."""
     import hashlib
     h = hashlib.sha256()
-    for name in ("index.html", "app.js", "style.css"):
+    for f in [STATIC_DIR / "index.html", *sorted(STATIC_DIR.glob("*.js")), STATIC_DIR / "style.css"]:
         try:
-            h.update((STATIC_DIR / name).read_bytes())
+            h.update(f.read_bytes())
         except OSError:
             pass
     return h.hexdigest()[:12]
@@ -350,6 +350,8 @@ def make_handler(app: "Companion"):
                 return self._json(app.daylight_here())
             if path == "/api/standing":
                 return self._json(app.standing_info())
+            if path == "/api/you":
+                return self._json(app.you_info())
             if path == "/api/items":
                 return self._json(app.items_info())
             if path == "/api/regear":                      # ?prices=1 asks UEX for shop prices (on the player's click)

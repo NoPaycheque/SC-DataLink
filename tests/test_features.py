@@ -52,6 +52,29 @@ class ItemTests(unittest.TestCase):
         self.assertEqual({i["item"]: i["n"] for i in m["places"][0]["items"]}, {"behr_rifle_ballistic_01": 1, "behr_rifle_ballistic_01_mag": 3})
         self.assertEqual(items.merge_items([r], since="2026-12-02T12:00:00.000Z")["total"], 0)     # taking out never goes negative
 
+    def test_5_0_names_the_storage_with_another_line(self):
+        p, b = LineParser(), items.ItemBuilder()
+        for line in ("<2026-12-30T01:27:36.459Z> [Notice] <Update Inventory Location> Player [Test_Pilot] is changing location. Landing [0] -> [1105811199]. Location [0] -> [1105811199]. Pending [0] [T]",
+                     "<2026-12-30T01:30:41.384Z> [Notice] <RequestLocationInventory> Player[Test_Pilot] requested inventory for Location[Stanton2_Orison] [T]",
+                     "<2026-12-30T01:30:41.384Z> [Notice] <Query Inventory> Request[0] Inventory[200000000001:Location:1105811199] [T]",
+                     "<2026-12-30T01:30:41.622Z> [Notice] <Query Inventory> Request[0] Elapsed[0.238939] for AsyncQueryInventoryData. [T]"):
+            for ev in p.feed(line):
+                b.feed(ev)
+        self.assertEqual((b.result()["places"], b.here), ({"1105811199": "Stanton2_Orison"}, "1105811199"))
+        for ev in p.feed("<2026-12-30T01:40:00.000Z> [Notice] <Update Inventory Location> Player [Test_Pilot] is changing location. Landing [1105811199] -> [0]. Location [1105811199] -> [0]. Pending [0] [T]"):
+            b.feed(ev)
+        self.assertIsNone(b.here)
+
+    def test_gear_put_away_is_no_longer_on_you(self):
+        from app.ships import Loadout
+        w = Loadout()
+        for item, port in (("klwe_pistol_energy_01", "wep_sidearm"), ("klwe_pistol_energy_01_mag", "magazine_attach"), ("klwe_pistol_energy_01_mag", "magazine_attach_1")):
+            w.feed({"type": "attach", "ts": "2026-12-30T01:00:00.000Z", "player": "Test_Pilot", "item": item, "port": port}, "Test_Pilot")
+        gone = [["2026-12-29T01:00:00.000Z", "1", "klwe_pistol_energy_01", 1],                       # before you spawned: not this one
+                ["2026-12-30T02:00:00.000Z", "1", "klwe_pistol_energy_01_mag", 1]]
+        self.assertEqual([i["item"] for i in w.without(gone).items], ["klwe_pistol_energy_01", "klwe_pistol_energy_01_mag"])
+        self.assertEqual(len(w.items), 3)
+
     def test_place_names(self):
         for raw, name in (("RR_CRU_LEO", "Seraphim Station"), ("RR_P6_L4", "Pyro 6 L4"), ("RR_JP_StantonPyro", "Pyro Gateway (Stanton)"),
                           ("Stanton4a_RayariHydro_Anvik", "Rayari Anvik")):
@@ -313,7 +336,7 @@ class PrivacyTests(unittest.TestCase):
 
     def test_phone_cant_reach_the_new_pages(self):
         h = {"Host": "192.168.1.5:3970", "Content-Type": "application/json"}
-        for p in ("/api/industry", "/api/career", "/api/items", "/api/recap", "/api/trade", "/api/regear", "/api/craft_data", "/api/voice", "/themes/x.css"):
+        for p in ("/api/industry", "/api/career", "/api/items", "/api/you", "/api/recap", "/api/trade", "/api/regear", "/api/craft_data", "/api/voice", "/themes/x.css"):
             self.assertNotIn(p, PHONE_GET)
             self.assertFalse(phone_request_allowed("GET", p, h, "192.168.1.5:3970"), p)
             self.assertFalse(phone_request_allowed("POST", p, h, "192.168.1.5:3970"), p)

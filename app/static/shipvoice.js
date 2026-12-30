@@ -81,7 +81,29 @@ async function svPrepare() {
 function svJoin(parts) { const n = parts.reduce((a, p) => a + p.length, 0), out = new Float32Array(n); let at = 0; for (const p of parts) { out.set(p, at); at += p.length; } return out; }
 
 // ------------------------------------------------------------------ playing it
-function svAudio() { svCtx = svCtx || new AudioContext(); if (svCtx.state === "suspended") svCtx.resume(); return svCtx; }
+// One output for all of the ship's voice. After a quiet minute it's replaced by a new one: one left open all day can end up playing into nothing.
+let svUsed = 0, svWatch = 0, svAsked = false;
+function svDropAudio() { svHush(); if (svCtx) { vol.out.delete(svCtx); svCtx.close().catch(() => { /* closed already */ }); } svCtx = null; clearTimeout(svWatch); svWatch = 0; }
+function svAudio() {
+  if (svCtx && !svPlaying.size && performance.now() - svUsed > 60000) svDropAudio();
+  svCtx = svCtx || new AudioContext(); svUsed = performance.now();
+  if (svCtx.state === "suspended") svCtx.resume().catch(() => { /* closed meanwhile */ });
+  return svCtx;
+}
+// Turning a file into sound needs no output, so loading the lines doesn't open one before you've clicked in the page.
+const svDecode = (bytes) => new OfflineAudioContext(1, 1, 48000).decodeAudioData(bytes);
+// Did it really start? If not, forget the waiting lines, so they don't all come out later, and say why or start over.
+function svCheck() {
+  if (svWatch) return;
+  const c = svCtx, t0 = c.currentTime;
+  svWatch = setTimeout(() => {
+    svWatch = 0;
+    if (c !== svCtx || c.currentTime > t0 + 0.05) return;
+    const blocked = c.state === "suspended";
+    svDropAudio();
+    if (blocked && !svAsked) { svAsked = true; toast("Your browser is keeping this page silent. Click anywhere in it once, and your ship can talk.", "warn"); }
+  }, 1500);
+}
 function svChain(fx) {
   const c = svAudio(), into = c.createGain(), out = c.createGain();
   const filt = (type, f, q = 0.7, g = 0) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.gain.value = g; return b; };
@@ -105,7 +127,7 @@ function svPlay(pcm, v, chain) {
   n.buffer = b; n.playbackRate.value = svRate(v); n.connect(chain);
   const at = Math.max(c.currentTime + 0.03, svEnds);
   n.start(at); svEnds = at + pcm.length / 24000 / svRate(v) + 0.12;
-  svPlaying.add(n); n.onended = () => svPlaying.delete(n);
+  svPlaying.add(n); n.onended = () => svPlaying.delete(n); svCheck();
 }
 function svHush() { for (const n of svPlaying) { try { n.stop(); } catch { /* over already */ } } svPlaying.clear(); svEnds = 0; }
 // The browser's own voice, bent as far as it goes: pace and pitch, no blending.

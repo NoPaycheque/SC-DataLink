@@ -178,6 +178,8 @@ def _rock(m):
 # Your own storage (items.py): which one you opened, its id, and each move with the item and how many.
 INV_PLACE_RE = re.compile(r"<RequestLocationInventory> Player\[[^\]]+\] requested inventory for Location\[([^\]]+)\]")
 INV_ID_RE = re.compile(r"<RequestOrCreatePersonalInventoryData> .*?inventoryID\[\d+:Location:(\d+)\]")
+INV_QUERY_RE = re.compile(r"<Query Inventory> Request\[\d+\] Inventory\[\d+:Location:(\d+)\]")      # 5.0 has this one instead
+INV_HERE_RE = re.compile(r"<Update Inventory Location> .*? Location \[\d+\] -> \[(\d+)\]")             # the storage where you are
 INV_MOVE_RE = re.compile(
     r"<Inventory Mgmt Request Queued> Queued Request\[\d+\] Type\[(Store|Move|Interaction|Stack|Drop)\] for '[^']+' \[\d+\] "
     r"Source Inventory\[([^\]]*)\] Target Inventory\[([^\]]*)\]\. Source\[([^\]]*)\] amount\[(\d+)\].*?\. Item\[([^\]]*)\]")
@@ -248,6 +250,8 @@ LINE_RULES = [
                 "entity_id": m.group(3), "status": m.group(4), "port": m.group(5)}),
     ("<RequestLocationInventory>", INV_PLACE_RE, lambda m: {"type": "inv_place", "cat": "gear", "place": m.group(1)}),
     ("<RequestOrCreatePersonalInventoryData>", INV_ID_RE, lambda m: {"type": "inv_id", "cat": "gear", "id": m.group(1)}),
+    ("<Query Inventory>", INV_QUERY_RE, lambda m: {"type": "inv_id", "cat": "gear", "id": m.group(1)}),
+    ("<Update Inventory Location>", INV_HERE_RE, lambda m: {"type": "inv_here", "cat": "gear", "id": m.group(1)}),
     ("<Inventory Mgmt Request Queued>", INV_MOVE_RE, _inv_move),
     ("<EquipItem>", EQUIP_RE,
      lambda m: {"type": "equip", "cat": "gear", "item": m.group(1), "port": m.group(2).split(":")[-1]}),

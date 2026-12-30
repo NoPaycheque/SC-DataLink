@@ -6,6 +6,7 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 ## [0.29.0] - 2026-12-25
 ### Added
+- **You** (new tab): your health, oxygen, food, water, place, money, contract and ship readings on one page, next to what you wear and what you've stored where. The game never lists your pockets or backpack, so the page can't either.
 - **Long dropdowns are search fields now,** like the ship finder in the Shipyard: ships, places, planets, ores, blueprint kinds and every other list with more than five entries. Click and type a few letters: `arcl3` finds ARC-L3. Lists in Settings stay as they were.
 - **Settings > General, tidied up:** sections on the left, one setting per line, and a box to find a setting by name.
   - **Why:** it had grown into one long page of tick boxes in no order.
@@ -80,6 +81,9 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
   - **Why:** the voice studio renders while you're not playing, and the timer could close the app in the middle of it. The timer was there so old versions didn't keep running. Required updates already install by themselves once the game is closed. While the app is open, your group sees you as online.
 - **Building for Linux.** `build.sh`, its page and the check on GitHub are gone. It was never supported or tested. SC DataLink is a Windows app.
 ### Fixed
+- **The ship's voice stayed silent while the volume buttons beeped.** Browsers keep a page quiet until you click in it, also after it reloads itself, and the first click only woke the beep. Now it wakes every sound. If your browser blocks the voice, the page says so. A new headset or a slept screen can't leave the voice playing into nothing either.
+- **Where I left my things** names storages again: 5.0 writes a different line for them.
+- An open page now reloads itself after an update of any of its files, not only the main ones.
 - **Finished contracts counted as zero in 5.0.** The game stopped writing "Contract Complete". Contracts, reputation, Economy and Career count again, also from old logs.
 - **Switching to NAV looked like an attack.** NAV turns the shields off. That showed "ENERGY FIRE", said "shields down", and could save a fight clip.
 - **False warnings:** thrusters during every quantum jump, and weapons whenever the guns had less than full power.

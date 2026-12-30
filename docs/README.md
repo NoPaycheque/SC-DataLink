@@ -25,6 +25,7 @@ These docs are for whoever works on the code next, a person or an LLM. They expl
 | [pc-advisor.md](pc-advisor.md) | Settings → PC advisor: the on-request PC scan, every check and why it matters |
 | [telemetry.md](telemetry.md) | Star Citizen 5.0's official game telemetry: the protocol, what the app uses it for, and CIG's terms for it (local only; game actions only one per click) |
 | [planets.md](planets.md) | the planet maps: where you've been, how a position is worked out, sunrise and sunset |
+| [you.md](you.md) | the You tab: your readings, your gear, your storage |
 | [standing.md](standing.md) | guild ranks and reputation, and what each contract pays |
 | [quantum.md](quantum.md) | the quantum planner: stops in empty space, ways around trouble, the countdown |
 | [ship-voice.md](ship-voice.md) | the ship that remembers you, making its voice, the sound booth |
