@@ -406,7 +406,7 @@ let gpwsLvl = 0, gpwsSaid = 0, fuelSaid = null, farSaid = null;
 function tmCallouts(T) {
   const v = T && T.live ? T.view : null, sh = v && v.ship;
   const now = Date.now();
-  learnBrake(sh, now);
+  learnBrake(sh, now); learnThrust(sh, now);
   const L = S.settings.tm_gpws === false ? 0 : gpws(sh);
   if (L === 2 && now - gpwsSaid > 2500) { say("Pull up"); gpwsSaid = now; }
   else if (L === 1 && gpwsLvl === 0) say("Terrain");

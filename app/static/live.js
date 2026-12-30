@@ -253,6 +253,37 @@ function brakeIn(sh) {
   return (h - (sh.vsi * sh.vsi) / (2 * a * 0.85)) / -sh.vsi;
 }
 
+// ------------------------------------------------------------------ thrust and brake (Board panel)
+// The hardest each ship has sped up and slowed down so far, m/s², held for about a second. It sets the ends of the bar
+// and the stopping distance. Separate from brakeSeen, which is about a fall and has gravity in it.
+const thrSeen = (() => { try { return JSON.parse(localStorage.getItem("scdl-thrust")) || {}; } catch { return {}; } })();
+let thrLast = [];
+function learnThrust(sh, now) {
+  if (!sh || sh.acc == null) { thrLast = []; return; }
+  if (thrLast.length && (thrLast[0].ship !== sh.class || now - thrLast[thrLast.length - 1].t > 1000)) thrLast = [];
+  thrLast.push({ ship: sh.class, t: now, a: sh.acc });
+  while (now - thrLast[0].t > 1100) thrLast.shift();
+  if (thrLast.length < 4 || now - thrLast[0].t < 700) return;
+  const held = [Math.min(...thrLast.map((x) => x.a)), Math.min(...thrLast.map((x) => -x.a))];     // [thrust, brake]
+  const best = thrSeen[sh.class] || [0, 0];
+  if (!held.some((a, i) => a > 3 && a < 400 && a > best[i] * 1.03)) return;
+  thrSeen[sh.class] = best.map((b, i) => (held[i] > 3 && held[i] < 400 ? Math.max(b, held[i]) : b));
+  localStorage.setItem("scdl-thrust", JSON.stringify(thrSeen));
+}
+// [seconds, metres] to a stop at the hardest braking seen, less 15% to be safe. null when standing or not known yet
+function stopIn(sh) {
+  const a = ((thrSeen[sh.class] || [])[1] || 0) * 0.85;
+  return a && sh.speed > 5 ? [sh.speed / a, sh.speed * sh.speed / (2 * a)] : null;
+}
+function thrustPanel(sh) {
+  const a = sh.acc, best = thrSeen[sh.class] || [0, 0], side = a < 0 ? 1 : 0;
+  const w = a ? Math.min(100, 100 * Math.abs(a) / Math.max(best[side], Math.abs(a), 5)) : 0;
+  const word = a == null ? "" : a > 0 ? (sh.boosting ? "BOOST" : "THRUST") : a < 0 ? "BRAKE" : "STEADY", st = stopIn(sh);
+  const stop = st ? `can stop in ${st[0].toFixed(st[0] < 10 ? 1 : 0)} s, ${st[1] < 1000 ? `${fmtN(Math.round(st[1]))} m` : `${(st[1] / 1000).toFixed(1)} km`}` : sh.speed > 5 && !best[1] ? "brake hard once to learn stopping" : "";
+  return `<div class="label">THRUST / BRAKE</div><div class="big ${a > 0 ? "lv-good" : a < 0 ? "lv-warn" : ""}">${a == null ? "-" : `${Math.abs(a).toFixed(0)}<small> m/s² ${word}</small>`}</div>
+    <div class="thr" aria-hidden="true"><i class="br"><b style="width:${side ? w : 0}%"></b></i><i class="th"><b style="width:${side ? 0 : w}%"></b></i></div><div class="delta muted">${stop}</div>`;
+}
+
 // ------------------------------------------------------------------ quantum: what's left on arrival
 // Measured on this jump: how much quantum fuel each km has cost so far, times the km still to go.
 let jumpFrom = null;
@@ -301,6 +332,7 @@ const WIDGETS = {
   speed: ["Speed", (v, s) => s && G("SPEED", `${fmtN(s.speed)}<small> m/s</small>`, "", s.g != null ? `${s.g} G` : "")],
   height: ["Height above ground", (v, s) => s && G("ABOVE GROUND", s.ralt == null ? "-" : `${fmtN(s.ralt)}<small> m</small>`, "", s.vsi ? `${s.vsi > 0 ? "+" : ""}${s.vsi} m/s` : "")],
   brake: ["Brake in", (v, s) => { const b = brakeIn(s); return s && G("BRAKE IN", b == null ? "-" : `${Math.max(0, b).toFixed(0)}<small> s</small>`, b == null ? "" : b < limit("brake_now") ? "lv-bad" : b < limit("brake_warn") ? "lv-warn" : "lv-good", brakeSeen[s.class] ? `brakes at ${brakeSeen[s.class]} m/s²` : "learning this ship"); }],
+  thrust: ["Thrust and brake", (v, s) => s && thrustPanel(s)],
   gear: ["Landing gear", (v, s) => s && G("GEAR", s.gear === "deployed" ? "DOWN" : s.gear === "retracted" ? "UP" : esc(tmWord(s.gear) || "-").toUpperCase(), s.gear === "deployed" ? "lv-good" : "")],
   fuel: ["Hydrogen fuel", (v, s) => s && G("HYDROGEN", pct(s.fuel_h), lv(s.fuel_h), esc(fuelLeft(s)))], qfuel: ["Quantum fuel", (v, s) => s && G("QUANTUM FUEL", pct(s.fuel_q), lv(s.fuel_q))],
   jump: ["Quantum jump", (v, s) => { const q = s && s.qt, a = jumpFuel(s); return s && G("JUMP", q && q.eta != null ? fmtEta(q.eta) : esc(tmWord(q && q.state) || "-"), "", [q && esc(qtDest(q)), a != null ? `about ${a}% fuel on arrival` : ""].filter(Boolean).join(" · ")); }],
@@ -316,7 +348,7 @@ const WIDGETS = {
   server: ["Server and ping", (v) => v.perf && G("SERVER FPS", v.perf.server_fps ?? "-", v.perf.server_fps < 10 ? "lv-bad" : "", `you ${v.perf.fps ?? "-"} fps · ping ${v.perf.ping ?? "-"} ms`)],
   clock: ["Clock", () => G("TIME", new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }))],
 };
-const BOARD_DEFAULT = [["hull", 4, 2], ["shields", 4, 2], ["faces", 4, 2], ["speed", 3, 1], ["height", 3, 1], ["fuel", 3, 1], ["cm", 3, 1], ["warn", 6, 1], ["jump", 6, 1]];
+const BOARD_DEFAULT = [["hull", 4, 2], ["shields", 4, 2], ["faces", 4, 2], ["speed", 3, 1], ["height", 3, 1], ["fuel", 3, 1], ["cm", 3, 1], ["thrust", 3, 1], ["warn", 6, 1], ["jump", 3, 1]];
 let boards = (() => { try { return JSON.parse(localStorage.getItem("scdl-boards")) || {}; } catch { return {}; } })();
 let boardEdit = false, boardDrag = null, boardSig = "";
 const boardKey = (sh) => (sh && boards["ship:" + sh.class] ? "ship:" + sh.class : "all");

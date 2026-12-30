@@ -704,6 +704,10 @@ ul.plain { margin: 4px 0; padding-left: 18px; }
 .bd .delta { font-size: 13px; }
 .bd-tools { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; z-index: 1; }
 .bd-tools button { padding: 0 8px; min-height: 26px; }
+.thr { display: flex; gap: 3px; margin: 4px 0; }
+.thr i { flex: 1; height: 8px; display: flex; background: var(--border); border-radius: 4px; overflow: hidden; }
+.thr .br { justify-content: flex-end; } .thr .br b { background: var(--warn); } .thr .th b { background: var(--good); }
+.bd .mfd-ann:last-child { margin-bottom: 0; }
 .bd .shield-ship { max-height: calc(100cqh - 24px); }
 @media (max-width: 800px) { .bd-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } .bd { grid-column: span 2 !important; } }
 

@@ -138,6 +138,21 @@ class FrameViewTests(unittest.TestCase):
             left = fb.feed(t, "other", 0.40)                        # not burning: no estimate
         self.assertIsNone(left)
 
+    def test_speed_change(self):
+        sc = telemetry.SpeedChange()
+        self.assertIsNone(sc.feed(0, "ship", 100))
+        for i in range(1, 21):
+            a = sc.feed(i * .05, "ship", 100 + 40 * i * .05)
+        self.assertEqual(a, 40)
+        for i in range(21, 41):
+            a = sc.feed(i * .05, "ship", 140 - 60 * (i - 20) * .05)
+        self.assertEqual(a, -60)
+        for i in range(41, 61):
+            a = sc.feed(i * .05, "ship", 80 + (i % 2) * .01)
+        self.assertEqual(a, 0)                                      # steady
+        self.assertIsNone(sc.feed(3.05, "other", 300))              # another ship: start over
+        self.assertIsNone(sc.feed(9, "other", 0))                   # a gap: start over
+
     def test_full_frame(self):
         v = frame_view(make_frame(contract_rev=1), T, {})
         self.assertEqual(v["game"], {"state": "in_game", "menu": False, "mode": "SC_Default"})

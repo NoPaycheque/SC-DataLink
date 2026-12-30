@@ -43,6 +43,8 @@ _SEAT_ID = re.compile(r"_\d{6,}$")
 NO_READING = 1e30                  # radar altitude reads 3.4e38 (the largest float) with no ground under it
 ABSOLUTE_ZERO_C = -273.0           # outside temperature reads -273.15 in vacuum and for the first frames after spawning
 DOWNED_REPEAT_S = 135.0
+ACC_WINDOW_S = 0.6                 # s - speeding up / slowing down is measured over this long
+ACC_STEADY = 0.5                   # m/s² - less than this is a steady speed
 FUEL_WINDOW_S = 60.0               # fuel time left: the burn over the last minute...
 FUEL_MIN_S = 15.0                  # ...once it covers this long...
 FUEL_MIN_DROP = 0.003              # ...and the tank fell by at least 0.3 % in it (else: not burning, no estimate)
@@ -213,6 +215,7 @@ def frame_view(f, types, contract: dict, memo: dict | None = None) -> dict:
                 ship["fuel_q"], ship["fuel_qx"] = _r(100 * ins.quantum_fuel), _r(100 * ins.quantum_fuel, 1)
             ship["boost"] = _r(100 * ins.boost.reserves)
             ship["boost_low"] = ins.boost.critical
+            ship["boosting"] = ins.boost.engaged
             if ins.HasField("g_meter"):
                 ship["g"] = _r(ins.g_meter.current, 1)
                 ship["g_max"] = _r(ins.g_meter.max, 1)      # peak G (reset by v_ifcs_reset_gmeter_max)
@@ -338,6 +341,30 @@ class FuelBurn:
         return max(0, round(fuel / ((f0 - fuel) / (t - t0)) / 60))
 
 
+class SpeedChange:
+    """How fast the speed is changing, m/s² (+ speeding up, - slowing down): the slope over the last ACC_WINDOW_S. The
+    game sends no throttle or brake, only the speed. None until there's enough to go by, after a gap or a ship change."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self._ship, self._s = None, []
+
+    def feed(self, t: float, ship, speed: float) -> float | None:
+        if ship != self._ship or (self._s and not 0 <= t - self._s[-1][0] < ACC_WINDOW_S):
+            self._ship, self._s = ship, []
+        self._s.append((t, speed))
+        while t - self._s[0][0] > ACC_WINDOW_S:
+            self._s.pop(0)
+        if len(self._s) < 4 or t - self._s[0][0] < ACC_WINDOW_S / 2:
+            return None
+        n = len(self._s)
+        mt, mv = sum(x for x, _ in self._s) / n, sum(y for _, y in self._s) / n
+        a = sum((x - mt) * (y - mv) for x, y in self._s) / sum((x - mt) ** 2 for x, _ in self._s)
+        return 0.0 if abs(a) < ACC_STEADY else round(a, 1)
+
+
 # ------------------------------------------------------------------ client
 def fight_sample(v: dict, frame) -> dict:
     """What fights.FightWatcher needs from one frame: live (fight clips) and when replaying a recording (recorder.py)."""
@@ -381,6 +408,7 @@ class TelemetryClient(threading.Thread):
         self._contract: dict = {}
         self._memo: dict = {"weapon_name": item_name}   # item_name(class) -> a part's real name (shipyard.py)
         self._fuel = FuelBurn()
+        self._acc = SpeedChange()
         self._hits = HitReader()           # ballistic / energy fire and from which side (hits.py)
         self._hit_ship, self._idle = None, False
         self._trail = Trail()              # the last 30 s, for the death card
@@ -524,6 +552,11 @@ class TelemetryClient(threading.Thread):
                 sh["fuel_h_min"] = left
         else:
             self._fuel.reset()
+        if (sh is not None and frame.vehicle.state.HasField("flight") and not sh.get("landed")
+                and (sh.get("qt") or {}).get("state") not in JUMP_STATES):
+            sh["acc"] = self._acc.feed(now, sh.get("class"), frame.vehicle.state.flight.instruments.speed)
+        else:
+            self._acc.reset()
         if sh is not None:
             if sh.get("class") != self._hit_ship:
                 self._hits.reset()
