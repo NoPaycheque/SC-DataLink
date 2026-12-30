@@ -24,6 +24,7 @@ import urllib.request
 from collections import Counter
 from pathlib import Path
 
+from .parsers.common import ts_epoch
 from .screen import OcrReader, available, find_game_window, game_is_foreground, mss
 from .wallet import crop, now_iso, prep, region_of
 
@@ -409,8 +410,30 @@ def results_anchor(lines: list[Line]) -> Line | None:
 
 
 def comp_score(comp: list[dict]) -> tuple:
-    """How believable a composition is, lowest first: the shares add up to 100 %, then more rows, then more qualities."""
-    return abs(sum(c["pct"] for c in comp) - 100) > 1.5, -len(comp), -sum(1 for c in comp if c["q"])
+    """How believable a composition is, lowest first: the shares add up to 100 % (the game cuts them off after two decimals, so
+    a hair less; one misread digit already shows), then more rows, then more qualities."""
+    off = abs(sum(c["pct"] for c in comp) - 99.98)
+    return 0 if off < 0.045 else 1 if off <= 1.5 else 2, -len(comp), -sum(1 for c in comp if c.get("q"))
+
+
+def _shares(r: dict) -> set:
+    return {c["pct"] for c in r.get("comp") or [] if c.get("pct") is not None}
+
+
+def same_rock(a: dict, b: dict) -> bool:
+    """Two reads of one rock? By the shares: two decimals each, so two rocks hardly ever have one in common, and a read with
+    a wrong digit still has the others. Pure rocks (100 %) are told apart by the digits of their mass."""
+    sa, sb = (_shares(r) for r in (a, b))
+    if not sa or not sb:
+        return True                       # only part of the panel was read
+    common = sa & sb
+    if common - {100.0}:
+        return True
+    if common:
+        x, y = (f"{r['mass']:g}" if r.get("mass") else "" for r in (a, b))
+        return not x or not y or difflib.SequenceMatcher(None, x, y).ratio() >= 0.7
+    # nothing in common: another rock, unless one of them is a scrap
+    return any(len(s) < 2 and comp_score(r["comp"])[0] == 2 for s, r in ((sa, a), (sb, b)))
 
 
 def _value(text: str, kind: str) -> float | None:
@@ -489,35 +512,70 @@ def _most(votes) -> float | None:
     return max(n, key=lambda v: (n[v], len(f"{v:g}"))) if n else None
 
 
+def _mass(votes) -> float | None:
+    """The mass (or quality) read most often. A digit gets lost in a read, but none is made up: 766 and 7097 also speak for 3766 and 70197,
+    if those were read often enough themselves."""
+    n = Counter(v for v in votes if v is not None)
+    total = sum(n.values())
+
+    def part(a: str, b: str) -> bool:
+        rest = iter(b)
+        return len(a) < len(b) and all(ch in rest for ch in a)
+
+    def score(v):
+        own = f"{v:g}" if v < 1e6 else str(int(v))
+        return (n[v] + (sum(k for x, k in n.items() if part(f"{x:g}", own)) if n[v] * 6 >= total else 0), len(own))
+    return max(n, key=score) if n else None
+
+
 class RockVotes:
-    """Puts several reads of one rock together: the same frame read in different ways, and the frames after it. Each value is
-    what most reads say. Another composition, or a break of KEEP s, starts over."""
-    KEEP, READS = 20.0, 40
+    """Puts all reads of one rock together: the same frame read in different ways, and the frames after it, for as long as you
+    look at it. Each value is what most reads say. Another rock has to show in two frames in a row before it counts."""
+    KEEP, READS = 600.0, 400
 
     def __init__(self):
         self.reads: list[dict] = []
+        self.other: list[dict] = []       # what may be the next rock, from the last frame
+        self.count = 0                    # frames of this rock so far
         self.t = 0.0
-
-    @staticmethod
-    def _shares(r: dict) -> set:
-        return {c["pct"] for c in r["comp"]}
 
     def add(self, reads: list[dict | None], now: float | None = None) -> dict | None:
         now = time.time() if now is None else now
         reads = [r for r in reads if r]
         if not reads:
             return None
-        best = min(reads, key=lambda r: comp_score(r["comp"]))
-        if self.reads:
-            old = min(self.reads, key=lambda r: comp_score(r["comp"]))
-            full = all(not comp_score(r["comp"])[0] for r in (best, old))
-            same = len(self._shares(best) & self._shares(old))
-            if now - self.t > self.KEEP or (full and same < 2 and best["comp"] != old["comp"]) or (
-                    same == 0 and len(best["comp"]) > 1 and old["comp"]):
-                self.reads = []
+        frame = {"mass": _mass(r["mass"] for r in reads), "comp": min((r["comp"] for r in reads), key=comp_score)}
+        if not self.reads or now - self.t > self.KEEP:
+            self.reads, self.other, self.count = [], [], 0
+        elif not same_rock(frame, self._sum(self.reads)):
+            if not self.other or not same_rock(frame, self._sum(self.other)):
+                self.other = reads
+                return self.now(reads=[])
+            self.reads, self.other, self.count = self.other, [], 1
+        else:
+            self.other = []
         self.t = now
+        self.count += 1
         self.reads = (self.reads + reads)[-self.READS:]
-        out = {k: _most(r[k] for r in self.reads) for k in ("mass", "scu")}
+        return self.now(reads)
+
+    def sure(self) -> bool:
+        """Enough to note the rock: its shares add up, or it was seen often enough that they won't get better."""
+        comp = self._sum(self.reads)["comp"]
+        return bool(comp) and any(c["ore"] != "Inert Materials" for c in comp) and (comp_score(comp)[0] < 2 or self.count >= 8 and len(comp) > 1)
+
+    @staticmethod
+    def _sum(reads: list[dict]) -> dict:
+        comps = [c for r in reads for c in r["comps"]]
+        top = min((comp_score(c)[:2] for c in comps), default=None)
+        n = Counter(tuple((c["ore"], c["pct"]) for c in comp) for comp in comps if comp_score(comp)[:2] == top)
+        rows = [c for comp in comps for c in comp if c["q"]]
+        return {"mass": _mass(r["mass"] for r in reads),
+                "comp": [{"pct": p, "ore": o, "q": _mass(x["q"] for x in rows if (x["ore"], x["pct"]) == (o, p))}
+                         for o, p in (n.most_common(1)[0][0] if n else ())]}
+
+    def now(self, reads: list[dict]) -> dict:
+        out = {**self._sum(self.reads), "scu": _most(r["scu"] for r in self.reads)}
         # the laser and its modules change these two while you aim: what the newest reads say
         for k in ("res", "inst"):
             v = _most(r[k] for r in reads)
@@ -525,12 +583,7 @@ class RockVotes:
         for k in ("rock", "difficulty"):
             n = Counter(r[k] for r in self.reads if r[k])
             out[k] = n.most_common(1)[0][0] if n else None
-        comp = min((r["comp"] for r in self.reads), key=comp_score)
-        rows = [c for r in self.reads for cs in r["comps"] for c in cs if c["q"]]
-        out["comp"] = [{**c, "q": _most(x["q"] for x in rows if x["ore"] == c["ore"] and x["pct"] == c["pct"])} for c in comp]
         return {k: out[k] for k in ("rock", "mass", "res", "inst", "difficulty", "scu", "comp")}
-
-
 
 
 CARGO_ROWS = 40    # the most cargo rows read under the CARGO line
@@ -620,23 +673,63 @@ class MiningLedger:
         self.lock = threading.Lock()
         try:
             raw = json.loads(path.read_text(encoding="utf-8"))
-            self.scans: list[dict] = raw.get("scans", [])
+            self.scans: list[dict] = self.fold(raw.get("scans", []))
+            if len(self.scans) < len(raw.get("scans", [])):          # keep what was there, once
+                old = path.with_name("mining-before-merge.json")
+                if not old.exists():
+                    old.write_text(json.dumps(raw), encoding="utf-8")
             self.group: list[dict] = raw.get("group", [])
         except (OSError, ValueError, AttributeError):
             self.scans, self.group = [], []
         self._ids = {r.get("id") for r in self.group}
         self.on_scan = lambda scan: None          # a rock you scanned: noted on your planet map (features.py)
 
+    SAME_S = 1800.0        # s - the same rock within this long is the same scan
+
     def add_scan(self, scan: dict) -> bool:
+        """A rock you scanned. One you scanned before (looked at again, or read better by now) updates its entry instead: False."""
         with self.lock:
-            last = self.scans[-1] if self.scans else None
-            if last and last.get("rock") == scan.get("rock") and last.get("mass") == scan.get("mass"):
-                return False        # the same rock, still on screen
+            t = ts_epoch(scan.get("ts") or "")
+            for i in range(len(self.scans) - 1, max(-1, len(self.scans) - 25), -1):
+                old = self.scans[i]
+                if not 0 <= t - ts_epoch(old.get("ts") or "") <= self.SAME_S:
+                    break
+                if old.get("place") == scan.get("place") and (
+                        same_rock(old, scan) if _shares(old) and _shares(scan)
+                        else (old.get("rock"), old.get("mass")) == (scan.get("rock"), scan.get("mass"))):
+                    if scan.get("reads", 1) >= old.get("reads", 1):
+                        new = {**scan, "ts": old["ts"], **({"sig": old["sig"]} if old.get("sig") else {})}
+                        if {**new, "reads": 0, "res": 0, "inst": 0} != {**old, "reads": 0, "res": 0, "inst": 0}:
+                            self.scans[i] = new
+                            self._save()
+                    return False
             self.scans.append(scan)
             del self.scans[:-self.MAX]
             self._save()
             self.on_scan(scan)
             return True
+
+    @classmethod
+    def fold(cls, scans: list[dict]) -> list[dict]:
+        """Up to 0.29.0 one rock could be noted many times, once for each way its mass was misread. Those become one."""
+        out: list[list[dict]] = []
+        for s in scans:
+            t = ts_epoch(s.get("ts") or "")
+            hit = next((g for g in reversed(out[-8:]) if _shares(s) and _shares(g[0]) and g[0].get("place") == s.get("place")
+                        and 0 <= t - ts_epoch(g[-1].get("ts") or "") <= 180 and same_rock(g[0], s)), None)
+            if hit:
+                hit.append(s)
+            else:
+                out.append([s])
+        done = []
+        for g in out:
+            if len(g) == 1:
+                done.append(g[0])
+                continue
+            r = RockVotes._sum([{"mass": s.get("mass"), "comps": [s["comp"]]} for s in g])
+            best = min(g, key=lambda s: comp_score(s["comp"]))
+            done.append({**best, "ts": g[0]["ts"], **r, "scu": _most(s.get("scu") for s in g)})
+        return done
 
     def add_group(self, rec: dict) -> bool:
         """A group mining record (yours or a member's). False if it's already there (re-sends, other relays)."""
@@ -790,6 +883,12 @@ class HaulTracker:
                      "last": time.time()} if scan_rec else None
         return done
 
+    def better(self, res: dict):
+        """More reads of the rock in hand: its mass and qualities as they are now known."""
+        if self.open and self.open.get("comp") and same_rock(res, {"mass": self.open.get("mass"),
+                                                                  "comp": [{"pct": c[1]} for c in self.open["comp"]]}):
+            self.open["mass"], self.open["comp"] = res["mass"], [[c["ore"], c["pct"], c["q"]] for c in res["comp"]]
+
     def cargo(self, cargo: dict, now: float | None = None):
         now = time.time() if now is None else now
         prev, self.prev = self.prev, cargo
@@ -937,11 +1036,14 @@ class MiningReader(threading.Thread):
                     key = (res["rock"], res["mass"], len(res["comp"]))
                     if self._confirmed("res", key) and res != self.results:
                         self.results = res
-                        if res["rock"] and res["mass"]:
+                        if res["rock"] and res["mass"] and self._votes.sure():
                             scan = {"ts": now_iso(), "place": self.place(), **res}
                             if self.signature and time.time() - self.signature["t"] < 300:
                                 scan["sig"] = self.signature["value"]
-                            if self.ledger.add_scan(scan):
+                            scan["reads"] = self._votes.count
+                            if not self.ledger.add_scan(scan):
+                                self.haul.better(res)
+                            else:
                                 log.info("rock scanned: %s %s", res["rock"], res["mass"])
                                 # Not shared yet: the group hears about a rock once it's mined, and only a
                                 # high-quality one makes the rock log (HaulTracker.close).

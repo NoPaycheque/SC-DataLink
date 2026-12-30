@@ -102,6 +102,8 @@ group's records.
     the laser's change with a sign first and the value last. With no rock scanned the panel says NO DATA.
   - The panel is read three more times from enlarged crops (`_reread_results`), with the strongest of red, green and blue instead of
     grey: in grey, red text on a blue sky lost its thin strokes (70197 became 7097). Crops are measured from the width of the word RESULTS.
+  - One rock is one entry: `same_rock` compares the shares (two decimals each), and `MiningLedger.add_scan` updates the entry when the same
+    rock is read better or looked at again within 30 minutes. Doubles from before are merged when the file is loaded (`fold`).
   - `RockVotes` adds all reads of a rock together, over several frames: each value is what most reads say. Resistance and
     instability come from the newest frames, since they change with the laser and its modules.
   - Known gap: on the 5.0 HUD the CARGO line is small and tilted, and "0.00" often can't be read.

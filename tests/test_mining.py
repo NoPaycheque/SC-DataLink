@@ -178,12 +178,15 @@ class MiningOcrTests(unittest.TestCase):
         self.assertEqual(v.add([read(7097, 778, 326.16)], now=1)["mass"], 70197)       # one bad frame changes nothing
         r = v.add([read(None, None, 326.16)], now=2)
         self.assertEqual((r["mass"], r["inst"], r["comp"][0]["q"]), (70197, 326.16, 776))      # instability follows the laser
-        r = v.add([read(5000, 100, pct=40.0, rest=((60.0, 200),))], now=3)             # another rock
+        new = read(5000, 100, pct=40.0, rest=((60.0, 200),))                           # another rock: from its second frame
+        self.assertEqual(v.add([new], now=3)["mass"], 70197)
+        r = v.add([new], now=3.2)
         self.assertEqual((r["mass"], len(r["comp"])), (5000, 2))
         part = read(1234, 50, pct=44.96, rest=((42.26, 60),))                          # the next one, with a row missing
+        v.add([part], now=3.4)
         self.assertEqual(v.add([part], now=3.5)["mass"], 1234)
         self.assertIsNone(v.add([None], now=4))
-        self.assertEqual(v.add([read(900, 1, pct=40.0, rest=((60.0, 200),))], now=60)["mass"], 900)    # long after: a new look
+        self.assertEqual(v.add([read(900, 1, pct=40.0, rest=((60.0, 200),))], now=9000)["mass"], 900)    # long after: a new look
 
     def test_cargo_beside_the_laser_panel(self):
         c = M.parse_cargo(LIVE_CARGO, ORES)
@@ -206,6 +209,44 @@ class MiningOcrTests(unittest.TestCase):
                          [("Titanium (Ore)", 2.02), ("Inert Materials", 0.27), ("Aslarite (Raw)", 0.13),
                           ("Agricium (Ore)", 0.10)])
         self.assertIsNone(M.parse_cargo(PING_LINES, ORES))
+
+
+class OneRockOneEntry(unittest.TestCase):
+    @staticmethod
+    def scan(sec, mass, *comp, **more):
+        return {"ts": f"2026-12-30T18:{sec // 60:02d}:{sec % 60:02d}.000Z", "place": None, "rock": "Iron (Ore)", "mass": mass, "scu": None,
+                "comp": [{"ore": "Iron (Ore)", "pct": p, "q": q} for p, q in comp], **more}
+
+    def test_misread_masses_are_not_new_rocks(self):
+        with tempfile.TemporaryDirectory() as d:
+            led = M.MiningLedger(Path(d) / "mining.json")
+            self.assertTrue(led.add_scan(self.scan(0, 7097, (21.63, 907), (78.36, None), reads=1)))
+            self.assertFalse(led.add_scan(self.scan(5, 70197, (21.83, 907), (78.36, None), reads=4)))       # one share misread too
+            self.assertFalse(led.add_scan(self.scan(9, 7, (21.63, 907), (78.36, None), reads=2)))           # fewer reads: not better
+            self.assertEqual([(s["mass"], s["ts"][11:19]) for s in led.scans], [(70197, "18:00:00")])
+            self.assertTrue(led.add_scan(self.scan(20, 3673, (100.0, 325))))                                # pure rocks: by their mass
+            self.assertFalse(led.add_scan(self.scan(22, 3873, (100.0, 325))))
+            self.assertTrue(led.add_scan(self.scan(30, 2962, (100.0, 325))))
+            self.assertFalse(led.add_scan(self.scan(60, 70197, (21.63, 907), (78.36, None))))               # back at the first one
+            self.assertTrue(led.add_scan(self.scan(3000, 70197, (21.63, 907), (78.36, None))))              # much later
+            self.assertEqual(len(led.scans), 4)
+
+    def test_old_doubles_are_merged_once_and_kept_aside(self):
+        S = self.scan
+        rows = [S(0, 7, (21.63, 3), (78.36, None)), S(4, 1569, (21.63, 907), (78.36, None)), S(9, 169, (21.63, 907), (78.36, None)),
+                S(12, 1569, (21.83, 907), (78.36, None)), S(40, 516, (33.55, None), (66.44, None))]
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "mining.json"
+            p.write_text(json.dumps({"scans": rows, "group": []}), encoding="utf-8")
+            led = M.MiningLedger(p)
+            self.assertEqual([(s["mass"], s["comp"][0]["pct"], s["comp"][0]["q"]) for s in led.scans], [(1569, 21.63, 907), (516, 33.55, None)])
+            self.assertEqual(len(json.loads((Path(d) / "mining-before-merge.json").read_text(encoding="utf-8"))["scans"]), 5)
+            self.assertEqual(M.MiningLedger.fold(led.scans), led.scans)
+
+    def test_lost_digits(self):
+        self.assertEqual(M._mass([766, 766, 3766, 756]), 3766)
+        self.assertEqual(M._mass([1569] * 9 + [15690]), 1569)          # read once in ten: not the real one
+        self.assertIsNone(M._mass([None]))
 
 
 class ReaderRunsWithItsTab(unittest.TestCase):
