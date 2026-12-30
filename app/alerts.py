@@ -54,3 +54,12 @@ def clean_limits(raw) -> dict:
         if v != default:
             out[k] = int(v) if v == int(v) else v
     return out
+
+
+def clean_opacity(value) -> float:
+    """0.2 (still readable) to 1.0 (solid); anything else is solid."""
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return 1.0
+    return round(min(1.0, max(0.2, v)), 2) if v == v else 1.0

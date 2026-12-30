@@ -312,6 +312,10 @@ class FpsServerLineTests(unittest.TestCase):
 
 
 class FpsAltTabTests(unittest.TestCase):
+    def test_opacity(self):
+        from app.overlay import clean_opacity
+        self.assertEqual([clean_opacity(v) for v in (0.55, "0.4", 0, 7, None, "x", float("nan"))], [0.55, 0.4, 0.2, 1.0, 1.0, 1.0, 1.0])
+
     def test_stays_up_only_when_asked_and_while_the_game_is_there(self):
         from unittest import mock
         from app import overlay
@@ -323,6 +327,7 @@ class FpsAltTabTests(unittest.TestCase):
             o.settings = {"overlay_mode": "window", "overlay_always": always, "overlay_size": 16}
             o.top, o.big, o.small, o.server = (mock.Mock() for _ in range(4))
             o.top.winfo_reqwidth.return_value = o.top.winfo_reqheight.return_value = 50
+            o._opacity = 1.0
             o.moving, o._rtss_on, o._visible, o._size, o._shown, o._pos, o._last_rect = False, False, False, 16, None, None, None
             o._apply_styles = mock.Mock()
             with mock.patch.object(overlay, "find_game_window", return_value=game),                     mock.patch.object(overlay, "game_is_foreground", return_value=front):

@@ -97,8 +97,14 @@ group's records.
   - `parse_signature`: grouped numbers like "8,000" that some deposit can make, nearest the middle.
   - `parse_results` is anchored on the word RESULTS. Lines are grouped into screen rows (`rows_of`). It tolerates
     misreads: NASS/HASS for MASS, and ø/e/O for the HUD's slashed zero (`fix_digits`).
-  - The RESULTS panel is read a second time from an enlarged, high-contrast crop (`_enlarged`). That read gets the
-    small composition rows and their quality right; `merge_results` combines the two.
+  - **5.0 moved the composition** into its own COMP. panel right of RESULTS, with a copy further down. `parse_results` reads the
+    columns one by one (their rows are at the same height) and keeps the copy whose shares add up to 100%. RES and INST show
+    the laser's change with a sign first and the value last. With no rock scanned the panel says NO DATA.
+  - The panel is read three more times from enlarged crops (`_reread_results`), with the strongest of red, green and blue instead of
+    grey: in grey, red text on a blue sky lost its thin strokes (70197 became 7097). Crops are measured from the width of the word RESULTS.
+  - `RockVotes` adds all reads of a rock together, over several frames: each value is what most reads say. Resistance and
+    instability come from the newest frames, since they change with the laser and its modules.
+  - Known gap: on the 5.0 HUD the CARGO line is small and tilted, and "0.00" often can't be read.
   - `parse_cargo` is anchored on "CARGO x / y SCU" (the "/" is often read as "1"), **from the word CARGO
     rightwards** (`cargo_anchor`): the mining laser's panel sits at the same height on the left, and joining the
     two rows broke every ore name but Inert Materials (fixed 2026-12-12). It follows the list down until a gap,

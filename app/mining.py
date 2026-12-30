@@ -384,7 +384,7 @@ def _ore_name(text: str, ores: list[str]) -> str | None:
     t = re.sub(r"[^A-Z() ]", "", text.upper()).strip()
     if not t:
         return None
-    if "INERT" in t:
+    if re.search("NERT|MATERI", t):
         return "Inert Materials"
     m = difflib.get_close_matches(t, [o.upper() for o in ores], n=1, cutoff=0.72)
     if m:
@@ -395,50 +395,140 @@ def _ore_name(text: str, ores: list[str]) -> str | None:
 COMP_RE = re.compile(r"^\W*([\d.,]+)\s*%?\s+(.+?)\s*(\d{1,4})?\s*$")
 
 
-def parse_results(lines: list[Line], ores: list[str]) -> dict | None:
-    """The RESULTS panel of a scanned rock (anchored on the word RESULTS). None if it isn't on screen."""
-    anchor = next((l for l in lines if re.fullmatch(r"\W*RESULTS\W*", l[0].strip(), re.I)), None)
-    if not anchor:
-        return None
-    ax, ay, aw, ah = anchor[1:]
-    unit = max(ah, 8)
-    panel = [l for l in lines if ay + ah * 0.5 < l[2] < ay + unit * 25 and ax - unit * 2 < l[1] < ax + unit * 22]
+def results_anchor(lines: list[Line]) -> Line | None:
+    """The word RESULTS over a scanned rock's panel, also when it's misread a little or joined to the title beside it.
+    Its width is the measure for everything around it: letter heights come out differently in every read."""
+    best = None
+    for text, x, y, lw, lh in lines:
+        for m in re.finditer(r"[A-Z0-9]{5,9}", text.upper()):
+            r = difflib.SequenceMatcher(None, m.group(0), "RESULTS").ratio()
+            if r >= 0.75 and (best is None or r > best[0]):
+                each = lw / max(1, len(text))
+                best = (r, ("RESULTS", int(x + each * m.start()), y, max(40, int(each * 7)), lh))
+    return best[1] if best else None
+
+
+def comp_score(comp: list[dict]) -> tuple:
+    """How believable a composition is, lowest first: the shares add up to 100 %, then more rows, then more qualities."""
+    return abs(sum(c["pct"] for c in comp) - 100) > 1.5, -len(comp), -sum(1 for c in comp if c["q"])
+
+
+def _value(text: str, kind: str) -> float | None:
+    """The number after a label's colon. "RES: +25% 99%" and "INST: -35% 457.07": the signed one is the laser's change,
+    not the rock's value. A mass is a whole number, whatever specks are read into it."""
+    val = fix_digits(re.split(r"[:,;]", text, maxsplit=1)[-1])
+    if kind == "mass":
+        digits = re.sub(r"\D", "", re.sub(r"\s\d$", "", val))         # a lone last digit is the panel's little arrow
+        return float(digits) if digits else None
+    found = re.findall(r"(?<![\d.,+\-•*])(\d+(?:[.,]\d+)?)(\s*[%*])?(?![\d.,])", val)
+    vals = [float(n.replace(",", ".")) for n, p in found if kind == "res" or not p]
+    return vals[-1] if vals and (kind == "inst" or vals[-1] <= 100) else None
+
+
+Q_DIGITS = str.maketrans("SILOØEBG", "51100086")
+
+
+def _results_column(panel: list[Line], ores: list[str]) -> dict:
     out: dict = {"rock": None, "mass": None, "res": None, "inst": None, "difficulty": None, "scu": None, "comp": []}
     for _cy, text, _ls in rows_of(panel):
         up = fix_digits(text.upper())
         if re.match(r"^\W*[A-Z]ASS\b", up):              # MASS (also read as NASS, HASS)
-            out["mass"] = num(up.split(":", 1)[-1])
+            out["mass"] = _value(up, "mass")
         elif re.match(r"^\W*R[E3]S\b", up):
-            out["res"] = num(up.split(":", 1)[-1])
+            out["res"] = _value(up, "res")
         elif re.match(r"^\W*[I1L]NST", up):
-            out["inst"] = num(up.split(":", 1)[-1])
+            out["inst"] = _value(up, "inst")
         elif any(d in up for d in DIFFICULTY) and len(up) < 24:
             out["difficulty"] = next(d for d in DIFFICULTY if d in up).title()
         elif re.match(r"^\W*COMP", up):
             m = re.search(r"([\d.,]+)\s*SCU", up)
             out["scu"] = num(m.group(1)) if m else None
-        elif (m := COMP_RE.match(up)) and "%" in up:
-            ore = _ore_name(m.group(2), ores)
-            pct = num(m.group(1))
-            if ore and pct is not None and pct <= 100:
-                q = int(m.group(3)) if m.group(3) and ore != "Inert Materials" else None
-                out["comp"].append({"pct": pct, "ore": ore, "q": q if q is None or q <= 1000 else None})
-        elif out["rock"] is None and not out["comp"] and (ore := _ore_name(up, ores)):
-            out["rock"] = ore
+        else:
+            # a quality like "5S3" or "SS3": letters that look like digits, only in a last word of three
+            up = re.sub(r"(?<=\s)(?=[A-ZØ]*\d)[\dSILOØEBG]{3}$", lambda m: m.group(0).translate(Q_DIGITS), up.rstrip())
+            if (m := COMP_RE.match(up)) and "%" in up:
+                ore = _ore_name(m.group(2), ores)
+                pct = num(m.group(1))
+                if ore and pct is not None and pct <= 100:
+                    q = int(m.group(3)) if m.group(3) and ore != "Inert Materials" else None
+                    out["comp"].append({"pct": pct, "ore": ore, "q": q if q is None or q <= 1000 else None})
+            elif out["rock"] is None and not out["comp"] and (ore := _ore_name(up, ores)):
+                out["rock"] = ore
+    return out
+
+
+def parse_results(lines: list[Line], ores: list[str]) -> dict | None:
+    """The RESULTS panel of a scanned rock (anchored on the word RESULTS). None if it isn't on screen. The composition is
+    under it, or since 5.0 in a COMP. panel to its right with a copy further down: the columns are read one by one,
+    since their rows are at the same height."""
+    anchor = results_anchor(lines)
+    if not anchor:
+        return None
+    ax, ay, aw, ah = anchor[1:]
+    unit = aw / 5.2                           # about one letter's height
+    near = [l for l in lines if ay - unit * 2 < l[2] < ay + unit * 27 and ax - unit * 2 < l[1] < ax + unit * 48]
+    split = ax + unit * 18                    # one panel is never wider than this
+    comp = next((l for l in near if l[1] > ax + unit * 12 and l[2] < ay + unit * 3 and re.match(r"\W*COMP", l[0], re.I)), None)
+    if comp:
+        split = comp[1] - unit * 3
+    out = _results_column([l for l in near if l[1] < split and l[2] > ay + ah * 0.5], ores)
+    side = _results_column([l for l in near if split <= l[1] < split + unit * 27], ores)
+    out["scu"] = out["scu"] if out["scu"] is not None else side["scu"]
+    # both copies are kept for the vote on the qualities (RockVotes)
+    out["comps"] = [c for c in (out["comp"], side["comp"]) if c]
+    out["comp"] = min(out["comp"], side["comp"], key=comp_score)
     if out["rock"] is None and out["comp"]:
         main = max((c for c in out["comp"] if c["ore"] != "Inert Materials"), key=lambda c: c["pct"], default=None)
         out["rock"] = main["ore"] if main else None
     return out if (out["mass"] or out["comp"]) else None
 
 
-def merge_results(a: dict, b: dict | None) -> dict:
-    """Two reads of one RESULTS panel (as captured, and enlarged): the composition rows from the read that got more
-    of them (the enlarged one reads the small rows better), every other value from whichever read has it."""
-    if not b:
-        return a
-    out = {k: a.get(k) if a.get(k) is not None else b.get(k) for k in a if k != "comp"}
-    out["comp"] = b["comp"] if len(b["comp"]) >= len(a["comp"]) else a["comp"]
-    return out
+def _most(votes) -> float | None:
+    """The value read most often; with a tie the longer one, since the thin 1 and the slashed 0 get dropped, never added."""
+    n = Counter(v for v in votes if v is not None)
+    return max(n, key=lambda v: (n[v], len(f"{v:g}"))) if n else None
+
+
+class RockVotes:
+    """Puts several reads of one rock together: the same frame read in different ways, and the frames after it. Each value is
+    what most reads say. Another composition, or a break of KEEP s, starts over."""
+    KEEP, READS = 20.0, 40
+
+    def __init__(self):
+        self.reads: list[dict] = []
+        self.t = 0.0
+
+    @staticmethod
+    def _shares(r: dict) -> set:
+        return {c["pct"] for c in r["comp"]}
+
+    def add(self, reads: list[dict | None], now: float | None = None) -> dict | None:
+        now = time.time() if now is None else now
+        reads = [r for r in reads if r]
+        if not reads:
+            return None
+        best = min(reads, key=lambda r: comp_score(r["comp"]))
+        if self.reads:
+            old = min(self.reads, key=lambda r: comp_score(r["comp"]))
+            full = all(not comp_score(r["comp"])[0] for r in (best, old))
+            if now - self.t > self.KEEP or (full and len(self._shares(best) & self._shares(old)) < 2 and best["comp"] != old["comp"]):
+                self.reads = []
+        self.t = now
+        self.reads = (self.reads + reads)[-self.READS:]
+        out = {k: _most(r[k] for r in self.reads) for k in ("mass", "scu")}
+        # the laser and its modules change these two while you aim: what the newest reads say
+        for k in ("res", "inst"):
+            v = _most(r[k] for r in reads)
+            out[k] = v if v is not None else _most(r[k] for r in self.reads[-12:])
+        for k in ("rock", "difficulty"):
+            n = Counter(r[k] for r in self.reads if r[k])
+            out[k] = n.most_common(1)[0][0] if n else None
+        comp = min((r["comp"] for r in self.reads), key=comp_score)
+        rows = [c for r in self.reads for cs in r["comps"] for c in cs if c["q"]]
+        out["comp"] = [{**c, "q": _most(x["q"] for x in rows if x["ore"] == c["ore"] and x["pct"] == c["pct"])} for c in comp]
+        return {k: out[k] for k in ("rock", "mass", "res", "inst", "difficulty", "scu", "comp")}
+
+
 
 
 CARGO_ROWS = 40    # the most cargo rows read under the CARGO line
@@ -779,6 +869,7 @@ class MiningReader(threading.Thread):
         self._ok = ok
         self.status = why if not ok else "idle"
         self._cand: dict = {}
+        self._votes = RockVotes()
 
     def _ores(self) -> list[str]:
         names = set()
@@ -838,10 +929,9 @@ class MiningReader(threading.Thread):
                                                         or time.time() - self.signature["t"] > 30):
                         self.signature = {"value": sig, "ts": now_iso(), "t": time.time(), "place": self.place()}
                         changed = True
-                res = parse_results(lines, ores)
+                res = self._votes.add([parse_results(lines, ores), *self._reread_results(ocr, raw, w, h, lines, ores)])
                 if res:
                     seen = True
-                    res = merge_results(res, self._reread_results(ocr, raw, w, h, lines, ores))
                     key = (res["rock"], res["mass"], len(res["comp"]))
                     if self._confirmed("res", key) and res != self.results:
                         self.results = res
@@ -902,21 +992,36 @@ class MiningReader(threading.Thread):
         return rec
 
     @staticmethod
-    def _enlarged(ocr, raw, w, h, x0, y0, cw, ch) -> list[Line]:
-        """OCR one area again from an enlarged, high-contrast copy; the boxes come back in the frame's pixels."""
+    def _enlarged(ocr, raw, w, h, x0, y0, cw, ch, scale: int = 2, bright: bool = False) -> list[Line]:
+        """OCR one area again from an enlarged, high-contrast copy; the boxes come back in the frame's pixels.
+        bright: the strongest of red, green and blue instead of grey, so red text on a blue sky keeps its thin strokes."""
         x0, y0 = max(0, int(x0)), max(0, int(y0))
-        img, cw, ch = crop(raw, w, h, x0, y0, cw, ch)
-        big, bw, bh = prep(img, cw, ch, light_text=True, scale=2)
+        img, cw, ch = crop(raw, w, h, x0, y0, int(cw), int(ch))
+        if bright:
+            top = bytes(map(max, img[0::4], img[1::4], img[2::4]))
+            img = bytearray(img)
+            img[0::4] = img[1::4] = img[2::4] = top
+            img = bytes(img)
+        big, bw, bh = prep(img, cw, ch, light_text=True, scale=scale)
         pad = 40
-        return [(t, (x - pad) // 2 + x0, (y - pad) // 2 + y0, lw // 2, lh // 2) for t, x, y, lw, lh in ocr.lines_bgra(big, bw, bh)]
+        return [(t, (x - pad) // scale + x0, (y - pad) // scale + y0, lw // scale, lh // scale)
+                for t, x, y, lw, lh in ocr.lines_bgra(big, bw, bh)]
 
-    def _reread_results(self, ocr, raw, w, h, lines, ores) -> dict | None:
-        anchor = next((l for l in lines if re.fullmatch(r"\W*RESULTS\W*", l[0].strip(), re.I)), None)
-        if not anchor:
-            return None
-        ax, ay, aw, ah = anchor[1:]
-        unit = max(ah, 8)
-        return parse_results(self._enlarged(ocr, raw, w, h, ax - unit * 2, ay - unit, unit * 24, unit * 26), ores)
+    def _reread_results(self, ocr, raw, w, h, lines, ores) -> list[dict | None]:
+        """The RESULTS panel read again in three ways; each gets something the others miss (RockVotes adds them up)."""
+        a = results_anchor(lines)
+        if not a:
+            return []
+        ax, ay, k = a[1], a[2], a[3]
+        if any("NO DATA" in l[0].upper() and abs(l[1] - ax) < k and 0 < l[2] - ay < k * 2 for l in lines):
+            return []
+        out = []
+        for x, y, cw, ch, scale in ((ax - k * .3, ay + k * .42, k * 4.1, k * 2.15, 2), (ax - k * .3, ay + k * .42, k * 4.1, k * 2.15, 3),
+                                    (ax - k * .3, ay - k * .4, k * 9, k * 5.5, 2)):
+            part = self._enlarged(ocr, raw, w, h, x, y, cw, ch, scale, bright=True)
+            out.append(parse_results([a, *(l for l in part if not results_anchor([l]))], ores))
+        return out
+
 
     def _reread_cargo(self, ocr, raw, w, h, lines, ores) -> dict | None:
         anchor = cargo_anchor(lines)

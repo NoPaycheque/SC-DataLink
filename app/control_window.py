@@ -16,7 +16,7 @@ from tkinter import colorchooser, messagebox
 
 from .config import resource_path
 from .hud import Hud
-from .overlay import FpsOverlay, normalize_color
+from .overlay import FpsOverlay, clean_opacity, normalize_color
 
 MODE_LABELS = {"auto": "Auto: RivaTuner if running, else window",
                "rtss": "RivaTuner only (in-game)",
@@ -188,6 +188,12 @@ class ControlWindow:
             ttk.Button(opts, text="Pick…", style="B.TButton", command=self.pick_color).grid(row=3, column=2, sticky="e",
                                                                                          pady=(6, 0))
 
+            tk.Label(opts, text="Opacity", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=6, column=0, sticky="w", pady=(6, 0))
+            self.ov_opacity = tk.Scale(opts, from_=20, to=100, resolution=5, orient="horizontal", showvalue=True, length=180,
+                                       bg=PANEL, fg=FG, troughcolor=BTN, highlightthickness=0, bd=0)
+            self.ov_opacity.set(round(clean_opacity(self.app.settings.get("overlay_opacity")) * 100))
+            self.ov_opacity.configure(command=lambda v: self.app.settings.update({"overlay_opacity": int(float(v)) / 100}))
+            self.ov_opacity.grid(row=6, column=1, columnspan=2, sticky="w", padx=(6, 0))
             self.ov_server = tk.BooleanVar(value=bool(self.app.settings.get("overlay_server")))
             tk.Checkbutton(opts, text="Show the server's FPS", variable=self.ov_server, bg=PANEL, fg=FG, selectcolor=BTN,
                            activebackground=PANEL, activeforeground=FG, highlightthickness=0, bd=0, font=("Segoe UI", 9),
@@ -485,6 +491,9 @@ class ControlWindow:
             self.color_swatch.configure(fg=col)
         if self.ov_pos.get() != (self.app.settings.get("overlay_corner") or "top-left"):
             self.ov_pos.set(self.app.settings.get("overlay_corner") or "top-left")  # changed from the dashboard
+        op = round(clean_opacity(self.app.settings.get("overlay_opacity")) * 100)
+        if self.ov_opacity.get() != op:
+            self.ov_opacity.set(op)
         for var, key in ((self.ov_server, "overlay_server"), (self.ov_always, "overlay_always")):
             if var.get() != bool(self.app.settings.get(key)):
                 var.set(bool(self.app.settings.get(key)))

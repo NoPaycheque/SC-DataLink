@@ -134,6 +134,55 @@ class MiningOcrTests(unittest.TestCase):
         self.assertIn(("Inert Materials", 36.89), comp)
         self.assertIsNone(M.parse_results(PING_LINES, ORES))
 
+    # 5.0: the composition beside the values, and a copy below them (positions from a real cockpit, 4K)
+    SIDE = [("ARBOR MH2 MINING LASER", 1498, 1300, 196, 13), ("RESISTANCE 125 -15% -25%", 1463, 1370, 200, 12),
+            ("RESULTS", 1777, 1300, 67, 13), ("SAVRILIUM (ORE)", 1773, 1337, 125, 13),
+            ("MASS:", 1773, 1363, 45, 13), ("70197", 1952, 1363, 48, 13), ("RES:", 1773, 1388, 36, 13), ("+25%", 1907, 1388, 34, 11),
+            ("99%", 1965, 1388, 32, 12), ("INST:", 1773, 1413, 40, 13), ("-35% 457.07", 1909, 1413, 90, 12),
+            ("IMPOSSIBLE", 1842, 1437, 86, 13), ("COMP.", 2087, 1298, 47, 13), ("33.07 SCU", 2233, 1298, 77, 13),
+            ("14.57%", 2081, 1378, 55, 13), ("SAVRILIUM (ORE 776", 2153, 1378, 151, 14), ("56.42%", 2081, 1398, 55, 13),
+            ("SAVRILIUM (ORE 322", 2153, 1398, 151, 14), ("9.51%", 2081, 1417, 47, 13), ("GOLD (ORE)", 2153, 1417, 87, 13),
+            ("553", 2277, 1417, 27, 12), ("19.47%", 2081, 1437, 55, 13), ("NERT MATERIALS", 2148, 1437, 123, 13),
+            ("14.57%", 1775, 1555, 55, 13), ("SAVRILIUM (ORE 776", 1848, 1555, 148, 14), ("9.51%", 1775, 1593, 47, 13),
+            ("GOLD (ORE) 553", 1848, 1593, 148, 13), ("CARGO 0.00 / 96.00 SCU", 2550, 1272, 233, 14)]
+    SIDE_ORES = ["Savrilium (Ore)", "Gold (Ore)", "Inert Materials", "Titanium (Ore)"]
+
+    def test_results_with_the_composition_beside_them(self):
+        want = [("Savrilium (Ore)", 14.57, 776), ("Savrilium (Ore)", 56.42, 322), ("Gold (Ore)", 9.51, 553), ("Inert Materials", 19.47, None)]
+        for lines in (self.SIDE, [l for l in self.SIDE if l[0] != "COMP."]):          # also when the COMP. title isn't read
+            r = M.parse_results(lines, self.SIDE_ORES)
+            self.assertEqual((r["rock"], r["mass"], r["res"], r["inst"], r["difficulty"]), ("Savrilium (Ore)", 70197, 99, 457.07, "Impossible"))
+            self.assertEqual([(c["ore"], c["pct"], c["q"]) for c in r["comp"]], want)
+        self.assertEqual(M.parse_results(self.SIDE, self.SIDE_ORES)["scu"], 33.07)
+        # nothing scanned: the panel is there, but says NO DATA
+        self.assertIsNone(M.parse_results([("RESULTS", 1188, 1110, 67, 13), ("NO DATA", 1191, 1146, 55, 11)], self.SIDE_ORES))
+        self.assertEqual(M.parse_cargo(self.SIDE, self.SIDE_ORES)["capacity"], 96)
+
+    def test_results_title_misread(self):
+        self.assertEqual(M.results_anchor([("RESISTANCE", 1, 1, 90, 10), ("RESWTS", 5, 6, 60, 10)])[1:3], (5, 6))
+        self.assertIsNone(M.results_anchor([("RESISTANCE 125", 1, 1, 90, 10), ("RES:", 5, 6, 60, 10)]))
+
+    def test_values_without_the_lasers_changes(self):
+        for text, kind, want in (("RES: +25% 99%", "res", 99), ("RES: -75% 19", "res", 19), ("RES: +25%", "res", None),
+                                 ("INST: -35% 457.07", "inst", 457.07), ("INST, 326.16", "inst", 326.16), ("INST: -53%", "inst", None),
+                                 ("MASS: 70197 4", "mass", 70197), ("MASS: .7ø197", "mass", 70197), ("MASS:", "mass", None)):
+            self.assertEqual(M._value(text, kind), want, text)
+
+    def test_many_reads_of_one_rock(self):
+        def read(mass, q, inst=489.24, pct=14.57, rest=((56.42, 322), (9.51, 553), (19.47, None))):
+            comp = [{"pct": pct, "ore": "Savrilium (Ore)", "q": q}] + [{"pct": p, "ore": "Gold (Ore)", "q": x} for p, x in rest]
+            return {"rock": "Savrilium (Ore)", "mass": mass, "res": None, "inst": inst, "difficulty": None, "scu": None, "comp": comp, "comps": [comp]}
+        v = M.RockVotes()
+        r = v.add([read(7097, 776), read(70197, 3), None, read(70197, 776)], now=0)
+        self.assertEqual((r["mass"], r["comp"][0]["q"]), (70197, 776))
+        self.assertEqual(v.add([read(7097, 778, 326.16)], now=1)["mass"], 70197)       # one bad frame changes nothing
+        r = v.add([read(None, None, 326.16)], now=2)
+        self.assertEqual((r["mass"], r["inst"], r["comp"][0]["q"]), (70197, 326.16, 776))      # instability follows the laser
+        r = v.add([read(5000, 100, pct=40.0, rest=((60.0, 200),))], now=3)             # another rock
+        self.assertEqual((r["mass"], len(r["comp"])), (5000, 2))
+        self.assertIsNone(v.add([None], now=4))
+        self.assertEqual(v.add([read(900, 1, pct=40.0, rest=((60.0, 200),))], now=60)["mass"], 900)    # long after: a new look
+
     def test_cargo_beside_the_laser_panel(self):
         c = M.parse_cargo(LIVE_CARGO, ORES)
         self.assertEqual((c["used"], c["capacity"]), (3.83, 32.0))

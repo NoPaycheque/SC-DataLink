@@ -17,6 +17,7 @@ import ctypes
 import re
 import tkinter as tk
 
+from .alerts import clean_opacity
 from .rtss import RtssOsd
 from .rtss_setup import is_running as rtss_running
 from .screen import find_game_window, game_is_foreground
@@ -75,6 +76,7 @@ class FpsOverlay:
         self._rtss_on = False
         self.via = "window"    # where the FPS is drawn right now: "rtss" (in-game) or "window"
         self._shown = None     # (big, small, color, FPS colour, server line) currently drawn - only redraw on change
+        self._opacity = 1.0    # what the window has now
         self._pos = None       # (x, y) currently placed - only move on change
 
     # ------------------------------------------------------------------ control
@@ -149,8 +151,8 @@ class FpsOverlay:
             u32.SetWindowLongW(hwnd, GWL_EXSTYLE, style)
             # Layered (needed for click-through) but fully OPAQUE by default: a see-through window must be
             # re-blended with the game behind it whenever it changes.
-            alpha = max(40, min(255, int(float(self.settings.get("overlay_opacity") or 1.0) * 255)))
-            u32.SetLayeredWindowAttributes(hwnd, 0, alpha, 0x2)  # LWA_ALPHA
+            self._opacity = clean_opacity(self.settings.get("overlay_opacity"))
+            u32.SetLayeredWindowAttributes(hwnd, 0, round(self._opacity * 255), 0x2)  # LWA_ALPHA
         except (ValueError, AttributeError, OSError):
             pass
 
@@ -240,6 +242,8 @@ class FpsOverlay:
             return
         size_changed = self._size != int(self.settings.get("overlay_size") or 16)
         self._apply_size()
+        if clean_opacity(self.settings.get("overlay_opacity")) != self._opacity:
+            self._apply_styles(click_through=not self.moving)
         if self.moving:
             return  # user is placing it; don't fight the drag
         # Touch the window only when something changed: every redraw/move makes Windows re-arrange the

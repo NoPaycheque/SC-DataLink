@@ -37,7 +37,7 @@ from .servers import LOG_SCOPES, ServerHistory
 from .game_actions import NAME_RE, SHIP_LAYOUTS, GameActions
 from .telemetry import DEFAULT_PORT as TELEMETRY_PORT, TelemetryClient
 from .ai import AiPack, build_brief
-from .alerts import CORNERS, HUD_ITEMS, clean_alerts, clean_limits
+from .alerts import CORNERS, HUD_ITEMS, clean_alerts, clean_limits, clean_opacity
 from .features import FeatureMixin
 from .privacy import scrubber
 from .shipyard import ShipBuilds, ShipData, data_behind
@@ -840,6 +840,8 @@ class Companion(FeatureMixin):
         if "phone_access" in changes:
             changes["phone_access"] = bool(changes["phone_access"])
         changes.pop("phone_devices", None)      # only pairing adds a phone (phone.py)
+        if "overlay_opacity" in changes:
+            changes["overlay_opacity"] = clean_opacity(changes["overlay_opacity"])
         if "ship_layouts" in changes:   # {layout: [action names]}: names only (what's sent is checked against the game's list)
             raw = changes["ship_layouts"] if isinstance(changes["ship_layouts"], dict) else {}
             changes["ship_layouts"] = {k: [a for a in v if isinstance(a, str) and NAME_RE.fullmatch(a)][:30]
