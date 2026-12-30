@@ -71,13 +71,17 @@ class Broadcaster:
     def __init__(self):
         self._clients: set[queue.Queue] = set()
         self._overlays: set[queue.Queue] = set()      # OBS overlays (obs.html): listeners, but not dashboard tabs
+        self._pages: dict[queue.Queue, str] = {}      # which page a queue belongs to (its own random id)
+        self._shows: dict[str, str] = {}              # page id -> the tab it has open
         self._lock = threading.Lock()
         self.clean = None      # streamer mode (privacy.py): what every message goes through before a page gets it
 
-    def add(self, overlay: bool = False) -> queue.Queue:
+    def add(self, overlay: bool = False, page: str = "") -> queue.Queue:
         q = queue.Queue(maxsize=4000)
         with self._lock:
             self._clients.add(q)
+            if page:
+                self._pages[q] = page
             if overlay:
                 self._overlays.add(q)
         return q
@@ -86,6 +90,20 @@ class Broadcaster:
         with self._lock:
             self._clients.discard(q)
             self._overlays.discard(q)
+            page = self._pages.pop(q, None)
+            if page not in self._pages.values():      # it may have reconnected already
+                self._shows.pop(page, None)
+
+    def shows(self, page: str, tab: str) -> None:
+        """A page says which tab it has open. Only pages that are listening count, so a closed one is forgotten."""
+        with self._lock:
+            if page in self._pages.values():
+                self._shows[page] = tab
+
+    def showing(self, tab: str) -> bool:
+        """Is this tab open on any page? Also when the game covers the browser: that's how it's used."""
+        with self._lock:
+            return any(self._shows.get(p) == tab for q, p in self._pages.items() if q in self._clients)
 
     @property
     def count(self) -> int:
@@ -288,7 +306,8 @@ def make_handler(app: "Companion"):
             if path.startswith("/static/"):
                 return self._static(path[len("/static/"):])
             if path == "/events":                          # ?overlay=1: an OBS overlay (obs.html), not a tab
-                return self._sse(overlay="overlay=1" in (urlparse(self.path).query or ""))
+                q = parse_qs(urlparse(self.path).query)
+                return self._sse(overlay=q.get("overlay") == ["1"], page=q.get("page", [""])[0][:40])
             if path.startswith("/captures/"):
                 return self._capture(path[len("/captures/"):])
             if path.startswith("/licenses/"):
@@ -420,6 +439,9 @@ def make_handler(app: "Companion"):
                 amt = body.get("amount")
                 amt = int(amt) if amt not in (None, "") else None
                 return self._json({"ok": app.state.set_payout(str(body.get("key")), amt)})
+            if path == "/api/page":                        # which tab a page has open (the mining reader runs with its tab)
+                app.broadcaster.shows(str(body.get("page") or "")[:40], str(body.get("tab") or "")[:40])
+                return self._json({"ok": True})
             if path == "/api/settings":
                 return self._json(app.update_settings(body))
             if path == "/api/usercfg":
@@ -492,13 +514,13 @@ def make_handler(app: "Companion"):
                 return self._json(app.open_folder(str(body.get("which", "session"))))
             self.send_error(404)
 
-        def _sse(self, overlay: bool = False):
+        def _sse(self, overlay: bool = False, page: str = ""):
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-cache")
             self.send_header("Connection", "keep-alive")
             self.end_headers()
-            q = app.broadcaster.add(overlay)
+            q = app.broadcaster.add(overlay, page)
             try:
                 # retry: tells the browser to reconnect every 2 s if SC DataLink goes away - so a tab left open
                 # comes back quickly when the app starts again (and the app then doesn't open a second tab)

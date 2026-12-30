@@ -66,6 +66,9 @@ $("#set-find").addEventListener("input", () => showSettings(localStorage.getItem
 showSettings(localStorage.getItem("scc-set"));
 
 // ------------------------------------------------------------------ tabs
+// The app is told which tab is open: the Mining tab's screen reader only runs while it is. Told again after a reconnect.
+const PAGE_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
+const tellTab = () => { if (!PHONE) fetch("/api/page", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ page: PAGE_ID, tab: activeTab }) }).catch(() => {}); };
 function showTab(name) {
   if (PHONE) name = "ship";
   if (SUBS.includes(name)) { settingsSub = name; name = "settings"; }   // e.g. showTab("perf")
@@ -78,6 +81,7 @@ function showTab(name) {
   $$("#tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
   $$(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + name));
   lastChart = 0;
+  tellTab();
   render();
 }
 $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) showTab(b.dataset.tab); });
@@ -116,7 +120,7 @@ function connect() {
     fetch("/api/bootstrap").then((r) => r.json()).then(applyBootstrap);
     return;
   }
-  const es = new EventSource("/events");
+  const es = new EventSource(PHONE ? "/events" : `/events?page=${PAGE_ID}`);
   es.addEventListener("bootstrap", (e) => {
     const b = JSON.parse(e.data);
     // Reconnected to a different SC DataLink (an update, or a rebuild with the same version)? Reload to get its page.
@@ -125,6 +129,7 @@ function connect() {
     loadedBuild = build;
     loadedVersion = b.app.version;
     applyBootstrap(b);
+    tellTab();
   });
   es.addEventListener("phone", (e) => {   // a phone: the Ship tab's settings changed on the PC
     if (!S) return;

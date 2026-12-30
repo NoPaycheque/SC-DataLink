@@ -117,7 +117,7 @@ class Companion(FeatureMixin):
         self.mining = MiningReader(self.stop_event, lambda: bool(self.settings.get("mining_ocr")), self.mining_data,
                                    self.mining_ledger, self.mining_place, self._mark_dirty,
                                    player=lambda: self.state.me.get("name"), share=self.state.share_mining,
-                                   ship=self._current_ship_class)
+                                   wanted=lambda: self.broadcaster.showing("mining"))
         self.state.mining_view = self.mining_info
         # The optional AI helper (Ask tab, ai.py): model files downloaded only on a click, served to this PC's browser.
         self.ai = AiPack(self.root / "ai")

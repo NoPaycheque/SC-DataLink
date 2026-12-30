@@ -748,19 +748,18 @@ class HaulTracker:
 
 
 # ---------------------------------------------------------------------------------------------- the reader
-MINING_SHIP_RE = re.compile(r"Prospector|_MOLE|GRIN_ROC|Golem|Arrastra|RSI_Orion", re.I)
 REGION = (0.15, 0.10, 0.85, 0.92)   # the middle of the screen: signatures, the RESULTS and CARGO panels
 
 
 class MiningReader(threading.Thread):
-    """Reads the middle of the screen every ~1.5 s while the game is in front (slower when nothing mining-related
-    has been seen for a minute). Each read is one OCR pass of that area (~0.1 s); a RESULTS panel found is read
+    """Reads the middle of the screen while the dashboard's Mining tab is open and the game is in front, as often as it
+    can without hurting the game: a pause of EVERY s between reads. Not at all with the tab closed. Each read is one OCR pass of that area (~0.1 s); a RESULTS panel found is read
     again from an enlarged copy, which reads the small composition rows better."""
-    FAST, SLOW, IDLE_AFTER = 1.5, 4.0, 60.0
+    EVERY, IDLE_AFTER = 0.4, 60.0
     SIG_KEEP = 600.0       # s a signature stays "the last ping" on the dashboard
 
     def __init__(self, stop: threading.Event, enabled, data: MiningData, ledger: MiningLedger, place, on_change,
-                 player=lambda: None, share=lambda rec: None, ship=lambda: None):
+                 player=lambda: None, share=lambda rec: None, wanted=lambda: True):
         super().__init__(name="MiningReader", daemon=True)
         self.stop_event = stop
         self.enabled = enabled
@@ -770,7 +769,7 @@ class MiningReader(threading.Thread):
         self.on_change = on_change
         self.player = player         # () -> your handle (None before login)
         self.share = share           # (record) -> hand a group mining record to the group (AppState outbox)
-        self.ship = ship             # () -> the class of the ship you're in / last flew (from the log), or None
+        self.wanted = wanted         # () -> is the Mining tab open?
         self.haul = HaulTracker()
         self.signature: dict | None = None     # {value, ts, place}
         self.results: dict | None = None       # the RESULTS panel last read
@@ -810,17 +809,17 @@ class MiningReader(threading.Thread):
             return
         ores = self._ores()
         known = lambda v: any(v % b == 0 and v // b <= MAX_COUNT for b in self.data.bases)  # noqa: E731
-        sct, last_seen, wait = None, 0.0, self.FAST
-        while not self.stop_event.wait(wait):
+        sct, last_seen = None, 0.0
+        while not self.stop_event.wait(self.EVERY):
             if (done := self.haul.due()):            # also while the game is in the background
                 self._emit(done)
                 self.on_change()
-            if not self.enabled() or not game_is_foreground():
-                self.status, wait = "idle", self.FAST
-                continue
-            if not self.mining_ship():
-                # Reading a 4K screen costs ~0.25 s of a CPU core and a screen grab: only in a mining ship.
-                self.status, wait = "waiting for a mining ship", self.SLOW
+            # Reading a 4K screen costs ~0.13 s of a CPU core and a screen grab: only while you want it.
+            pause = ("off" if not self.enabled() else "paused, the Mining tab is closed" if not self.wanted()
+                     else "waiting for the game to be in front" if not game_is_foreground() else "")
+            if pause:
+                self._cand.clear()                   # "twice in a row" means twice without a break
+                self._say(pause)
                 continue
             win = find_game_window()
             if not win:
@@ -876,18 +875,18 @@ class MiningReader(threading.Thread):
                 if seen:
                     last_seen = time.time()
                 idle = time.time() - last_seen > self.IDLE_AFTER
-                wait = self.SLOW if idle else self.FAST
-                self.status = "watching" if idle else "reading your mining HUD"
+                self._say("watching" if idle else "reading your mining HUD")
                 if changed:
                     self.on_change()
             except Exception:
                 log.exception("mining read failed")
                 sct = None
 
-    def mining_ship(self) -> bool:
-        """In a mining ship (Prospector, MOLE, ROC, Golem, Arrastra, Orion), or the log hasn't said which ship yet."""
-        cls = self.ship()
-        return cls is None or bool(MINING_SHIP_RE.search(cls))
+    def _say(self, status: str):
+        """The status line on the Mining tab: pushed when it changes."""
+        if status != self.status:
+            self.status = status
+            self.on_change()
 
     def _emit(self, rec: dict) -> dict:
         """One group mining record of yours: kept in the group log and handed to the group."""

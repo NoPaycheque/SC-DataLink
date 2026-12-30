@@ -89,9 +89,11 @@ group's records.
   Salvage debris with the same signature is merged into one row.
 - `chart(slug)`: the per-location chart the tab shows.
 - **OCR** (`MiningReader`, a thread):
-  - It reads the middle 70% x 82% of the game window every 1.5 s, or every 4 s after a minute with nothing seen, and
-    only while the game is in front **and you're in a mining ship** (`MINING_SHIP_RE`: Prospector, MOLE, ROC, Golem,
-    Arrastra, Orion; or no ship known yet). Each read costs ~0.25 s of one CPU core at 4K, so it stays off otherwise. One pass takes ~0.1-0.2 s at 4K.
+  - It reads the middle 70% x 82% of the game window with a pause of 0.4 s between reads (about 1.7 reads a second at 4K), and
+    only while the game is in front **and the Mining tab is open** on any dashboard page (`Broadcaster.showing`; a browser
+    behind the game counts). With the tab closed it reads nothing. It doesn't matter which ship you're in: a ROC from someone's hold and
+    hand mining count too. A read takes ~0.2 s at 4K, of which ~0.13 s is one CPU core.
+  - The page tells the app its tab with `POST /api/page` when it changes and after every reconnect. A closed page is forgotten.
   - `parse_signature`: grouped numbers like "8,000" that some deposit can make, nearest the middle.
   - `parse_results` is anchored on the word RESULTS. Lines are grouped into screen rows (`rows_of`). It tolerates
     misreads: NASS/HASS for MASS, and ø/e/O for the HUD's slashed zero (`fix_digits`).

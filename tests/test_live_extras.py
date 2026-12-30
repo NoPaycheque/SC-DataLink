@@ -26,6 +26,25 @@ class OverlayTests(unittest.TestCase):
         b.remove(ovl)
         self.assertEqual((b.count, b.tabs), (0, 0))
 
+    def test_which_tab_is_open(self):
+        b = Broadcaster()
+        b.shows("a", "mining")                          # not listening: doesn't count
+        self.assertFalse(b.showing("mining"))
+        q, other = b.add(page="a"), b.add(page="b")
+        b.shows("a", "mining")
+        b.shows("b", "ship")
+        self.assertTrue(b.showing("mining"))
+        q2 = b.add(page="a")                            # reconnected before the old connection was noticed as gone
+        b.remove(q)
+        self.assertTrue(b.showing("mining"))
+        b.shows("a", "combat")
+        self.assertFalse(b.showing("mining"))
+        b.shows("a", "mining")
+        b.remove(q2)                                    # page closed
+        self.assertFalse(b.showing("mining"))
+        b.remove(other)
+        self.assertEqual((b._pages, b._shows), ({}, {}))
+
     def test_start_and_control_window_count_tabs_not_overlays(self):
         self.assertIn("app.broadcaster.tabs", (ROOT / "app" / "main.py").read_text(encoding="utf-8"))
         self.assertIn("self.app.broadcaster.tabs", (ROOT / "app" / "control_window.py").read_text(encoding="utf-8"))

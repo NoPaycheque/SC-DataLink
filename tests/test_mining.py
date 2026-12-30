@@ -4,8 +4,11 @@ The OCR lines are what Windows OCR really returned for in-game screenshots of a 
 its misreads (NASS for MASS, ø/e for a slashed zero, '1' for the '/' in the cargo line)."""
 import json
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from app import mining as M
 from app.parsers import LineParser
@@ -152,6 +155,32 @@ class MiningOcrTests(unittest.TestCase):
                          [("Titanium (Ore)", 2.02), ("Inert Materials", 0.27), ("Aslarite (Raw)", 0.13),
                           ("Agricium (Ore)", 0.10)])
         self.assertIsNone(M.parse_cargo(PING_LINES, ORES))
+
+
+class ReaderRunsWithItsTab(unittest.TestCase):
+    def test_reads_only_while_wanted(self):
+        stop, wanted, grabs, said = threading.Event(), [False], [], []
+        r = M.MiningReader(stop, lambda: True, mock.Mock(bases=[], locations={}), mock.Mock(), lambda: None,
+                           lambda: said.append(r.status), wanted=lambda: wanted[0])
+        r._ok, r.EVERY = True, 0.01
+        r._grab = lambda *a: grabs.append(1) or (b"", 1, 1)
+        with mock.patch.object(M, "OcrReader", return_value=mock.Mock(engine=True, lines_bgra=lambda *a: [])),                 mock.patch.object(M, "game_is_foreground", return_value=True),                 mock.patch.object(M, "find_game_window", return_value={"left": 0, "top": 0, "width": 1, "height": 1}),                 mock.patch.object(M, "mss"):
+            r.start()
+            try:
+                time.sleep(0.15)
+                self.assertEqual((len(grabs), said[-1]), (0, "paused, the Mining tab is closed"))
+                wanted[0] = True
+                time.sleep(0.3)
+                self.assertGreater(len(grabs), 2)
+                self.assertEqual(said[-1], "watching")
+                wanted[0] = False
+                time.sleep(0.1)
+                n = len(grabs)
+                time.sleep(0.1)
+                self.assertEqual(len(grabs), n)
+            finally:
+                stop.set()
+                r.join(2)
 
 
 class MiningLedgerTests(unittest.TestCase):
