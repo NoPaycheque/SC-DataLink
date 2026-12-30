@@ -203,17 +203,28 @@ function renderBpBook() {
   if (!cplan) loadCraftPlan();
   if (!craft) { loadCraft(); return; }
   const own = bpOwned(), q = $("#bk-q").value.trim().toLowerCase(), t = $("#bk-type").value, show = $("#bk-show").value;
-  const types = {};
-  for (const b of craft.list) { const x = (types[b.t] = types[b.t] || [0, 0]); x[1]++; if (own.has(b.key) || b.def) x[0]++; }
+  // "Made with": only blueprints that need this material, by its exact name ("gold" isn't "Golden ...")
+  const oreSel = $("#bk-ore"), ore = oreSel.value, amt = (b) => { const i = b.ing.find((x) => x[0] === ore); return i ? i[1] || i[2] || 0 : 0; };
+  if (!craft.mats) { craft.mats = {}; for (const b of craft.list) for (const n of new Set(b.ing.map((i) => i[0]))) craft.mats[n] = (craft.mats[n] || 0) + 1; }
+  html(oreSel, `<option value="">Any material</option>` + Object.keys(craft.mats).sort((a, b) => a.localeCompare(b)).map((n) => `<option value="${esc(n)}">${esc(n)} (${fmtN(craft.mats[n])})</option>`).join("")); oreSel.value = ore;
+  const pool = ore ? craft.list.filter((b) => b.ing.some((i) => i[0] === ore)) : craft.list, mine = (b) => own.has(b.key) || !!b.def;
+  const types = {}; if (t) types[t] = [0, 0];
+  for (const b of pool) { const x = (types[b.t] = types[b.t] || [0, 0]); x[1]++; if (own.has(b.key) || b.def) x[0]++; }
   const cur = t; html("#bk-type", `<option value="">All kinds</option>` + Object.entries(types).sort((a, b) => b[1][1] - a[1][1]).map(([k, [h, n]]) => `<option value="${esc(k)}">${esc(k)} (${h} of ${n})</option>`).join("")); $("#bk-type").value = cur;
   const have = craft.list.filter((b) => own.has(b.key) || b.def).length;
   html("#bk-sum", `You have <b>${fmtN(have)}</b> of ${fmtN(craft.list.length)} blueprints. ${bar(100 * have / craft.list.length)} <span class="muted small">Star Citizen Wiki data for ${esc(String(craft.game_version).split("-")[0])}. Counted from your logs, so older ones may be missing.</span>`);
-  const L = craft.list.filter((b) => (!t || b.t === t) && (!q || b.key.includes(q) || b.ing.some((i) => i[0].toLowerCase().includes(q))) && (show === "all" || (own.has(b.key) || !!b.def) === (show === "have")));
+  const L = pool.filter((b) => (!t || b.t === t) && (!q || b.key.includes(q) || b.ing.some((i) => i[0].toLowerCase().includes(q))) && (show === "all" || (own.has(b.key) || !!b.def) === (show === "have")));
+  if (ore) L.sort((a, b) => mine(b) - mine(a) || amt(b) - amt(a));       // what you can make first, then the most of it
+  $("#bk-ore-n").hidden = !ore;
+  if (ore) {
+    const A = pool.map(amt).filter(Boolean), unit = pool.some((b) => b.ing.some((i) => i[0] === ore && i[1])) ? " SCU" : " pieces", lo = Math.min(...A), hi = Math.max(...A);
+    html("#bk-ore-n", `<b>${fmtN(pool.length)}</b> blueprint${pool.length === 1 ? " needs" : "s need"} <b>${esc(ore)}</b>, and you have ${fmtN(pool.filter(mine).length)} of them.${A.length ? ` Each takes ${lo === hi ? lo : `${lo} to ${hi}`}${unit}.` : ""}`);
+  }
   $("#bk-n").textContent = `${fmtN(L.length)} found${L.length > 200 ? ", showing 200" : ""}`;
   table("#bk-list", ["Blueprint", "Kind", "Needs", "From", ""], L.slice(0, 200).map((b) => {
     const f = (craft.from[b.u] || []).slice().sort((x, y) => y[1] / y[2] - x[1] / x[2]);
     return `<tr class="clickable ${own.has(b.key) ? "byme" : ""}" data-bp="${b.u}"><td><b>${esc(b.n)}</b>${own.has(b.key) ? ' <span class="tag good">have it</span>' : b.def ? ' <span class="tag">everyone has it</span>' : ""}</td><td class="small muted">${esc(b.t)}</td>
-      <td class="small">${b.ing.map(([n, scu, c]) => `${esc(n)} ${scu ? `${scu} SCU` : `×${c}`}`).join(", ")}</td><td class="small">${f.length ? `${f.length} contract${f.length > 1 ? "s" : ""}` : '<span class="muted">not from contracts</span>'}</td><td>${cplan && cplan.picks[b.u] ? '<span class="tag good">on your list</span>' : `<button class="small-btn" data-cpick="${b.u}">Make it</button>`}</td></tr>`
+      <td class="small">${b.ing.slice().sort((x, y) => (y[0] === ore) - (x[0] === ore)).map(([n, scu, c]) => { const m = `${esc(n)} ${scu ? `${scu} SCU` : `×${c}`}`; return n === ore ? `<b>${m}</b>` : m; }).join(", ")}</td><td class="small">${f.length ? `${f.length} contract${f.length > 1 ? "s" : ""}` : '<span class="muted">not from contracts</span>'}</td><td>${cplan && cplan.picks[b.u] ? '<span class="tag good">on your list</span>' : `<button class="small-btn" data-cpick="${b.u}">Make it</button>`}</td></tr>`
       + (bpOpen === b.u ? `<tr><td colspan="5">${f.length ? `<div class="small">${f.slice(0, 12).map(([i, ch, n]) => { const c = craft.contracts[i]; return `<div class="bk-from"><b>${esc(c.n)}</b> <span class="muted">${esc([c.g, c.sys.join(", "), c.rank && !c.rank.includes("PLACEHOLDER") ? `rank ${c.rank}` : "", c.ill ? "illegal" : ""].filter(Boolean).join(" · "))}</span>
         <span class="tag">${ch == null ? "?" : `${Math.round(100 * ch)}% to get one of ${n}`}</span></div>`; }).join("")}</div>` : "No contract in the wiki's data awards this one."}${b.sec ? `<div class="muted small">Takes ${Math.round(b.sec / 60)} minutes to craft.</div>` : ""}</td></tr>` : ""); }), "Nothing matches.");
 }
@@ -236,5 +247,6 @@ $("#cp-sys").onchange = loadCraftPlan;
 $("#cp-clear").onclick = () => cpAct({ do: "clear" });
 $("#cp-body").addEventListener("change", (e) => { const t = e.target; if (t.dataset.cph) cpAct({ do: "have", name: t.dataset.cph, on: t.checked }); else if (t.dataset.cpn) cpAct({ do: "pick", id: t.dataset.cpn, n: +t.value || 0 }); });
 $("#cp-body").addEventListener("click", (e) => { if (e.target.dataset.cpx) cpAct({ do: "pick", id: e.target.dataset.cpx, n: 0 }); });
+$("#bk-ore").onchange = (e) => { if (e.target.value && $("#bk-show").value === "missing") $("#bk-show").value = "all"; const o = e.target.value, t = $("#bk-type").value; if (o && t && craft && !craft.list.some((b) => b.t === t && b.ing.some((i) => i[0] === o))) $("#bk-type").value = ""; renderBpBook(); };     // also those you have
 $("#bk-q").oninput = $("#bk-type").onchange = $("#bk-show").onchange = renderBpBook;
 $("#bk-list").addEventListener("click", (e) => { if (e.target.dataset.cpick) { cpAct({ do: "pick", id: e.target.dataset.cpick }); return; } const r = e.target.closest("[data-bp]"); if (r) { bpOpen = bpOpen === r.dataset.bp ? null : r.dataset.bp; renderBpBook(); } });

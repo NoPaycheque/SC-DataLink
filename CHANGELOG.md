@@ -14,6 +14,7 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
   - **Why:** when the game stutters, you see at once whether it's you or the server.
 - **Mining: reads your screen three times as often, and only while the Mining tab is open.** Before, it read every 1.5 s, slowed down to every 4 s, and only in a ship it knew as a mining ship. Now the ship doesn't matter, and with another tab open it doesn't read at all.
   - **Why:** pings and rocks that were on screen for a moment got missed, and reading while you don't mine is wasted work.
+- **Blueprints made with an ore:** type an ore in *Made with* (Blueprints) and get every blueprint that needs it, how much each takes, and the ones you own first.
 - **Rock scans on the 5.0 HUD:** the composition moved to its own panel, which mixed up mass, resistance and the ore list. Each column is now read on its own, several times over, and the readings vote. Red text on a blue sky is read much better.
 - **Keep the FPS counter up when you alt-tab** (off by default, small window or Settings), and **opacity sliders** for its text and the box behind it.
 - **Long dropdowns are search fields now,** like the ship finder in the Shipyard: ships, places, planets, ores, blueprint kinds and every other list with more than five entries. Click and type a few letters: `arcl3` finds ARC-L3. Lists in Settings stay as they were.

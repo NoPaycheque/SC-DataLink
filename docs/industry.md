@@ -12,7 +12,7 @@
 - **My items.** Where your things were last put, from the item moves in the logs of the patch you're playing (4.10, 5.0). A new patch puts everything you own in one place, usually your home, so older moves say nothing any more.
 - **Re-gear.** What was on you when you died, with the cheapest shop for each piece.
 - **Rock breaker.** Type in a rock's mass and resistance and see which laser heads can break it.
-- **Blueprints** (its own page). What you have and what's missing, the recipe, and which contracts can award it.
+- **Blueprints** (its own page). What you have and what's missing, the recipe, and which contracts can award it. *Made with* lists only blueprints that need one material, by its exact name in the recipe, yours first and then by amount.
 
 ## Where the numbers come from
 | What | Source | When it's fetched |
