@@ -421,7 +421,7 @@ def _value(text: str, kind: str) -> float | None:
         digits = re.sub(r"\D", "", re.sub(r"\s\d$", "", val))         # a lone last digit is the panel's little arrow
         return float(digits) if digits else None
     found = re.findall(r"(?<![\d.,+\-•*])(\d+(?:[.,]\d+)?)(\s*[%*])?(?![\d.,])", val)
-    vals = [float(n.replace(",", ".")) for n, p in found if kind == "res" or not p]
+    vals = [float(n.replace(",", ".")) for n, p in found if (kind == "res" or not p and re.search(r"[.,]\d\d$", n))]
     return vals[-1] if vals and (kind == "inst" or vals[-1] <= 100) else None
 
 
@@ -511,7 +511,9 @@ class RockVotes:
         if self.reads:
             old = min(self.reads, key=lambda r: comp_score(r["comp"]))
             full = all(not comp_score(r["comp"])[0] for r in (best, old))
-            if now - self.t > self.KEEP or (full and len(self._shares(best) & self._shares(old)) < 2 and best["comp"] != old["comp"]):
+            same = len(self._shares(best) & self._shares(old))
+            if now - self.t > self.KEEP or (full and same < 2 and best["comp"] != old["comp"]) or (
+                    same == 0 and len(best["comp"]) > 1 and old["comp"]):
                 self.reads = []
         self.t = now
         self.reads = (self.reads + reads)[-self.READS:]
@@ -519,7 +521,7 @@ class RockVotes:
         # the laser and its modules change these two while you aim: what the newest reads say
         for k in ("res", "inst"):
             v = _most(r[k] for r in reads)
-            out[k] = v if v is not None else _most(r[k] for r in self.reads[-12:])
+            out[k] = v if v is not None else next((r[k] for r in reversed(self.reads) if r[k] is not None), None)
         for k in ("rock", "difficulty"):
             n = Counter(r[k] for r in self.reads if r[k])
             out[k] = n.most_common(1)[0][0] if n else None

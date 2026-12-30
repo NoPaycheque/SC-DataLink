@@ -2058,7 +2058,7 @@ function renderSettings() {
   if (document.activeElement !== $("#set-ov-size")) $("#set-ov-size").value = st.overlay_size || 16;
   $("#set-ov-server").checked = st.overlay_server !== false;
   $("#set-ov-always").checked = !!st.overlay_always;
-  if (document.activeElement !== $("#set-ov-opacity")) ovOpacity(Math.round(100 * (st.overlay_opacity ?? 1)));
+  for (const [id, k] of OV_OPACITY) if (document.activeElement !== $(id)) ovOpacity(id, Math.round(100 * (st[k] ?? 1)));
   $("#set-ov-mode").value = st.overlay_mode || "auto";
   if (document.activeElement !== $("#set-ov-color")) $("#set-ov-color").value = (st.overlay_color || "#EFEFEF").toLowerCase();
   if (document.activeElement !== $("#set-monitor")) $("#set-monitor").value = st.capture_monitor;
@@ -2255,9 +2255,12 @@ $("#set-ov-corner").onchange = (e) => saveSettings({ overlay_corner: e.target.va
 $("#set-ov-size").onchange = (e) => saveSettings({ overlay_size: Math.min(40, Math.max(9, Number(e.target.value) || 16)) });
 $("#set-ov-server").onchange = (e) => saveSettings({ overlay_server: e.target.checked });
 $("#set-ov-always").onchange = (e) => saveSettings({ overlay_always: e.target.checked });
-function ovOpacity(v) { $("#set-ov-opacity").value = v; $("#set-ov-opacity-n").textContent = `${v}%`; }
-$("#set-ov-opacity").oninput = (e) => ovOpacity(e.target.value);
-$("#set-ov-opacity").onchange = (e) => saveSettings({ overlay_opacity: Number(e.target.value) / 100 });
+const OV_OPACITY = [["#set-ov-opacity", "overlay_opacity"], ["#set-ov-bg", "overlay_bg_opacity"]];
+function ovOpacity(id, v) { $(id).value = v; $(id + "-n").textContent = `${v}%`; }
+for (const [id, k] of OV_OPACITY) {
+  $(id).oninput = (e) => ovOpacity(id, e.target.value);
+  $(id).onchange = (e) => saveSettings({ [k]: Number(e.target.value) / 100 });
+}
 $("#set-ov-mode").onchange = (e) => saveSettings({ overlay_mode: e.target.value });
 $("#set-ov-color").onchange = (e) => saveSettings({ overlay_color: e.target.value.toUpperCase() });
 $("#set-capture-mode").onchange =(e) => saveSettings({ capture_mode: e.target.value });

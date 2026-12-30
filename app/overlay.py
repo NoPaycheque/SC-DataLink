@@ -27,6 +27,7 @@ WS_EX_LAYERED, WS_EX_TRANSPARENT, WS_EX_TOOLWINDOW, WS_EX_NOACTIVATE, WS_EX_TOPM
     0x80000, 0x20, 0x80, 0x08000000, 0x8
 BG, FG, MUTED, ACCENT, WARN = "#0b0b0b", "#efefef", "#9c9c9c", "#338ced", "#fbb315"
 BAD = "#FF4D5E"
+BG_REF = 0x0B0B0B         # BG for Windows (blue, green, red)
 MARGIN = 14
 UPDATE_MS = 500   # FPS text refresh; the window is only touched when the text or position changes
 CORNERS = ("top-left", "top-right", "bottom-left", "bottom-right", "custom")
@@ -76,7 +77,9 @@ class FpsOverlay:
         self._rtss_on = False
         self.via = "window"    # where the FPS is drawn right now: "rtss" (in-game) or "window"
         self._shown = None     # (big, small, color, FPS colour, server line) currently drawn - only redraw on change
-        self._opacity = 1.0    # what the window has now
+        self._opacity = (1.0, 1.0)             # (text, box): what the windows have now
+        self.back: tk.Toplevel | None = None   # the box behind the text (_apply_back)
+        self._box = None       # (x, y, width, height) the box behind was placed for
         self._pos = None       # (x, y) currently placed - only move on change
 
     # ------------------------------------------------------------------ control
@@ -151,12 +154,63 @@ class FpsOverlay:
             u32.SetWindowLongW(hwnd, GWL_EXSTYLE, style)
             # Layered (needed for click-through) but fully OPAQUE by default: a see-through window must be
             # re-blended with the game behind it whenever it changes.
-            self._opacity = clean_opacity(self.settings.get("overlay_opacity"))
-            u32.SetLayeredWindowAttributes(hwnd, 0, round(self._opacity * 255), 0x2)  # LWA_ALPHA
+            # Both solid: one plain window, the cheapest. Else the box is a window of its own behind the text, and the text's
+            # window leaves out its background colour. Not in Move mode: a left-out colour can't be dragged.
+            self._opacity = self._want_opacity()
+            split = self._opacity != (1.0, 1.0) and click_through
+            u32.SetLayeredWindowAttributes(hwnd, BG_REF, round(self._opacity[0] * 255) if split else 255, 0x3 if split else 0x2)
+            self._apply_back(split)
         except (ValueError, AttributeError, OSError):
             pass
 
+    def _want_opacity(self) -> tuple[float, float]:
+        return clean_opacity(self.settings.get("overlay_opacity")), clean_opacity(self.settings.get("overlay_bg_opacity"), 0.0)
+
+    def _apply_back(self, on: bool):
+        """The box behind the text, only while it needs an opacity of its own."""
+        if not on or self._opacity[1] <= 0:
+            if self.back is not None:
+                self.back.destroy()
+                self.back = None
+            return
+        if self.back is None:
+            self.back = tk.Toplevel(self.root)
+            self.back.withdraw()
+            self.back.title("SC DataLink FPS overlay box")
+            self.back.overrideredirect(True)
+            self.back.configure(bg=BG)
+            self.back.update_idletasks()
+        hwnd, u32 = int(self.back.wm_frame(), 16), ctypes.windll.user32
+        u32.SetWindowLongW(hwnd, GWL_EXSTYLE, u32.GetWindowLongW(hwnd, GWL_EXSTYLE) | WS_EX_LAYERED | WS_EX_TOOLWINDOW
+                           | WS_EX_TOPMOST | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE)
+        u32.SetLayeredWindowAttributes(hwnd, 0, round(self._opacity[1] * 255), 0x2)
+        self._place_back()
+
+    def _place_back(self):
+        """Exactly under the text's window, and shown only when that is."""
+        if self.back is None:
+            return
+        if not self._visible or self._pos is None:
+            self.back.withdraw()
+            return
+        x, y = self._pos
+        self.back.geometry(f"{self.top.winfo_reqwidth()}x{self.top.winfo_reqheight()}+{x}+{y}")
+        if self.back.state() == "withdrawn":
+            self.back.deiconify()
+        self.back.update_idletasks()
+        ctypes.windll.user32.SetWindowPos(ctypes.c_void_p(int(self.back.wm_frame(), 16)), ctypes.c_void_p(int(self.top.wm_frame(), 16)),
+                                          0, 0, 0, 0, 0x1 | 0x2 | 0x10)      # right behind it; no move, size or focus
+
+    def _hide(self):
+        self.top.withdraw()
+        self._visible = False
+        self._pos = None
+        self._place_back()
+
     def _destroy(self):
+        if self.back is not None:
+            self.back.destroy()
+            self.back = None
         if self.top is not None:
             self.top.destroy()
         self.top = None
@@ -224,9 +278,7 @@ class FpsOverlay:
             if s.get("base_fps"):
                 self._rtss_on = self.rtss.update(rtss_text(big, small, self._color(), server))
             if not self.moving and self._visible:   # our window stays hidden: nothing on top of the game
-                self.top.withdraw()
-                self._visible = False
-                self._pos = None
+                self._hide()
             if not self.moving:
                 return
         else:
@@ -236,13 +288,11 @@ class FpsOverlay:
         self._last_rect = rect or self._last_rect
         if not self.moving and (not rect or not (self.settings.get("overlay_always") or game_is_foreground())):
             if self._visible:
-                self.top.withdraw()
-                self._visible = False
-                self._pos = None
+                self._hide()
             return
         size_changed = self._size != int(self.settings.get("overlay_size") or 16)
         self._apply_size()
-        if clean_opacity(self.settings.get("overlay_opacity")) != self._opacity:
+        if self._want_opacity() != self._opacity:
             self._apply_styles(click_through=not self.moving)
         if self.moving:
             return  # user is placing it; don't fight the drag
@@ -269,14 +319,18 @@ class FpsOverlay:
         else:
             x = rect["left"] + MARGIN if "left" in corner else rect["left"] + rect["width"] - w - MARGIN
             y = rect["top"] + MARGIN if "top" in corner else rect["top"] + rect["height"] - h - MARGIN
+        moved = self._pos is None or (x, y, w, h) != self._box
         if (x, y) != self._pos:
             self.top.geometry(f"+{x}+{y}")
             self._pos = (x, y)
         if not self._visible:
             self.top.deiconify()
             self.top.attributes("-topmost", True)
-            self._apply_styles(click_through=True)
             self._visible = True
+            self._apply_styles(click_through=True)
+        elif moved:
+            self._place_back()
+        self._box = (x, y, w, h)
 
     def preview_position(self):
         """Used by Move: put the box where it currently belongs (or the game/screen centre)."""

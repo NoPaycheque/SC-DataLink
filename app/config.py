@@ -54,7 +54,8 @@ DEFAULT_SETTINGS = {
     "overlay_x": 0.02,              # custom position, as a fraction of the game window
     "overlay_y": 0.02,
     "overlay_size": 16,             # FPS font size (points)
-    "overlay_opacity": 1.0,         # 1.0 = opaque (cheapest for the compositor); lower = see-through
+    "overlay_opacity": 1.0,         # the counter's text: 1.0 = solid (cheapest for the compositor); lower = see-through
+    "overlay_bg_opacity": 1.0,      # the box behind it: 0 = no box
     "overlay_color": "#EFEFEF",     # FPS text colour (RivaTuner and window overlay)
     "overlay_mode": "auto",        # auto = RTSS (in-game, no added latency) when it runs, else window; rtss; window
     "overlay_server": True,         # a line with the server's FPS under your own (needs the game's telemetry)

@@ -164,7 +164,7 @@ class MiningOcrTests(unittest.TestCase):
 
     def test_values_without_the_lasers_changes(self):
         for text, kind, want in (("RES: +25% 99%", "res", 99), ("RES: -75% 19", "res", 19), ("RES: +25%", "res", None),
-                                 ("INST: -35% 457.07", "inst", 457.07), ("INST, 326.16", "inst", 326.16), ("INST: -53%", "inst", None),
+                                 ("INST: -35% 457.07", "inst", 457.07), ("INST, 326.16", "inst", 326.16), ("INST: -53%", "inst", None), ("INST: 88.1", "inst", None), ("INST: 7", "inst", None),
                                  ("MASS: 70197 4", "mass", 70197), ("MASS: .7ø197", "mass", 70197), ("MASS:", "mass", None)):
             self.assertEqual(M._value(text, kind), want, text)
 
@@ -180,6 +180,8 @@ class MiningOcrTests(unittest.TestCase):
         self.assertEqual((r["mass"], r["inst"], r["comp"][0]["q"]), (70197, 326.16, 776))      # instability follows the laser
         r = v.add([read(5000, 100, pct=40.0, rest=((60.0, 200),))], now=3)             # another rock
         self.assertEqual((r["mass"], len(r["comp"])), (5000, 2))
+        part = read(1234, 50, pct=44.96, rest=((42.26, 60),))                          # the next one, with a row missing
+        self.assertEqual(v.add([part], now=3.5)["mass"], 1234)
         self.assertIsNone(v.add([None], now=4))
         self.assertEqual(v.add([read(900, 1, pct=40.0, rest=((60.0, 200),))], now=60)["mass"], 900)    # long after: a new look
 

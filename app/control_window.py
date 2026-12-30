@@ -188,12 +188,15 @@ class ControlWindow:
             ttk.Button(opts, text="Pick…", style="B.TButton", command=self.pick_color).grid(row=3, column=2, sticky="e",
                                                                                          pady=(6, 0))
 
-            tk.Label(opts, text="Opacity", bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=6, column=0, sticky="w", pady=(6, 0))
-            self.ov_opacity = tk.Scale(opts, from_=20, to=100, resolution=5, orient="horizontal", showvalue=True, length=180,
-                                       bg=PANEL, fg=FG, troughcolor=BTN, highlightthickness=0, bd=0)
-            self.ov_opacity.set(round(clean_opacity(self.app.settings.get("overlay_opacity")) * 100))
-            self.ov_opacity.configure(command=lambda v: self.app.settings.update({"overlay_opacity": int(float(v)) / 100}))
-            self.ov_opacity.grid(row=6, column=1, columnspan=2, sticky="w", padx=(6, 0))
+            self.ov_opacity = {}         # setting -> (its slider, the lowest it goes)
+            for row, (label, key, lo) in enumerate((("Text opacity", "overlay_opacity", 0.2), ("Box opacity", "overlay_bg_opacity", 0.0)), 6):
+                tk.Label(opts, text=label, bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(row=row, column=0, sticky="w", pady=(6, 0))
+                sl = tk.Scale(opts, from_=int(lo * 100), to=100, resolution=5, orient="horizontal", showvalue=True, length=180,
+                              bg=PANEL, fg=FG, troughcolor=BTN, highlightthickness=0, bd=0)
+                sl.set(round(clean_opacity(self.app.settings.get(key), lo) * 100))
+                sl.configure(command=lambda v, k=key: self.app.settings.update({k: int(float(v)) / 100}))
+                sl.grid(row=row, column=1, columnspan=2, sticky="w", padx=(6, 0))
+                self.ov_opacity[key] = (sl, lo)
             self.ov_server = tk.BooleanVar(value=bool(self.app.settings.get("overlay_server")))
             tk.Checkbutton(opts, text="Show the server's FPS", variable=self.ov_server, bg=PANEL, fg=FG, selectcolor=BTN,
                            activebackground=PANEL, activeforeground=FG, highlightthickness=0, bd=0, font=("Segoe UI", 9),
@@ -491,9 +494,10 @@ class ControlWindow:
             self.color_swatch.configure(fg=col)
         if self.ov_pos.get() != (self.app.settings.get("overlay_corner") or "top-left"):
             self.ov_pos.set(self.app.settings.get("overlay_corner") or "top-left")  # changed from the dashboard
-        op = round(clean_opacity(self.app.settings.get("overlay_opacity")) * 100)
-        if self.ov_opacity.get() != op:
-            self.ov_opacity.set(op)
+        for key, (sl, lo) in self.ov_opacity.items():
+            op = round(clean_opacity(self.app.settings.get(key), lo) * 100)
+            if sl.get() != op:
+                sl.set(op)
         for var, key in ((self.ov_server, "overlay_server"), (self.ov_always, "overlay_always")):
             if var.get() != bool(self.app.settings.get(key)):
                 var.set(bool(self.app.settings.get(key)))

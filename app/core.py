@@ -842,6 +842,8 @@ class Companion(FeatureMixin):
         changes.pop("phone_devices", None)      # only pairing adds a phone (phone.py)
         if "overlay_opacity" in changes:
             changes["overlay_opacity"] = clean_opacity(changes["overlay_opacity"])
+        if "overlay_bg_opacity" in changes:
+            changes["overlay_bg_opacity"] = clean_opacity(changes["overlay_bg_opacity"], 0.0)
         if "ship_layouts" in changes:   # {layout: [action names]}: names only (what's sent is checked against the game's list)
             raw = changes["ship_layouts"] if isinstance(changes["ship_layouts"], dict) else {}
             changes["ship_layouts"] = {k: [a for a in v if isinstance(a, str) and NAME_RE.fullmatch(a)][:30]

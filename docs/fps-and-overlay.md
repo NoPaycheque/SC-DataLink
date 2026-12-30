@@ -37,7 +37,8 @@
 - `fps_overlay`: on or off.
 - `overlay_mode`: `auto`, `rtss` or `window`.
 - `overlay_corner`, `overlay_x` and `overlay_y`: position as a fraction of the game window.
-- `overlay_size`, `overlay_opacity`, `overlay_color`.
+- `overlay_size`, `overlay_color`.
+- `overlay_opacity` (text) and `overlay_bg_opacity` (the box, 0 = none), for the window only. Unless both are 1, the box is a second window right behind the text's (`FpsOverlay._apply_back`).
 - `overlay_always` (off by default): the window overlay stays up while another window is active, until the game is minimized or closed.
 - `overlay_server` (on by default): a second line with the server's FPS, amber below 20 and red below 10. It comes from the game's telemetry
   (`perf.server_fps`), so it needs *Game Telemetry Debug Info* in the game, and it isn't there in menus.
