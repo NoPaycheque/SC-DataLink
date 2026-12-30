@@ -7,6 +7,8 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 ## [0.29.0] - 2026-12-25
 ### Added
 - **You** (new tab): your health, oxygen, food, water, place, money, contract and ship readings on one page, next to what you're wearing right now and what you've stored where. The game never lists your pockets or backpack, so the page can't either.
+- **Shield faces drawn around a ship** (Ship tab: Status, MFD and Board): a ship from above with each shield side as an arc and its percentage. The arc shrinks and changes colour as that side goes down, and lights up red when it's hit.
+  - **Why:** four boxes of numbers took too long to read in a fight.
 - **Long dropdowns are search fields now,** like the ship finder in the Shipyard: ships, places, planets, ores, blueprint kinds and every other list with more than five entries. Click and type a few letters: `arcl3` finds ARC-L3. Lists in Settings stay as they were.
 - **Settings > General, tidied up:** sections on the left, one setting per line, and a box to find a setting by name.
   - **Why:** it had grown into one long page of tick boxes in no order.

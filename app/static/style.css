@@ -361,17 +361,19 @@ details > summary { cursor: pointer; padding: 2px 0; }
 .lv-good { color: var(--good); } .lv-warn { color: var(--warn); } .lv-bad { color: var(--bad); }
 .ship-gauge .bar i.lv-good { background: var(--good); } .ship-gauge .bar i.lv-warn { background: var(--warn); }
 .ship-gauge .bar i.lv-bad { background: var(--bad); }
-.ship-faces { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px;
-  display: grid; grid-template: "lab lab lab" auto ". f ." 1fr "l c r" 1fr ". b ." 1fr / 1fr 1fr 1fr; gap: 6px; text-align: center;
-  min-height: 210px; }
-.ship-faces .lab { grid-area: lab; color: var(--text-2); font-weight: 700; letter-spacing: 3px; font-size: 13px; text-align: left; }
-.ship-faces .face { border: 2px solid currentColor; border-radius: var(--radius-s); display: flex; flex-direction: column; justify-content: center;
-  font-size: clamp(16px, 1.8vw, 26px); font-weight: 700; font-variant-numeric: tabular-nums; padding: 4px; }
-.ship-faces .face small { font-size: 11px; font-weight: 500; color: var(--text-2); letter-spacing: 1px; }
-.ship-faces .ico { grid-area: c; display: flex; align-items: center; justify-content: center; color: var(--text-2); font-size: 28px; }
-.ship-faces .f { grid-area: f; } .ship-faces .b { grid-area: b; } .ship-faces .l { grid-area: l; } .ship-faces .r { grid-area: r; }
-.ship-faces .bubble { grid-area: f / l / b / r; }
-.ship-faces .face.hitface { box-shadow: 0 0 0 3px var(--bad), 0 0 18px var(--bad); }
+.ship-faces { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; display: flex; flex-direction: column; min-width: 0; }
+.ship-faces .lab { color: var(--text-2); font-weight: 700; letter-spacing: 3px; font-size: 13px; }
+.ship-ghost[hidden], .ship-land[hidden] { display: none; }
+.shield-ship { display: block; width: 100%; max-height: 300px; margin: auto; }
+.shield-ship path { fill: none; stroke: currentColor; }
+.shield-ship .hull { fill: color-mix(in srgb, currentColor 16%, transparent); stroke-width: 2; stroke-linejoin: round; color: var(--text-2); }
+.shield-ship .hull.lv-warn { color: var(--warn); } .shield-ship .hull.lv-bad { color: var(--bad); }
+.shield-ship .canopy { fill: var(--text-2); stroke: none; }
+.shield-ship .track { stroke-width: 10; opacity: .2; } .shield-ship .lit { stroke-width: 10; }
+.shield-ship text { fill: currentColor; font-size: 25px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.shield-ship .none { fill: var(--text-2); font-size: 16px; font-weight: 600; } .shield-ship .off { color: var(--text-2); }
+.shield-ship text.tag { font-size: 13px; letter-spacing: 1px; fill: var(--bad); }
+.shield-ship .hit .track { stroke: var(--bad); opacity: .75; stroke-width: 18; }
 .ship-alert small { display: block; font-size: 0.42em; letter-spacing: 2px; opacity: 0.85; }
 .death-card { border: 2px solid var(--bad); border-radius: var(--radius); padding: 12px 14px; margin: 0 0 12px; background: var(--surface); }
 .death-card .dc-head { display: flex; align-items: center; gap: 10px; }
@@ -702,8 +704,7 @@ ul.plain { margin: 4px 0; padding-left: 18px; }
 .bd .delta { font-size: 13px; }
 .bd-tools { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; z-index: 1; }
 .bd-tools button { padding: 0 8px; min-height: 26px; }
-.bd-faces { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-weight: 800; font-size: 20px; }
-.bd-faces small { display: block; font-size: 11px; font-weight: 500; color: var(--text-2); }
+.bd .shield-ship { max-height: calc(100cqh - 24px); }
 @media (max-width: 800px) { .bd-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } .bd { grid-column: span 2 !important; } }
 
 /* Shipyard: the power screen */

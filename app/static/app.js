@@ -691,6 +691,25 @@ function landPanel(sh) {
     + g("GEAR", gearTxt, gearCls, sh.vtol ? `VTOL ${esc(tmWord(sh.vtol))}` : "")
     + g("SPEED", `${fmtN(sh.speed)}<small> m/s</small>`, "", sh.heading != null ? `heading ${String(sh.heading).padStart(3, "0")}&deg;` : "");
 }
+// A ship from above with its shields around it, like the game's own display. Always the same ship: it shows which side is weak, not what
+// you fly. Faces come in the game's order: front, back, left, right (1 = bubble, 2 = front and back, 4 = quadrants).
+const SHIP_SHAPE = "M160 74 L167 92 L170 112 L205 142 L207 153 L172 147 L171 158 L183 171 L183 177 L165 173 L160 178 L155 173 L137 177 L137 171 L149 158 L148 147 L113 153 L115 142 L150 112 L153 92 Z";
+function shieldShip(sh) {
+  const F = sh.faces || [], none = sh.shields == null || sh.shields_nav, hit = sh.hits && sh.hits.from, R = 84;
+  // [name, middle of the arc in degrees (0 = ahead), half its width, where its number goes]
+  const L = F.length >= 4 ? [["front", 0, 38, 160, 30], ["back", 180, 38, 160, 239], ["left", 270, 38, 63, 133, "end"], ["right", 90, 38, 257, 133, "start"]]
+    : F.length === 2 ? [["front", 0, 82, 160, 30], ["back", 180, 82, 160, 239]] : [["bubble", 0, 179.9, 160, 30]];
+  const at = (deg) => { const a = deg * Math.PI / 180; return `${(160 + R * Math.sin(a)).toFixed(1)} ${(125 - R * Math.cos(a)).toFixed(1)}`; };
+  const arc = (mid, half) => `M${at(mid - half)} A${R} ${R} 0 ${half > 90 ? 1 : 0} 1 ${at(mid + half)}`;
+  const say = none ? (sh.shields_nav ? "off while in NAV" : "no shields") : L.map(([n], k) => `${n} ${pct(F.length ? F[k] : sh.shields)}`).join(", ");
+  return `<svg class="shield-ship" viewBox="0 0 320 250" role="img" aria-label="Shields: ${esc(say)}">
+    <g transform="translate(160 125) scale(1.12) translate(-160 -126)"><path class="hull ${sh.health != null && sh.health < 60 ? lv(sh.health) : ""}" d="${SHIP_SHAPE}"/><path class="canopy" d="M160 96 L164 108 L160 118 L156 108 Z"/></g>
+    ${L.map(([n, mid, half, x, y, anchor], k) => {
+      const p = none ? null : F.length ? F[k] : sh.shields, on = !none && hit === n;
+      return `<g class="${none ? "off" : lv(p)} ${on ? "hit" : ""}"><path class="track" d="${arc(mid, half)}"/>${p ? `<path class="lit" d="${arc(mid, half * Math.max(0.08, Math.min(1, p / 100)))}"/>` : ""}
+        ${none ? "" : `<text x="${x}" y="${y}" text-anchor="${anchor || "middle"}">${pct(p)}</text>${on ? `<text class="tag" x="${anchor ? x : 206}" y="${anchor ? y + 17 : y - 4}" text-anchor="${anchor || "start"}">HIT</text>` : ""}`}</g>`; }).join("")}
+    ${none ? `<text class="none" x="160" y="239" text-anchor="middle">${esc(say)}</text>` : ""}</svg>`;
+}
 function renderShip() {
   const T = S.telemetry, st = S.settings || {}, v = T && T.live && T.view, sh = v && v.ship;
   html("#sh-death", deathCard(T));
@@ -760,13 +779,7 @@ function renderShip() {
   shGauge("hull", sh.health, "#sh-hull-g");
   shGauge("shld", sh.shields_nav ? null : sh.shields, "#sh-shld-g");
   if (sh.shields_nav) html("#sh-shld-d", "off while in NAV");
-  // shield faces in the game's order: front, back, left, right (1 = bubble, 2 = front/back, 4 = quadrants)
-  const hitFace = sh.hits && sh.hits.from;
-  const F = sh.faces || [], face = (cls, name, x) => `<div class="face ${cls} ${lv(x)} ${hitFace && hitFace === name.toLowerCase() ? "hitface" : ""}">${x == null ? "-" : x + "%"}<small>${name}${hitFace && hitFace === name.toLowerCase() ? " · HIT" : ""}</small></div>`;
-  html("#sh-faces", `<div class="lab">SHIELD FACES</div>` + (sh.shields == null || sh.shields_nav ? `<div class="bubble muted face">${sh.shields_nav ? "off while in NAV" : "no shields"}</div>`
-    : F.length <= 1 ? face("bubble", "bubble", F.length ? F[0] : sh.shields)
-    : face("f", "FRONT", F[0]) + face("b", "BACK", F[1]) + (F.length >= 4 ? face("l", "LEFT", F[2]) + face("r", "RIGHT", F[3]) : "")
-      + `<div class="ico">&#9650;</div>`));
+  html("#sh-faces", `<div class="lab">SHIELD FACES</div>${shieldShip(sh)}`);
   const tiles = [];
   if (sh.cm) tiles.push(tile("Countermeasures", `${fmtN(sh.cm.decoy ?? 0)} / ${fmtN(sh.cm.noise ?? 0)}`, "decoys / noise"));
   if (sh.guns && sh.guns[1]) tiles.push(tile("Guns ready", `<span class="${sh.guns[0] < sh.guns[1] ? "lv-warn" : ""}">${sh.guns[0]}/${sh.guns[1]}</span>`, sh.preset || ""));
@@ -899,12 +912,11 @@ const MFD_RENDER = {
   },
   shields(v, sh) {
     if (!sh) return null;
-    const F = sh.faces || [], P = sh.power || {}, names = F.length >= 4 ? ["Front", "Back", "Left", "Right"] : F.length === 2 ? ["Front", "Back"] : ["Bubble"];
+    const P = sh.power || {};
     return `<div class="mfd-rows"><div class="k">Hull</div><div class="v mfd-big ${lv(sh.health)}">${pct(sh.health)}</div>
         <div class="k">Shields</div><div class="v mfd-big ${lv(sh.shields)}">${sh.shields == null ? "none" : pct(sh.shields)}</div></div>`
       + (sh.hits ? `<div class="mfd-h">TAKING</div><div class="${sh.hits.kind === "energy" ? "lv-warn" : "lv-bad"}">${esc(hitText(sh.hits))}</div><div class="small muted">${esc(HIT_TIP[sh.hits.kind])}</div>` : "")
-      + (sh.shields == null ? "" : `<div class="mfd-h">FACES</div>` + names.map((n, i) => { const x = F.length ? F[i] : sh.shields;
-        return `<div class="mfd-rows"><div class="k">${n}</div><div class="v ${lv(x)}">${pct(x)}</div></div>${mfdBar(x)}`; }).join(""))
+      + (sh.shields == null ? "" : shieldShip(sh))
       + (sh.power ? `<div class="mfd-h">POWER</div>` + rows([["Generators", onOff(P.shield_generators)], ["Emitters", onOff(P.shield_emitters)]]) : "");
   },
   nav(v, sh) {

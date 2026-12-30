@@ -297,7 +297,7 @@ function onVoice(e) {
 const G = (label, big, cls = "", sub = "") => `<div class="label">${esc(label)}</div><div class="big ${cls}">${big}</div><div class="delta muted">${sub}</div>`;
 const WIDGETS = {
   hull: ["Hull", (v, s) => s && G("HULL", pct(s.health), lv(s.health))], shields: ["Shields", (v, s) => s && G("SHIELDS", pct(s.shields), lv(s.shields))],
-  faces: ["Shield faces", (v, s) => s && `<div class="label">SHIELD FACES</div><div class="bd-faces">${(s.faces || []).map((x, i) => `<div class="${lv(x)}">${x}%<small>${(s.faces.length > 1 ? ["Front", "Back", "Left", "Right"] : ["All round"])[i] || ""}</small></div>`).join("") || "-"}</div>`],
+  faces: ["Shield faces", (v, s) => s && `<div class="label">SHIELD FACES</div>${shieldShip(s)}`],
   speed: ["Speed", (v, s) => s && G("SPEED", `${fmtN(s.speed)}<small> m/s</small>`, "", s.g != null ? `${s.g} G` : "")],
   height: ["Height above ground", (v, s) => s && G("ABOVE GROUND", s.ralt == null ? "-" : `${fmtN(s.ralt)}<small> m</small>`, "", s.vsi ? `${s.vsi > 0 ? "+" : ""}${s.vsi} m/s` : "")],
   brake: ["Brake in", (v, s) => { const b = brakeIn(s); return s && G("BRAKE IN", b == null ? "-" : `${Math.max(0, b).toFixed(0)}<small> s</small>`, b == null ? "" : b < limit("brake_now") ? "lv-bad" : b < limit("brake_warn") ? "lv-warn" : "lv-good", brakeSeen[s.class] ? `brakes at ${brakeSeen[s.class]} m/s²` : "learning this ship"); }],
