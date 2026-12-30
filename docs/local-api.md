@@ -25,7 +25,7 @@ for scripts.
 ```json
 {
   "v": 1,
-  "app": "0.29.0",
+  "app": "0.30.0",
   "game": {"running": true, "branch": "sc-alpha-5.0.0", "ship_class": "DRAK_Cutlass_Black"},
   "telemetry": {"live": true, "status": "live", "view": { "...": "the same view the dashboard gets" }}
 }

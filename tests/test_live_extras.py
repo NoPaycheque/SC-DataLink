@@ -1,4 +1,4 @@
-"""0.29.0 additions next to the telemetry: stream overlays (obs.html / obs.js), the read-only GET /api/live, and the
+"""0.30.0 additions next to the telemetry: stream overlays (obs.html / obs.js), the read-only GET /api/live, and the
 spoken callouts / landing view in app.js. All of them only show or say things; none may send anything to the game."""
 import re
 import unittest

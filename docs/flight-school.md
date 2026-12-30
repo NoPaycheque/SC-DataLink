@@ -12,7 +12,7 @@ Your ghost is your own best landing in the ship you're flying, at this place if 
 faster or slower than it did at that height. After touchdown it says who won. Best means the grade first, then the
 softest touchdown; being quicker doesn't beat a softer ghost.
 
-A landing can be a ghost when its gear was out and it was recorded from at least 60 m up. Landings from before 0.29.0's
+A landing can be a ghost when its gear was out and it was recorded from at least 60 m up. Landings from before 0.30.0's
 last builds kept only 25 seconds, so an old ghost may start lower.
 
 ## Flight school (Career > Flight school)

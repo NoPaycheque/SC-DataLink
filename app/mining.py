@@ -711,7 +711,7 @@ class MiningLedger:
 
     @classmethod
     def fold(cls, scans: list[dict]) -> list[dict]:
-        """Up to 0.29.0 one rock could be noted many times, once for each way its mass was misread. Those become one."""
+        """Before 0.30.0 one rock could be noted many times, once for each way its mass was misread. Those become one."""
         out: list[list[dict]] = []
         for s in scans:
             t = ts_epoch(s.get("ts") or "")

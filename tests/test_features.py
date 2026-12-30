@@ -1,4 +1,4 @@
-"""0.29.0's larger additions: items, career, hauling, trade, timers, rocks, landings, alerts, voice, HUD, MQTT,
+"""0.30.0's larger additions: items, career, hauling, trade, timers, rocks, landings, alerts, voice, HUD, MQTT,
 streamer mode, themes, player links and languages. Names in the made-up records are made up."""
 import json
 import re

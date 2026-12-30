@@ -4,7 +4,11 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
 
-## [0.29.0] - 2026-12-25
+## [0.30.0] - 2026-12-30
+For Star Citizen 5.0. There was no 0.29.0 release: everything since 0.28.1 is in here.
+
+**Known problem:** the CARGO line on the 5.0 mining HUD often can't be read, so what you mined from a rock may not be counted.
+
 ### Added
 - **You** (new tab): your health, oxygen, food, water, place, money, contract and ship readings on one page, next to what you're wearing right now and what you've stored where. The game never lists your pockets or backpack, so the page can't either. Storage counts only what you moved in the current patch, because a new patch puts everything you own in one place.
 - **Shield faces drawn around a ship** (Ship tab: Status, MFD and Board): a ship from above with each shield side as an arc and its percentage. The arc shrinks and changes colour as that side goes down, and lights up red when it's hit.
@@ -15,7 +19,7 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 - **Mining: reads your screen three times as often, and only while the Mining tab is open.** Before, it read every 1.5 s, slowed down to every 4 s, and only in a ship it knew as a mining ship. Now the ship doesn't matter, and with another tab open it doesn't read at all.
   - **Why:** pings and rocks that were on screen for a moment got missed, and reading while you don't mine is wasted work.
 - **Blueprints made with an ore:** type an ore in *Made with* (Blueprints) and get every blueprint that needs it, how much each takes, and the ones you own first.
-- **Rock scans on the 5.0 HUD:** the composition moved to its own panel, which mixed up mass, resistance and the ore list. Each column is now read on its own, several times over, and the readings vote. Red text on a blue sky is read much better.
+- **Rock scans on the 5.0 HUD:** the composition moved to its own panel, which mixed up mass, resistance and the ore list. Each column is now read on its own, several times over, and the readings vote. Red text on a blue sky is read much better. One rock is one entry now, also when its numbers were misread along the way.
 - **Keep the FPS counter up when you alt-tab** (off by default, small window or Settings), and **opacity sliders** for its text and the box behind it.
 - **Long dropdowns are search fields now,** like the ship finder in the Shipyard: ships, places, planets, ores, blueprint kinds and every other list with more than five entries. Click and type a few letters: `arcl3` finds ARC-L3. Lists in Settings stay as they were.
 - **Settings > General, tidied up:** sections on the left, one setting per line, and a box to find a setting by name.
@@ -99,7 +103,7 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 - **False warnings:** thrusters during every quantum jump, and weapons whenever the guns had less than full power.
 - **The ground warning came too late on a fast dive,** because the game sends no height above ground when you're high up.
 - **Smaller ones:** objectives reading "Waves Defeated: %ls", a compass stuck in deep space, the server name vanishing after a second, and one downing counted twice.
-  - **Why:** we haven't been able to fly since 5.0 came out. Other projects found these in real sessions and wrote them down. They're credited in docs/telemetry.md.
+  - **Why:** most of this was fixed before we could fly in 5.0 ourselves. Other projects found these in real sessions and wrote them down. They're credited in docs/telemetry.md.
 - **Group messages meant for someone else** were logged as a bug.
 - **Shipyard power and shields were too high on many ships.** Two power plants were simply added up (the Hammerhead showed 48, it makes 30), and spare shield generators that can't run at the same time counted as shield health.
 - **False low-fuel warning.** Some ships report an empty tank with the engines off. The app then said "0 minutes of hydrogen left" on a full ship. It now shows no reading until the engines run.
@@ -108,7 +112,7 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 - **Jumps to a station say the game doesn't name the stop,** and vehicles the game sends no readings for say so too. The door-lock button left the default set, because the game ignores it.
 - **Shipyard data versions compared as numbers,** so a 4.10 data file counts as newer than a 4.9 one (it was compared as text).
 - **Readings the game sends when it has none.** Radar altitude reads 3.4e38 with no ground below, and outside temperature reads -273.15 °C in space and just after spawning. They now show as no reading, so there's no absurd "above ground" figure and no cold warning on the Outside tile in space.
-- **Why:** we haven't been able to play-test since the holidays, so these come from what other open-source telemetry projects found in real sessions. No code was copied; they're credited in THIRD-PARTY-NOTICES.md.
+- **Why:** we couldn't play-test at the time, so these come from what other open-source telemetry projects found in real sessions. No code was copied; they're credited in THIRD-PARTY-NOTICES.md.
 
 ## [0.28.1] - 2026-12-25
 ### Changed
