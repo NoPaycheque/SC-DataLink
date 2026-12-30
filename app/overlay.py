@@ -9,6 +9,7 @@ Size: font size in points (settings 'overlay_size').
 
 Shows:   84 FPS          (11.9 ms)
 or       144 FPS         base 72 -> 144 (x2.0) AMD AFMF
+and      SERVER 18 FPS   from the game's own telemetry, while it sends it (setting 'overlay_server')
 """
 from __future__ import annotations
 
@@ -24,6 +25,7 @@ GWL_EXSTYLE = -20
 WS_EX_LAYERED, WS_EX_TRANSPARENT, WS_EX_TOOLWINDOW, WS_EX_NOACTIVATE, WS_EX_TOPMOST = \
     0x80000, 0x20, 0x80, 0x08000000, 0x8
 BG, FG, MUTED, ACCENT, WARN = "#0b0b0b", "#efefef", "#9c9c9c", "#338ced", "#fbb315"
+BAD = "#FF4D5E"
 MARGIN = 14
 UPDATE_MS = 500   # FPS text refresh; the window is only touched when the text or position changes
 CORNERS = ("top-left", "top-right", "bottom-left", "bottom-right", "custom")
@@ -36,9 +38,20 @@ def normalize_color(value, default: str = FG) -> str:
     return f"#{m.group(1).upper()}" if m else default
 
 
-def rtss_text(big: str, small: str, color: str) -> str:
+def server_line(view: dict | None) -> tuple[str, str] | None:
+    """(text, colour) of the server's frame rate, or None while the game doesn't say. Same levels as the dashboard:
+    amber below 20, red below 10."""
+    v = view or {}
+    fps = (v.get("perf") or {}).get("server_fps")
+    if fps is None or (v.get("game") or {}).get("state") != "in_game":
+        return None
+    return f"SERVER {fps} FPS", BAD if fps < 10 else WARN if fps < 20 else MUTED
+
+
+def rtss_text(big: str, small: str, color: str, server: tuple[str, str] | None = None) -> str:
     """Just the numbers, coloured with RTSS's <C=RRGGBB>...<C> tag."""
-    return f"<C={normalize_color(color)[1:]}>{big}  {small}<C>"
+    text = f"<C={normalize_color(color)[1:]}>{big}  {small}<C>"
+    return text + (f"\n<C={normalize_color(server[1])[1:]}>{server[0]}<C>" if server else "")
 
 
 class FpsOverlay:
@@ -46,10 +59,11 @@ class FpsOverlay:
     (overlay_mode auto/rtss) or as a click-through window over the game. set_enabled() also starts/stops
     the FrameMonitor (PresentMon), so PresentMon only runs while the counter is on."""
 
-    def __init__(self, root: tk.Tk, monitor, settings):
+    def __init__(self, root: tk.Tk, monitor, settings, view=None):
         self.root = root
         self.monitor = monitor          # FrameMonitor
         self.settings = settings
+        self.view = view or (lambda: None)   # the live telemetry view, for the server's FPS
         self.top: tk.Toplevel | None = None
         self.enabled = False
         self.moving = False
@@ -60,7 +74,7 @@ class FpsOverlay:
         self.rtss = RtssOsd()
         self._rtss_on = False
         self.via = "window"    # where the FPS is drawn right now: "rtss" (in-game) or "window"
-        self._shown = None     # (big, small, color) currently drawn - only redraw on change
+        self._shown = None     # (big, small, color, FPS colour, server line) currently drawn - only redraw on change
         self._pos = None       # (x, y) currently placed - only move on change
 
     # ------------------------------------------------------------------ control
@@ -107,7 +121,8 @@ class FpsOverlay:
         self.big.pack(anchor="w")
         self.small = tk.Label(self.frame, text="", bg=BG, fg=MUTED, anchor="w")
         self.small.pack(anchor="w")
-        for w in (t, self.frame, self.big, self.small):
+        self.server = tk.Label(self.frame, text="", bg=BG, fg=MUTED, anchor="w")     # packed only while there's a number
+        for w in (t, self.frame, self.big, self.small, self.server):
             w.bind("<ButtonPress-1>", self._drag_start)
             w.bind("<B1-Motion>", self._drag_move)
             w.bind("<ButtonRelease-1>", self._drag_end)
@@ -121,7 +136,8 @@ class FpsOverlay:
         if size != self._size:
             self._size = size
             self.big.configure(font=("Consolas", size, "bold"))
-            self.small.configure(font=("Consolas", max(7, round(size * 0.56))))
+            for w in (self.small, self.server):
+                w.configure(font=("Consolas", max(7, round(size * 0.56))))
 
     def _apply_styles(self, click_through: bool):
         try:
@@ -196,6 +212,7 @@ class FpsOverlay:
     def _update(self):
         s = self.monitor.snapshot()
         big, small, color = self._text(s)
+        server = server_line(self.view()) if self.settings.get("overlay_server") else None
         # Where to draw: RTSS draws inside the game's frames (no added latency); a window on top of the game
         # makes Windows composite it (+6-7 ms, less even pacing - measured). 'auto' prefers RTSS when it runs.
         mode = self.settings.get("overlay_mode") or "auto"
@@ -203,7 +220,7 @@ class FpsOverlay:
         self.via = "rtss" if use_rtss else "window"
         if use_rtss:
             if s.get("base_fps"):
-                self._rtss_on = self.rtss.update(rtss_text(big, small, self._color()))
+                self._rtss_on = self.rtss.update(rtss_text(big, small, self._color(), server))
             if not self.moving and self._visible:   # our window stays hidden: nothing on top of the game
                 self.top.withdraw()
                 self._visible = False
@@ -227,10 +244,15 @@ class FpsOverlay:
             return  # user is placing it; don't fight the drag
         # Touch the window only when something changed: every redraw/move makes Windows re-arrange the
         # top-most windows over the game.
-        want = (big, small, color, self._color() if s.get("base_fps") else MUTED)
+        want = (big, small, color, self._color() if s.get("base_fps") else MUTED, server)
         if want != self._shown or size_changed:
             self.big.configure(text=big, fg=want[3])
             self.small.configure(text=small, fg=color)
+            if server:
+                self.server.configure(text=server[0], fg=server[1])
+                self.server.pack(anchor="w")
+            else:
+                self.server.pack_forget()
             self._shown = want
             self.top.update_idletasks()
         w, h = self.top.winfo_reqwidth(), self.top.winfo_reqheight()

@@ -43,7 +43,7 @@ function drawStore() {
   const q = $("#you-q").value.trim().toLowerCase(), here = youD.here;
   const P = youD.places.map((p) => ({ ...p, items: p.items.filter((i) => !q || `${i.name} ${p.name}`.toLowerCase().includes(q)) })).filter((p) => p.items.length)
     .sort((a, b) => (b.id === here) - (a.id === here));
-  $("#you-note").textContent = youD.places.length ? `Counted from the moves in your logs since ${dLocal(youD.first)}, so it's an estimate: things you had before, sold at a kiosk or lost to a wipe aren't in there.` : "";
+  $("#you-note").textContent = youD.places.length ? `${youD.patch ? `Only what you moved in patch ${youD.patch}` : "Only what you moved"}, since ${dLocal(youD.first)}. A new patch puts everything in one place, usually your home, so what you haven't touched since isn't listed. Things sold at a kiosk still are.` : "";
   html("#you-store", P.length ? P.map((p) => `<details class="item-place" ${q || p.id === here || P.length < 4 ? "open" : ""}><summary><b>${esc(p.name)}</b>${p.id === here ? ` <span class="tag good">you're here</span>` : ""} <span class="muted small">${p.items.length} kind${p.items.length === 1 ? "" : "s"}, last moved ${dLocal(p.last)}</span></summary>
       <div class="item-grid">${p.items.map((i) => `<span>${i.n > 1 ? `<b>${fmtN(i.n)}×</b> ` : ""}${esc(i.name)}</span>`).join("")}</div></details>`).join("") : `<div class="empty">${q ? "Nothing found." : "Nothing yet: put something into a storage in the game and it shows up here."}</div>`);
 }

@@ -188,6 +188,12 @@ class ControlWindow:
             ttk.Button(opts, text="Pick…", style="B.TButton", command=self.pick_color).grid(row=3, column=2, sticky="e",
                                                                                          pady=(6, 0))
 
+            self.ov_server = tk.BooleanVar(value=bool(self.app.settings.get("overlay_server")))
+            tk.Checkbutton(opts, text="Show the server's FPS", variable=self.ov_server, bg=PANEL, fg=FG, selectcolor=BTN,
+                           activebackground=PANEL, activeforeground=FG, highlightthickness=0, bd=0, font=("Segoe UI", 9),
+                           command=lambda: self.app.settings.update({"overlay_server": self.ov_server.get()})
+                           ).grid(row=4, column=0, columnspan=3, sticky="w", pady=(6, 0))
+
             # RivaTuner: draws inside the game's frames, so nothing sits on top of the game (no added latency)
             rt = tk.Frame(self.ov_details, bg=PANEL)
             rt.pack(fill="x", pady=(6, 0))
@@ -197,7 +203,7 @@ class ControlWindow:
             self.rtss_btn = ttk.Button(rt, text="Install RivaTuner", style="B.TButton", command=self.rtss_action)
             self._show_overlay_details(bool(self.app.settings.get("overlay_panel_open")))
 
-            self.overlay = FpsOverlay(self.root, self.app.fps, self.app.settings)
+            self.overlay = FpsOverlay(self.root, self.app.fps, self.app.settings, self.app._live_view)
             self.hud = Hud(self.root, self.app.settings, self.app._live_view, self.app.industry.timers)
             if self.app.settings.get("fps_overlay"):
                 self.root.after(800, lambda: self._apply_overlay(True))
@@ -474,6 +480,8 @@ class ControlWindow:
             self.color_swatch.configure(fg=col)
         if self.ov_pos.get() != (self.app.settings.get("overlay_corner") or "top-left"):
             self.ov_pos.set(self.app.settings.get("overlay_corner") or "top-left")  # changed from the dashboard
+        if self.ov_server.get() != bool(self.app.settings.get("overlay_server")):
+            self.ov_server.set(bool(self.app.settings.get("overlay_server")))
         # one compact line - the details are in the collapsible part
         ri = self.app.rtss.info()
         attention = None

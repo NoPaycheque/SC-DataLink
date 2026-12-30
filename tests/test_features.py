@@ -52,6 +52,24 @@ class ItemTests(unittest.TestCase):
         self.assertEqual({i["item"]: i["n"] for i in m["places"][0]["items"]}, {"behr_rifle_ballistic_01": 1, "behr_rifle_ballistic_01_mag": 3})
         self.assertEqual(items.merge_items([r], since="2026-12-02T12:00:00.000Z")["total"], 0)     # taking out never goes negative
 
+    def test_only_this_patch_counts(self):
+        def log(ts, item):
+            return {"places": {"x:Location:1": "Stanton2_Orison"} if item == "old" else {}, "moves": [[ts, "x:Location:1", item, 1]]}
+        logs = [("4.10", log("2026-12-01T00:00:00.000Z", "old")), (None, log("2026-12-02T00:00:00.000Z", "unknown")),
+                ("5.0", log("2026-12-20T00:00:00.000Z", "new"))]
+        for current in ("5.0", None):                         # no installed game known: the newest log's patch
+            chunks, patch = items.patch_chunks(logs, current)
+            m = items.merge_items(chunks)
+            self.assertEqual((patch, [(p["name"], [i["item"] for i in p["items"]]) for p in m["places"]]),
+                             ("5.0", [("Orison", ["new"])]))      # the old log still names the storage
+            self.assertEqual(m["first"], "2026-12-20T00:00:00.000Z")
+        chunks, _ = items.patch_chunks(logs, "5.1")           # just patched, not played yet
+        self.assertEqual(items.merge_items(chunks)["total"], 0)
+        b = items.ItemBuilder()
+        for ev in LineParser().feed("<2026-12-30T17:23:57.000Z> Branch: sc-alpha-5.0.0"):
+            b.feed(ev)
+        self.assertEqual(b.branch, "sc-alpha-5.0.0")
+
     def test_5_0_names_the_storage_with_another_line(self):
         p, b = LineParser(), items.ItemBuilder()
         for line in ("<2026-12-30T01:27:36.459Z> [Notice] <Update Inventory Location> Player [Test_Pilot] is changing location. Landing [0] -> [1105811199]. Location [0] -> [1105811199]. Pending [0] [T]",
@@ -276,6 +294,21 @@ class VoiceTests(unittest.TestCase):
         self.assertFalse({"bye", "boom", "lights"} & set(t))
         self.assertEqual(t["my words"], "v_lights")
         self.assertFalse([a for a in voice.PHRASES.values() if voice.NEVER.search(a)])
+
+
+class FpsServerLineTests(unittest.TestCase):
+    def test_server_line(self):
+        from app import overlay
+        def view(fps, state="in_game"):
+            return {"game": {"state": state}, "perf": {"server_fps": fps}}
+        self.assertEqual(overlay.server_line(view(28)), ("SERVER 28 FPS", overlay.MUTED))
+        self.assertEqual(overlay.server_line(view(13))[1], overlay.WARN)
+        self.assertEqual(overlay.server_line(view(6))[1], overlay.BAD)
+        for none in (None, {}, view(None), view(0, "menu"), {"game": {"state": "in_game"}}):
+            self.assertIsNone(overlay.server_line(none))
+        self.assertEqual(overlay.rtss_text("84 FPS", "11.9 ms", "#EFEFEF"), "<C=EFEFEF>84 FPS  11.9 ms<C>")
+        self.assertEqual(overlay.rtss_text("84 FPS", "11.9 ms", "#EFEFEF", overlay.server_line(view(13))),
+                         "<C=EFEFEF>84 FPS  11.9 ms<C>\n<C=FBB315>SERVER 13 FPS<C>")
 
 
 class HudTests(unittest.TestCase):

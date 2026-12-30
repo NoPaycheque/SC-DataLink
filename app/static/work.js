@@ -83,7 +83,7 @@ function drawItems() {
   const d = itemsD; if (!d) return;
   const q = $("#items-q").value.trim().toLowerCase();
   const hit = d.places.map((p) => ({ ...p, items: p.items.filter((i) => !q || (i.name + " " + p.name).toLowerCase().includes(q)) })).filter((p) => p.items.length);
-  html("#items-note", `${fmtN(d.total)} kinds of item in ${d.places.length} places, from the moves in your logs since ${dLocal(d.since || d.first)}. It's an estimate: the log doesn't show what you had before, what a kiosk sold, or what a wipe took. ${esc(d.scan)}.`);
+  html("#items-note", `${fmtN(d.total)} kinds of item in ${d.places.length} places, ${d.total ? `from what you moved${d.patch ? ` in patch ${esc(d.patch)}` : ""} since ${dLocal(d.since || d.first)}` : `moved so far${d.patch ? ` in patch ${esc(d.patch)}` : ""}`}. A new patch puts everything in one place, usually your home, so what you haven't touched since isn't listed. Things sold at a kiosk still are. ${esc(d.scan)}.`);
   html("#items-list", hit.length ? hit.map((p) => `<details class="item-place" ${q || hit.length < 4 ? "open" : ""}><summary><b>${esc(p.name)}</b> <span class="muted small">${p.items.length} kinds · last moved ${dLocal(p.last)}</span></summary>
       <div class="item-grid">${p.items.map((i) => `<span title="last moved ${esc(dLocal(i.last))}">${i.n > 1 ? `<b>${fmtN(i.n)}×</b> ` : ""}${esc(i.name)}</span>`).join("")}</div></details>`).join("") : `<div class="empty">Nothing found.</div>`);
 }

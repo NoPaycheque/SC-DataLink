@@ -11,7 +11,7 @@ Everything about you on one page. It only shows things, and nothing on it leaves
 - **On you** follows the `<AttachmentReceived>` lines (`ships.Loadout`): the burst when you spawn starts with `Body_ItemPort`, and 5.0 writes one more
   line for each piece you put on. `local` lines are the game's guess and are skipped, `persistent` ones count. A `Store` move takes something off
   the list. Dropping something isn't logged. Moves in and out of storage since you spawned are listed below it.
-- **In storage** is the same count as *Industry > Items*: item moves in your logs, an estimate. The storage where you are now comes first
+- **In storage** is the same count as *Industry > Items*: item moves in the logs of the patch you're playing (`items.patch_chunks`), an estimate. The storage where you are now comes first
   (`<Update Inventory Location>`).
 - The game never lists your pockets or your backpack, in the log or in telemetry, so the page can't show them.
 - `GET /api/you` (`features.you_info`), on this PC only: a paired phone can't reach it.

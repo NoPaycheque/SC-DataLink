@@ -6,10 +6,12 @@ Every release of SC DataLink, newest first. Each entry says **what** changed and
 
 ## [0.29.0] - 2026-12-25
 ### Added
-- **You** (new tab): your health, oxygen, food, water, place, money, contract and ship readings on one page, next to what you're wearing right now and what you've stored where. The game never lists your pockets or backpack, so the page can't either.
+- **You** (new tab): your health, oxygen, food, water, place, money, contract and ship readings on one page, next to what you're wearing right now and what you've stored where. The game never lists your pockets or backpack, so the page can't either. Storage counts only what you moved in the current patch, because a new patch puts everything you own in one place.
 - **Shield faces drawn around a ship** (Ship tab: Status, MFD and Board): a ship from above with each shield side as an arc and its percentage. The arc shrinks and changes colour as that side goes down, and lights up red when it's hit.
   - **Why:** four boxes of numbers took too long to read in a fight.
 - **Thrust and brake** (Ship tab, Board): how hard you're speeding up or slowing down, as a bar with braking to the left and thrust to the right, and the time and distance you need to stop. It learns each ship from your own flying. The game doesn't send your throttle or brake, so this comes from your speed.
+- **Server FPS in the FPS counter:** a line under your own, amber below 20 and red below 10. Needs telemetry with *Game Telemetry Debug Info* on in the game. You can turn it off in the small window or in Settings.
+  - **Why:** when the game stutters, you see at once whether it's you or the server.
 - **Long dropdowns are search fields now,** like the ship finder in the Shipyard: ships, places, planets, ores, blueprint kinds and every other list with more than five entries. Click and type a few letters: `arcl3` finds ARC-L3. Lists in Settings stay as they were.
 - **Settings > General, tidied up:** sections on the left, one setting per line, and a box to find a setting by name.
   - **Why:** it had grown into one long page of tick boxes in no order.

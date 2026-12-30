@@ -7,7 +7,10 @@ The log names the storage when you open it (<RequestLocationInventory> Location[
 the source, the target, the item and how many). ItemBuilder turns one log into net changes per place and item;
 merge_items() adds the logs up in order.
 
-It's an estimate, and the page says so: things you owned before the oldest log, sold at a kiosk, lost to a wipe or
+A new patch gathers everything you own in one place, usually your home, so only moves made in the patch you're playing
+count (patch_chunks). Older logs still help to name a storage.
+
+It's an estimate, and the page says so: things you haven't touched since the patch, sold at a kiosk, lost to a wipe or
 moved by the freight elevator aren't in those lines. A count never goes below zero.
 """
 from __future__ import annotations
@@ -48,12 +51,15 @@ class ItemBuilder:
     def __init__(self):
         self.places: dict[str, str] = {}
         self.moves: list[list] = []
+        self.branch: str | None = None    # the game version this log is from ("sc-alpha-5.0.0")
         self.here: str | None = None      # the storage id of the place you're at; None in space
         self._opened: str | None = None
 
     def feed(self, ev: dict):
         t = ev["type"]
-        if t == "inv_place":
+        if t == "system_info" and ev["key"] == "branch":
+            self.branch = ev["value"]
+        elif t == "inv_place":
             self._opened = ev["place"]
         elif t == "inv_id" and self._opened:
             self.places.setdefault(ev["id"], self._opened)
@@ -67,6 +73,14 @@ class ItemBuilder:
 
     def result(self) -> dict:
         return {"places": dict(self.places), "moves": self.moves}
+
+
+def patch_chunks(chunks: list[tuple], current: str | None) -> tuple[list[dict], str | None]:
+    """[(patch or None, ItemBuilder.result())], oldest first, and the installed game's patch -> (the chunks with only
+    this patch's moves, the patch). Without an installed patch it's the newest log's. The names of all storages stay.
+    A log that doesn't say its version is left out, unless no patch is known at all."""
+    patch = current or next((p for p, _ in reversed(chunks) if p), None)
+    return [c if p == patch else {"places": (c or {}).get("places") or {}} for p, c in chunks], patch
 
 
 def merge_items(chunks: list[dict], names=None, since: str = "") -> dict:

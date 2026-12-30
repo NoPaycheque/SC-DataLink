@@ -19,7 +19,7 @@ from .config import resource_path
 from .crafting import CraftBook, plan as craft_plan
 from .economy import summarize
 from .industry import Industry, Places, UexPrices, can_break, lots_from_contracts, plan, routes
-from .items import merge_items, place_name
+from .items import merge_items, patch_chunks, place_name
 from .landings import LandingWatcher
 from .memwatch import MemoryWatch, system_memory
 from .mqtt import MqttPublisher
@@ -31,6 +31,7 @@ from .planets import PlanetBook, PlanetData, Tracker, daylight
 from .qtrange import RangeBook
 from .quantum import CLOSE, QuantumBook, Starmap, StarmapData, after_stop, around, describe, dist, quiet, reach, system_path
 from .school import School, compare, ghost_of
+from .servers import patch_of
 from .shipmind import VOICES, ShipMind, clean_voice, could_say, default_voice, facts, sample, utc_now
 from .shipyard import CraftData
 from .standing import Standing, StandingData
@@ -594,12 +595,15 @@ class FeatureMixin:
         return self.craft_data.item_name(cls) or self.ship_data.item_name(cls)
 
     def items_info(self) -> dict:
-        """GET /api/items: where your things were last put, from every log."""
+        """GET /api/items: where your things were last put, from the logs of the patch you're playing."""
         with self.servers.lock:
-            chunks = [f.get("items") for f in sorted(self.servers.files.values(), key=lambda f: f.get("mtime") or 0)]
-            chunks.append(self.servers.live_items.result())
+            logs = [(patch_of(f.get("branch")), f.get("items"))
+                    for f in sorted(self.servers.files.values(), key=lambda f: f.get("mtime") or 0)]
+            live = self.servers.live_items
+            logs.append((patch_of(live.branch), live.result()))
+            chunks, patch = patch_chunks(logs, patch_of(self.servers.current_build.get("branch")))
         d = merge_items(chunks, self._item_name, self.industry.d["items_since"])
-        return {**d, "since": self.industry.d["items_since"], "scan": self.servers.scan_status}
+        return {**d, "patch": patch, "since": self.industry.d["items_since"], "scan": self.servers.scan_status}
 
     def you_info(self) -> dict:
         """GET /api/you: what you have on, what you moved since you spawned, and what's stored where. All from the log.
@@ -621,7 +625,7 @@ class FeatureMixin:
         moves = [{"ts": ts, "name": self._item_name(c) or pretty_item(c), "n": abs(n), "put": n > 0, "place": places.get(pid)}
                  for ts, pid, c, n in live["moves"] if worn["since"] and ts_epoch(ts) >= since]
         return {"worn": worn, "moves": moves[::-1][:30], "here": here, "here_name": places.get(here) if here else None,
-                "places": items["places"], "first": items["since"] or items["first"]}
+                "places": items["places"], "patch": items["patch"], "first": items["since"] or items["first"]}
 
     def regear_info(self, prices: bool) -> dict:
         """GET /api/regear: what you had on when you last died (or have on now), and where to buy it again."""
