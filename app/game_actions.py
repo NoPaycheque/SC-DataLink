@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """The player's own button presses on the Ship tab -> the game's TriggerGameAction (Star Citizen 5.0+).
 
@@ -8,7 +8,7 @@ action." and "Do not automate gameplay, use bots or prohibited macros". So, and 
 - **One click, one action.** `press()` is only called from the dashboard's POST /api/game_action (a click). There is
   no list of actions to send, no repeat, no timer, and nothing in the telemetry path calls it.
 - **Only what the game lists** (`ListTriggerableActions`); anything else is refused before it's sent.
-- **Off unless the player turns it on twice:** "Game Telemetry Actions" in the game, and "Ship controls" in SC DataLink.
+- **Off unless the player turns it on twice:** "Game Telemetry Actions" in the game, and "Ship controls" in DataLink.
 - Clicks closer together than MIN_GAP_S are dropped (the game itself refuses the same action within 200 ms).
 """
 from __future__ import annotations

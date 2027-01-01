@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """The game's USER.cfg: game settings from the dashboard (Settings -> Game settings). See docs/usercfg.md.
 
@@ -8,7 +8,7 @@ whitelist of console variables through, and logs each one it refuses near the st
 Accepted ones are not logged. So after the next launch, each setting shows "accepted" or "ignored by the game" from
 the player's own log - no list to keep up to date by hand when a patch changes the whitelist.
 
-SC DataLink only writes its own block, between two marker lines at the end of the file: the catalogue's settings,
+DataLink only writes its own block, between two marker lines at the end of the file: the catalogue's settings,
 then any lines the player typed in ("your own lines"). Everything else in the file is the player's and is left
 exactly as it was. Before each change the whole file is copied to the app's data folder.
 """
@@ -23,10 +23,11 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 
-BEGIN = "; ---- SC DataLink start (edit in its dashboard: Settings > Game settings) ----"
-BEGIN_PREFIX = "; ---- SC DataLink start"
+BEGIN = "; ---- DataLink start (edit in its dashboard: Settings > Game settings) ----"
+BEGIN_PREFIX = ("; ---- DataLink start", "; ---- SC DataLink start")     # the second: written before the rename
 CUSTOM = "; your own lines (from the dashboard)"
-END = "; ---- SC DataLink end ----"
+END = "; ---- DataLink end ----"
+ENDS = (END, "; ---- SC DataLink end ----")
 MAX_CUSTOM = 60
 
 # The catalogue: variables community configs for 4.x / 5.0 set (troubleNZ, Konshu, yerts-SCCT, Chadarius - see
@@ -168,9 +169,9 @@ def split(text: str) -> tuple[list[str], dict[str, str], list[str], list[str]]:
     the player's lines after our block)."""
     lines = text.splitlines()
     try:
-        # any "SC DataLink start" marker: its wording (where it points to) may differ between versions
+        # any "DataLink start" marker: its wording (where it points to) may differ between versions
         b = next(i for i, ln in enumerate(lines) if ln.startswith(BEGIN_PREFIX))
-        e = lines.index(END, b)
+        e = next(i for i, ln in enumerate(lines) if i > b and ln in ENDS)
     except (StopIteration, ValueError):
         return lines, {}, [], []
     ours, custom, in_custom = {}, [], False

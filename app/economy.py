@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """Economy over any date range - "where is my money going?".
 

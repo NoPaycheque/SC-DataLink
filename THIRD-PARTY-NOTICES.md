@@ -1,6 +1,6 @@
 # Third-party notices
 
-SC DataLink is licensed under the Apache License 2.0 (see `LICENSE` and `NOTICE`). The Windows executable bundles the components below, each under its own license.
+DataLink is licensed under the Apache License 2.0 (see `LICENSE` and `NOTICE`). The Windows executable bundles the components below, each under its own license.
 
 | Component | Used for | License |
 |---|---|---|
@@ -35,7 +35,7 @@ SC DataLink is licensed under the Apache License 2.0 (see `LICENSE` and `NOTICE`
 **Data:** the mining spawn data (`app/data/mining.json`) and the Shipyard's ship and part data (`app/data/ships.json`), and the starmap positions (`app/data/starmap.json`, from [its published game data](https://github.com/StarCitizenWiki/scunpacked-data)) come from the [Star Citizen Wiki API](https://api.star-citizen.wiki) (please credit api.star-citizen.wiki; non-commercial use). Shop prices in the Shipyard are [UEX Corp](https://uexcorp.space)'s, as relayed by the wiki. Thank you.
 
 **Not bundled:**
-- **RivaTuner Statistics Server** (© Unwinder / Guru3D) is installed from Microsoft's winget catalogue only if the user agrees. It is not distributed with SC DataLink.
-- **Public Nostr relays** are third-party services the app connects to. No Nostr code is included; the protocol support is SC DataLink's own.
+- **RivaTuner Statistics Server** (© Unwinder / Guru3D) is installed from Microsoft's winget catalogue only if the user agrees. It is not distributed with DataLink.
+- **Public Nostr relays** are third-party services the app connects to. No Nostr code is included; the protocol support is DataLink's own.
 
-Star Citizen® is a trademark of Cloud Imperium Rights LLC. SC DataLink is an unofficial, third-party fan tool: it is not made by, affiliated with, endorsed or supported by Cloud Imperium Games or Roberts Space Industries. It reads the game's log file, the screen and (when you turn it on) the game's official telemetry service under CIG's Star Citizen Developer Terms, and never modifies or injects into the game. How it stays inside the game's Terms of Service: [docs/terms-of-service.md](docs/terms-of-service.md).
+Star Citizen® is a trademark of Cloud Imperium Rights LLC. DataLink is an unofficial, third-party fan tool: it is not made by, affiliated with, endorsed or supported by Cloud Imperium Games or Roberts Space Industries. It reads the game's log file, the screen and (when you turn it on) the game's official telemetry service under CIG's Star Citizen Developer Terms, and never modifies or injects into the game. How it stays inside the game's Terms of Service: [docs/terms-of-service.md](docs/terms-of-service.md).

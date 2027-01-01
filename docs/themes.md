@@ -1,14 +1,14 @@
 # Make your own look (the stylesheet guide)
 
-> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> **Unofficial third-party app.** DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
 > Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
 > (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
 
-SC DataLink's dashboard is a web page, so a CSS file can change everything about how it looks. This page is the whole
+DataLink's dashboard is a web page, so a CSS file can change everything about how it looks. This page is the whole
 guide. You don't need to know CSS to change colours, corners and fonts.
 
 ## Start here
-1. Open **Settings > General** and click **Make my own look**. SC DataLink puts a file called `my theme.css` in your themes
+1. Open **Settings > General** and click **Make my own look**. DataLink puts a file called `my theme.css` in your themes
    folder (`%LOCALAPPDATA%\SCDataLink\themes`), opens the folder and switches to it.
 2. Open the file in any text editor, Notepad is fine. Change a value, for example `--accent: #26C6FF;` to
    `--accent: #FF4FD8;`, and save.
@@ -86,7 +86,7 @@ Two small examples:
 ```
 
 ## What a look can't do
-A look someone sends you is only ever a look. Before SC DataLink shows it, it takes out everything that could load
+A look someone sends you is only ever a look. Before DataLink shows it, it takes out everything that could load
 something: `@import`, and `url()` unless it's a picture or font built into the file (`data:image/...`,
 `data:font/...`). The page can't be made to contact another site. A file can be up to 200 KB.
 

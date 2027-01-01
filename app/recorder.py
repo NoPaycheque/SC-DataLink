@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """Flight recorder: keeps the game's telemetry (Star Citizen 5.0+) on disk, so a fight can be replayed afterwards.
 

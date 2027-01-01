@@ -1,4 +1,4 @@
-"""Updating or closing SC DataLink must never end RivaTuner under a running Star Citizen: RTSS's hooks live inside
+"""Updating or closing DataLink must never end RivaTuner under a running Star Citizen: RTSS's hooks live inside
 the game, and ending it there can crash the game (a player's game crashed when an update restarted the app), and
 even closing it gently froze the owner's game. So it's never touched while the game runs; without the game it's
 closed gently (WM_CLOSE, like its tray menu's Exit), then by force. A required update waits for the game to close,
@@ -115,7 +115,7 @@ class InstallSafetyTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.d = Path(self.tmp.name)
-        self.exe = self.d / "SCDataLink.exe"
+        self.exe = self.d / "DataLink.exe"
         self.exe.write_bytes(b"old exe")
         self.payload = b"new exe!!"
         self.manifest = {"version": "9.9.9", "sha256": hashlib.sha256(self.payload).hexdigest(),
@@ -131,7 +131,7 @@ class InstallSafetyTests(unittest.TestCase):
 
         u = Updater(self.d, threading.Event())
         u.available = self.manifest
-        u._exe_url = "http://example.invalid/SCDataLink.exe"
+        u._exe_url = "http://example.invalid/DataLink.exe"
         for p in (mock.patch.object(sys, "executable", str(self.exe)),
                   mock.patch.object(Updater, "frozen", new_callable=mock.PropertyMock, return_value=True),
                   mock.patch.object(Updater, "_get", staticmethod(fake_get))):

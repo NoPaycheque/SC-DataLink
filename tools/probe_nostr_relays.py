@@ -1,4 +1,4 @@
-"""Which public Nostr relays forward SC DataLink's ephemeral group events? Run before a release (relays come and go)
+"""Which public Nostr relays forward DataLink's ephemeral group events? Run before a release (relays come and go)
 and update app/nostr.py DEFAULT_RELAYS with ones that PASS.
 
   .venv\\Scripts\\python.exe tools\\probe_nostr_relays.py                 # the built-in list + a few candidates

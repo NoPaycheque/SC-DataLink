@@ -2,7 +2,7 @@
 
 Getting messages across (no server of our own, no installs, no port forwarding):
 * default: public Nostr relays (app/nostr.py) - every app connects out to a few of them at once;
-* optional: a group's own relay (Settings 'relay_url'; SC-DataLink-RelayServer), for groups that
+* optional: a group's own relay (Settings 'relay_url'; DataLink-RelayServer), for groups that
   want one they control.
 
 The group code IS the secret. "Create group" makes one with 100 random bits (new_code); it's shared with friends
@@ -35,7 +35,7 @@ import time
 from collections import OrderedDict
 from pathlib import Path
 
-log = logging.getLogger("scdatalink.party")
+log = logging.getLogger("datalink.party")
 
 try:
     import websocket  # websocket-client
@@ -62,7 +62,7 @@ MAX_AGE = 10 * 60        # s - older messages are dropped (replays, badly wrong 
 MAX_FAILS = 8            # consecutive failed connects (~4 min with backoff) before giving up until Retry
 CLOSE_GROUP_CLOSED = 4000  # close code a group's own relay sends when its host closed the group
 CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"   # no 0/O/1/I: easy to read out and type
-CODE_PREFIXES = ("DL", "VL")       # DL = SC DataLink; VL = codes made by earlier versions (still valid)
+CODE_PREFIXES = ("DL", "VL")       # DL = DataLink; VL = codes made by earlier versions (still valid)
 CODE_RE = re.compile(r"^(DL|VL)(-[0-9A-Z]{4}){4,6}$")
 b64e = lambda b: base64.b64encode(b).decode()  # noqa: E731
 b64d = lambda s: base64.b64decode(s.encode())   # noqa: E731
@@ -90,7 +90,7 @@ def parse_invite(text: str, relay: str = "") -> tuple[str, str]:
     """Code + relay address out of whatever was pasted:
        'DL-XXXX-...'                                   -> (code, "")      a group on the public relays
        'DL-XXXX-...@ws://203.0.113.7:8787'             -> (code, address) the combined form of earlier versions
-       'Join my SC DataLink group - code: DL-XXXX-... relay address: wss://...'   (what 'Copy invite' copies)
+       'Join my DataLink group - code: DL-XXXX-... relay address: wss://...'   (what 'Copy invite' copies)
     An address given separately (the Relay address field) wins over one found in the text."""
     text = (text or "").strip()
     m = CODE_FIND.search(text)
@@ -109,7 +109,7 @@ def parse_invite(text: str, relay: str = "") -> tuple[str, str]:
 
 def make_invite(code: str, relay_url: str = "") -> str:
     """What 'Copy invite' copies: a message to paste into Discord etc. Joining accepts it pasted as a whole."""
-    msg = f"Join my SC DataLink group - code: {code}"
+    msg = f"Join my DataLink group - code: {code}"
     return msg + (f"  relay address: {relay_url.rstrip('/')}" if relay_url else "")
 
 
@@ -254,7 +254,7 @@ class Pins:
 
 # ----------------------------------------------------------------------------- own-relay transport
 class RelayTransport(threading.Thread):
-    """A group's own relay (SC-DataLink-RelayServer, or its Cloudflare Worker): one WebSocket into the group's room. Same interface
+    """A group's own relay (DataLink-RelayServer, or its Cloudflare Worker): one WebSocket into the group's room. Same interface
     as nostr.NostrTransport: start / halt / send(text) -> int / connected / status()."""
 
     def __init__(self, relay_url: str, room: str, on_text, stop: threading.Event, app_version: str,
@@ -306,7 +306,7 @@ class RelayTransport(threading.Thread):
         backoff, fails = 2.0, 0
         while not (self._halt.is_set() or self.stop_event.is_set()):
             try:
-                # identify as SC DataLink so the relay can tell the app apart from bots (and check its version)
+                # identify as SCDataLink (the id relay servers know) so the relay can tell the app apart from bots (and check its version)
                 self._ws = websocket.create_connection(self.url, timeout=10,
                                                        header=[f"User-Agent: SCDataLink/{self.app_version}"])
                 self._ws.settimeout(1.0)
@@ -338,7 +338,7 @@ class RelayTransport(threading.Thread):
                 status = getattr(e, "status_code", None)
                 if status == 426:
                     # The relay only lets up-to-date apps in. Wait for the update instead of retrying.
-                    self.state = "update required - install the latest SC DataLink to use shared sightings"
+                    self.state = "update required - install the latest DataLink to use shared sightings"
                     self.on_change()
                     self._halt.wait(30 * 60)
                     continue

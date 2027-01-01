@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """"Is it me or the server?": a live verdict from the game's own performance numbers (Star Citizen 5.0+ telemetry).
 

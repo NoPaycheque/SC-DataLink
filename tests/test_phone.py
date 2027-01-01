@@ -32,7 +32,7 @@ class FakeApp:
 
     def phone_bootstrap(self):
         pub = self.settings.public()
-        return {"app": {"name": "SC DataLink", "version": "0", "build": ""}, "phone": True,
+        return {"app": {"name": "DataLink", "version": "0", "build": ""}, "phone": True,
                 "state": {"telemetry": {"status": "live", "live": True, "view": {"ship": {"health": 90}}},
                           "settings": {k: pub.get(k) for k in phone_mod.PHONE_SETTINGS}}}
 

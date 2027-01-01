@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """The Planets tab: a map of each planet and moon with where you've been, where you haven't, and day and night
 (docs/planets.md).
@@ -323,15 +323,38 @@ class Tracker:
 
     def _finish(self, end):
         """The track since the last known point goes on the map: up to `end`, or loose when it's None."""
-        k, steps, start = self.body_id, self.steps, self.start
-        self.steps, flown, self.flown, self._acc = [], self.flown, 0.0, None
-        if not k or not steps or not (start or end):
-            return
+        for cell, s, t in self._track(end):
+            self.book.add_time(self.body_id, cell, s, t)
+        self.steps, self.flown, self._acc = [], 0.0, None
+
+    def close(self):
+        """The app is closing: what you flew since the last known point is kept."""
+        with self.book.lock:
+            self._finish(None)
+            self.start = self.at
+            self.book.save(True)
+
+    def cells(self, k: str) -> dict:
+        """The squares of one body, with the flight you're on now: it isn't in the book until it ends."""
+        with self.book.lock:
+            out = {c: list(v) for c, v in ((self.book.d.get(k) or {}).get("cells") or {}).items()}
+            if k == self.body_id:
+                for cell, s, t in self._track(None):
+                    c = out.setdefault(cell, [0, 0])
+                    c[0], c[1] = round(c[0] + s, 1), int(t // 86400)
+        return out
+
+    def _track(self, end) -> list[tuple]:
+        """The low part of the track since the last known point, as [(square, seconds, time)]."""
+        k, steps, start, flown = self.body_id, self.steps, self.start, self.flown
+        out: list[tuple] = []
+        if not k or not steps or not (start or end) or not self.on():
+            return out
         r, g = self.data.data["bodies"][k]["r"], self.grid(k)
 
         def put(p, s):
-            if s[2] and self.on():
-                self.book.add_time(k, cell_of(p, g), s[3], s[4])
+            if s[2]:
+                out.append((cell_of(p, g), s[3], s[4]))
         if start:
             pts, p = [], start
             for s in steps:
@@ -343,7 +366,7 @@ class Tracker:
                 for q, s in zip(pts, steps):
                     gone += s[0]
                     put(move(q, brg, off * (gone / flown if flown else 1), r), s)
-                return
+                return out
             gone = 0.0
             for q, s in zip(pts, steps):
                 gone += s[0]
@@ -351,7 +374,7 @@ class Tracker:
                     break
                 put(q, s)
             if not end:
-                return
+                return out
             near = max(0.0, flown - ALONE_KM)                # don't count a stretch from both ends
         else:
             near = 0.0
@@ -362,6 +385,7 @@ class Tracker:
             put(p, s)
             p = move(p, (s[1] + 180) % 360, s[0], r)
             left -= s[0]
+        return out
 
     # ---- what the page asks for
     def here(self) -> dict | None:
@@ -369,7 +393,8 @@ class Tracker:
         if not self.body_id:
             return None
         off = None if not self.at else round((0.1 if self.exact else self.slack) + 0.1 * self.flown)
-        return {"body": self.body_id, "at": [round(x, 3) for x in self.at] if self.at else None, "off": off, "place": self.place}
+        return {"body": self.body_id, "at": [round(x, 3) for x in self.at] if self.at else None, "off": off, "place": self.place,
+                "waiting": 0 if self.start else round(min(self.flown, ALONE_KM))}       # km flown that go on the map once you say where you are
 
     # ---- the way to a spot
     def jumps_near(self, k: str, at, n: int = 3) -> list[dict]:
@@ -423,6 +448,18 @@ class Tracker:
             self.book.save(True)
         return {"ok": True, "body": r["body"], "at": [round(x, 3) for x in r["at"]], "km": r["km"], "name": name}
 
+    def im_here(self, k: str, at, slack: int = 5) -> bool:
+        """The player picked where they are on the map: the game often names only the planet (all of Nyx I, 5.0)."""
+        if k not in self.data.data["bodies"]:
+            return False
+        with self.book.lock:
+            if self.body_id != k:
+                self.reset()
+                self.body_id = k
+            self._known((float(at[0]), float(at[1])), slack=slack)
+            self.book.save(True)
+        return True
+
     def visits(self, log_places) -> dict:
         """{body: {place id: [times, last]}} from the map and from every log you have ([(raw place id, times, last time)])."""
         out: dict = {}
@@ -443,10 +480,10 @@ class Tracker:
         for k, b in d["bodies"].items():
             open_ = [p for p in d["places"].get(k, []) if not p[5]]
             seen = visits.get(k, {})
-            cells = (self.book.d.get(k) or {}).get("cells") or {}
+            cells = self.cells(k)
             g = self.grid(k)
             out.append({"id": k, "n": b["n"], "s": b["s"], "p": b["p"], "k": b["k"], "places": len(open_), "seen": sum(1 for p in open_ if p[0] in seen),
-                        "pct": round(100 * len(cells) / sum(g[1]), 1), "hours": round(sum(c[0] for c in cells.values()) / 3600, 1)})
+                        "pct": round(100 * len(cells) / sum(g[1]), 1 if len(cells) * 100 >= sum(g[1]) else 2), "hours": round(sum(c[0] for c in cells.values()) / 3600, 1)})
         return out
 
     def detail(self, k: str, visits: dict, t: float) -> dict | None:
@@ -459,7 +496,7 @@ class Tracker:
         with self.book.lock:
             mine = json.loads(json.dumps(self.book.d.get(k) or {}))
         cells = [[*(round(x, 2) for x in cell_mid(c, g)), round(180 / g[0], 3), round(360 / g[1][int(c.split(".")[0])], 3), round(v[0]), v[1]]
-                 for c, v in (mine.get("cells") or {}).items()]
+                 for c, v in self.cells(k).items()]
         places = [{"id": p[0], "n": p[1], "k": p[2], "at": [p[3], p[4]], "x": (seen.get(p[0]) or [0])[0], "last": (seen.get(p[0]) or [0, 0])[1],
                    "sun": daylight(b, (p[3], p[4]), t)} for p in d["places"].get(k, []) if not p[5] or p[0] in seen]
         open_ids = {p[0] for p in d["places"].get(k, []) if not p[5]}

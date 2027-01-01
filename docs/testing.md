@@ -1,6 +1,6 @@
 # Testing
 
-> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> **Unofficial third-party app.** DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
 > Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
 > (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
 
@@ -31,14 +31,14 @@ from app.parsers import LineParser
 - **A throwaway copy:** set `LOCALAPPDATA` to a temp folder so it gets its own settings and data. It will take port 3971 if 3970 is in use.
 
 ### ⚠ Never start a second copy while the user's app is running
-Check `Get-Process SCDataLink, VerseLedger` first. If it's running, test with unit tests and replays only, or ask the user. This went wrong once:
+Check `Get-Process DataLink, SCDataLink, VerseLedger` first. If it's running, test with unit tests and replays only, or ask the user. This went wrong once:
 - **The FPS counter died.** A test copy's startup ran `end_trace_session()`, which killed the running copy's PresentMon ETW session, so the user's FPS counter stopped mid-game.
 - **The user's app was closed.** A window-automation test closed the user's control window.
 
 **Restarting the user's own app is fine, any time, even mid-game.** The owner live-tests every change, so after a build, restart it straight away without asking:
 - find its window **by process id**, never by title, because every copy has the same title;
 - close it with `WM_CLOSE`, so the window position and settings get saved;
-- start the new `dist\SCDataLink.exe`.
+- start the new `dist\DataLink.exe`.
 
 ## Testing screen reading (OCR) without the game
 Feed screenshots through the same functions the reader uses: crop the reader's region (`wallet.BAR`, `wallet.CENTER`) out of the screenshot with `wallet.region_of` and `wallet.crop`, then call `read_bar` / `read_center` with an `OcrReader`. Loading a PNG needs Pillow, which the app doesn't ship: install it into a scratch folder (`pip install --target <folder> pillow`) rather than the venv. Screenshots show the player's handle and balance, so they stay out of the repo; tests use the OCR text instead.

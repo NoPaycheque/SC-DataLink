@@ -1,6 +1,6 @@
 # Mining (app/mining.py)
 
-> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> **Unofficial third-party app.** DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
 > Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
 > (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
 
@@ -14,7 +14,7 @@ Most of the numbers come from game data, not from scans. The wiki has no table f
 
 ## For players
 - **Ping your radar** near a mining area. The number over a cluster is **base signature x number of rocks**:
-  3 titanium rocks (3,855 each) show **11,565**. SC DataLink reads that number off your screen and lists what it can
+  3 titanium rocks (3,855 each) show **11,565**. DataLink reads that number off your screen and lists what it can
   be **where you are**, with the odds, before you fly over:
   - "3 x Titanium (Ore), 100%" at CRU-L1;
   - 8,000 at CRU-L1 is **4 pieces of salvage debris** (2,000 each), not ore.
@@ -26,6 +26,9 @@ Most of the numbers come from game data, not from scans. The wiki has no table f
   material's share and quality) is read and kept, with where you were and the ping before it. "Rocks you scanned
   here" counts them per location.
 - **Cargo:** the CARGO panel of a mining ship's HUD (used / capacity, the ore in it).
+- **Ore finder:** pick an ore to see where it spawns. Add more (up to eight) to rank places for a session: *has* is how many of them
+  have rocks of their own there, *yours* how many of the rocks are mostly one of your ores (per kind of mining, and on Nyx I per
+  kind of ground). "A little" means it's only a few percent of other rocks.
 - Type any signature into the box on the tab to decode it without pinging.
 
 ## Group tally
@@ -55,12 +58,21 @@ group's records.
 - Without a group, the tally holds only your own mining.
 
 ## Where the data comes from
-- **The Star Citizen Wiki's game data** (api.star-citizen.wiki, made from the game files, versioned per build) has a
-  page per location with its resources: groups (Ship Mining, Vehicle Mining, FPS Mining, Salvage, Harvestables) with
-  their spawn odds, and per deposit the signature, cluster size, share and composition.
-- `tools/update_mining_data.py` reads every location's page (~240 pages, one at a time with a pause) and writes
-  `app/data/mining.json`:
-  `{game_version, built, source, locations: {slug: {name, type, parent, system, groups: [{group, p, deposits: [{name, sig, rarity, cls, cluster, cluster_p, p, comp: [{ore, pct, q, inst, res}]}]}]}}}`.
+- **The Star Citizen Wiki's extract of the game files** (github.com/StarCitizenWiki/scunpacked-data, per build) has every spawn table:
+  the odds of each kind of rock, each rock's share, its cluster sizes and what's in it. `tools/update_mining_data.py` turns those
+  into `app/data/mining.json`:
+  `{game_version, built, source, locations: {slug: {name, type, parent, system, belt?, groups: [{group, p, deposits: [{name, sig, rarity, cls, cluster, cluster_p, p, comp: [{ore, pct, q, inst, res}]}]}]}}}`.
+- **Which place uses which table** is written down in the tool (`PLACES`). The wiki's own pages aren't used any more: for 4.10.3
+  they put Yela's belt into Terminus and counted a cave's rocks up to eight times, and for 5.0 they have no spawns (2026-12-31).
+- **Checked against a second source:** every share is compared with StarOrg Tools' separate extract (github.com/voidput/starorg-lab).
+  The tool writes nothing when one differs, when a table is new or gone, or when shares don't add up to 100%. For 5.0 all 329 are the
+  same. scminer.rocks' 5.0 pages agree on Terminus, Yela, Aaron Halo and the Lagrange points looked at; they count wrecks as rocks,
+  so their numbers are lower where there's salvage (CRU-L4 gold: 10.2% there, 18% of the rocks you can mine).
+- **Not certain:** Nyx I's shares hold on one kind of ground, and which biome has which ground is the community's best guess. CIG's
+  notes say ship ore can now also appear on more kinds of ground there, which no table shows yet. Nothing here is counted in the
+  game: these are the files' odds.
+- **Belts and caves:** the 51 mining bases of Aaron Halo and the 86 of Pyro's deep space share one table each. `belt` marks them
+  and the ore finder lists the belt once. Which outposts have a cave isn't reliable, so caves are one place per system.
 - **Per patch:** run the tool, check the diff, commit and push to `main`. Players get it without a new release:
   the app fetches `app/data/mining.json` from GitHub (raw.githubusercontent.com) **at most once a day** and uses it
   if its `game_version` is newer than the one it shipped with. The copy is kept as `mining_data.json` in the data
@@ -70,11 +82,9 @@ group's records.
   effects load in near you: not every rock, and not where. The Mining tab's "Rocks seen near you" card counts them
   per type and notes where you were (your mining place / last quantum target, else the jurisdiction). In the owner's
   logs this is how Jaclium (near mission beacons in Crusader / Hurston) and Saldynium (near Daymar) showed up at all.
-- **Not in the data:** Carinite, Carinite (Pure), Jaclium, Saldynium and Sadaryx have no spawn table at all (the
-  wiki's commodity pages say "no location data available", checked for 4.10.3). They come from event caves and station
-  asteroids, not location spawns. `mining.SPECIAL_ORES` lists them by hand: where they're known to be (Hathor Align &
-  Mine caves on Daymar / Aberdeen; QV Breaker Station asteroids in Nyx's Keeger Belt) or "not known yet". The ore
-  finder shows them as a note row without odds. Once the data covers one, the data wins.
+- **Placed by hand:** Carinite, Carinite (Pure), Jaclium and Saldynium are only in the Hathor Align & Mine caves, and Sadaryx and one
+  large Savrilium geode are in the QV Breaker Stations (the 5.0 files' slot presets). `mining.SPECIAL_ORES` lists them, and the
+  ore finder shows them as a note row without odds.
 - Other community tools (Starvein, Prospector Index, Strata) show the same base values. Strata's data needs a site
   key; we don't use it.
 

@@ -70,7 +70,7 @@ FIGHT_EVENTS = ("vehicle_destroyed", "actor_dead", "actor_death")
 
 
 def about_me(ev: dict, name: str | None, geid: str | None) -> bool:
-    """Is this fight / death line about YOU? Since 0.19.4 SC DataLink only uses fights you were in - your ship
+    """Is this fight / death line about YOU? Since 0.19.4 DataLink only uses fights you were in - your ship
     destroyed, you destroying a ship, your own death. Other people's fights near you are information the game
     doesn't show you, so they're dropped (docs/terms-of-service.md). Other event types: always True."""
     t = ev.get("type")

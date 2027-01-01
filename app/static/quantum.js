@@ -124,7 +124,7 @@ async function qAsk(what) {
     : { do: "route", legs: qp.legs.filter((l) => l.to).map((l) => ({ to: l.to, left: l.left === "" ? null : l.left })) };
   const r = await qPost({ system: qp.system, start: qStart(), ship: qp.ship, ...body });
   if (turn !== qTurn) return;                                        // a newer question is on its way
-  qp.res = { ...(r || { error: "SC DataLink didn't answer." }), kind: what }; qp.sel = 0;
+  qp.res = { ...(r || { error: "DataLink didn't answer." }), kind: what }; qp.sel = 0;
   qp.picks = r && r.parts ? r.parts.map((p) => (p.ways.length ? 1 : 0)) : [];             // the first way around, where there is one
   drawResults(); drawMap();
 }
@@ -309,7 +309,7 @@ if (!PHONE) {
       const system = qp.system;
       qp.lanes = { busy: true }; drawQuantum();
       const r = await qPost({ do: "lanes", system });
-      if (qp.system === system) { qp.lanes = r || { error: "SC DataLink didn't answer." }; drawQuantum(); const d = $("#q-form details"); if (d) d.open = true; }
+      if (qp.system === system) { qp.lanes = r || { error: "DataLink didn't answer." }; drawQuantum(); const d = $("#q-form details"); if (d) d.open = true; }
     }
     if (k === "lane" || k === "laneall") {
       const L = qp.lanes.lanes, to = k === "lane" ? L[+b.dataset.i].to : b.dataset.to;

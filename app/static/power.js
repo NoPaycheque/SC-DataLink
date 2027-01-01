@@ -23,7 +23,7 @@ export function powerModel(ship, parts) {
   for (const [k, max] of Object.entries(P.own || {})) add(k, [{ min: k === "flight" || k === "radar" ? 1 : k === "life" ? (max > 3 ? 2 : 1) : max, max, steps: null }]);
   const want = of("gun").reduce((a, it) => a + (it.pw || 0), 0), pool = P.guns > 0 ? Math.min(want, P.guns) : want;
   if (pool > 0) add("guns", [{ min: 1, max: Math.ceil(pool - 0.05), steps: null }]);
-  return { gen: plantTotal(of("power")), groups: ORDER.filter((k) => groups[k]).map((k) => groups[k]), want, pool, spare: shields.length - live.length };
+  return { plants: of("power"), gunEm: of("gun").reduce((a, it) => a + (it.em || 0), 0), gen: plantTotal(of("power")), groups: ORDER.filter((k) => groups[k]).map((k) => groups[k]), want, pool, spare: shields.length - live.length };
 }
 
 // n segments shared inside a group: switch on as many parts as possible at their minimum, then fill them evenly.
@@ -70,6 +70,21 @@ export function effects(m, pips) {
   r.need += r.used;                                     // the power plant needs as much cooling as it's asked for power
   if (by.guns) r.guns = Math.min(1, (pips.guns || 0) / (m.want || 1));
   return r;
+}
+
+// What the ship gives off with this split: IR (heat: the coolers', by how hard they work) and EM (every powered part, and the
+// power plant by the segments in use). The armour lets through its own share. This is the wiki's sum, with the real split.
+export function signature(ship, m, pips, used = total(pips)) {
+  const [irm, emm] = ship.sm || [1, 1], e = effects(m, pips), by = Object.fromEntries(m.groups.map((g) => [g.k, g]));
+  let em = ship.oem || 0, ir = 0, full = 0;
+  for (const k of ["shield", "cooler", "radar", "qd"]) {
+    const g = by[k]; if (!g) continue;
+    const got = share(g, pips[k] || 0);
+    g.units.forEach((u, i) => { if (u.it) em += (u.it.em || 0) * output(u, got[i]); if (k === "cooler") { ir += u.it.ir || 0; full += u.it.cool || 0; } });
+  }
+  if (pips.guns) em += m.gunEm * Math.min(1, pips.guns / (m.want || 1));
+  if (m.gen) em += used * m.plants.reduce((a, p) => a + (p.em || 0), 0) / m.gen;
+  return { em: em * emm, ir: full ? ir * ((e.need - e.used + used) / full) * irm : 0, emMul: emm, irMul: irm };
 }
 
 export const PRESETS = {

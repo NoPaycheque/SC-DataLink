@@ -1,6 +1,6 @@
 # Game telemetry (Star Citizen 5.0+)
 
-> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> **Unofficial third-party app.** DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
 > Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
 > (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
 
@@ -17,7 +17,7 @@ SDK source and schema: [github.com/cig-oss/starcitizen-sdk](https://github.com/c
 2. **Game Telemetry Passphrase** copies the passphrase. The player pastes it into Settings > General > Game telemetry.
 
 The same switches exist as cvars (`server.game.telemetry.enabled`, `server.game.telemetry.passphrase`,
-`server.game.telemetry.debug.displayinfo`, `grpc.client.server.port`). SC DataLink doesn't set them: the player does,
+`server.game.telemetry.debug.displayinfo`, `grpc.client.server.port`). DataLink doesn't set them: the player does,
 in the game.
 
 ## Protocol (schema `sc.game.telemetry.v1`, SDK sc-5.0.4)
@@ -28,7 +28,7 @@ in the game.
   - `RESOURCE_EXHAUSTED`: a burst of wrong passphrases; every call fails for up to a second.
   - `UNAVAILABLE`: the game isn't running / serving, or has no passphrase yet.
 - **RPCs:** `TelemetryStream` (server streaming, ~20 frames a second), `ListTriggerableActions` and `TriggerGameAction`.
-  SC DataLink streams with `TelemetryStream`. The Ship tab's **Controls** (off by default) use
+  DataLink streams with `TelemetryStream`. The Ship tab's **Controls** (off by default) use
   `ListTriggerableActions` and `TriggerGameAction`, one action per click (see below).
 - **Actions** need the game's switch **Game Telemetry Actions** (`server.game.telemetry.trigger.actions.enabled`, off
   by default). The game accepts only the actions `ListTriggerableActions` returns (they depend on the seat), refuses
@@ -42,7 +42,7 @@ in the game.
 - **Compatibility:** CIG promises none between patches. After a patch, refresh the schema
   (`tools/update_telemetry_proto.py <unpacked SDK>`, see `app/sctelemetry/README.md`) and run `tests/test_telemetry.py`.
 
-## What SC DataLink does with it
+## What DataLink does with it
 | Use | Where |
 |---|---|
 | The **Live from the game** card on Overview: ship (hull, shields, master mode), quantum travel (state, destination, ETA), fuel and speed, warning lights, your health, oxygen, location, jurisdiction, CrimeStat, tracked contract, balance, FPS / ping / server FPS / shard name | `TelemetryClient.info()` -> snapshot `telemetry`, and the small `tm` SSE message (at most twice a second) |
@@ -92,13 +92,13 @@ telemetry features (0.20.0+) were released. A rule-by-rule table is in
   - send **one action per click**: no presets that fire several actions, no holding, no repeating, no timers;
   - are reached only from the dashboard's click (`POST /api/game_action` -> `Companion.game_action` ->
     `GameActions.press`); the telemetry only picks which buttons are on screen and which are lit;
-  - send only what the game lists, and are off until the player turns them on in the game **and** in SC DataLink;
+  - send only what the game lists, and are off until the player turns them on in the game **and** in DataLink;
   - drop clicks closer than 0.15 s.
   `tests/test_tos_compliance.py` checks all of this. Saving an OBS clip isn't a game action.
 - **A phone or tablet** (`app/phone.py`) is allowed because the terms continue "...and connected local peripherals
   unless the documentation expressly permits a specific transfer and the player enables it", and the game's own docs
   permit other devices on a trusted network (*Local Services Access = External*: "Use this setting only on a network
-  that you trust"). SC DataLink keeps the game on Local Only and does it tighter:
+  that you trust"). DataLink keeps the game on Local Only and does it tighter:
   - off by default (`phone_access`); then it listens on the PC's **private** address only (10.x, 172.16-31.x,
     192.168.x; never a public one, never every address);
   - a phone must be **paired** with a one-time QR code (5 minutes, once). It gets its own key (an HttpOnly cookie);

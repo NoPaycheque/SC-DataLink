@@ -1,6 +1,6 @@
 # The game's USER.cfg (app/usercfg.py)
 
-> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> **Unofficial third-party app.** DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
 > Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
 > (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
 
@@ -8,7 +8,7 @@ Settings → **Game settings** (its own sub-tab) writes a few console variables 
 
 ## How the game treats the file
 - **Where:** `<install>/USER.cfg`, next to `Game.log` (e.g. `LIVE/USER.cfg`). Each install (LIVE, PTU) has its own;
-  the card edits the one SC DataLink follows.
+  the card edits the one DataLink follows.
 - **When:** the game reads it once, when it starts. Changes apply at the next launch.
 - **What it accepts:** only variables CIG whitelists. Everything else is refused, and the game logs each refusal
   near the start of `Game.log` (real 4.10 line):
@@ -17,7 +17,7 @@ Settings → **Game settings** (its own sub-tab) writes a few console variables 
 - **Launcher options don't belong here.** Lines like `-high`, `-useAllCores` are command-line options, and the game
   logs `Legacy Arguments Used ... in user.cfg`. The card points them out and leaves them alone.
 
-## What SC DataLink does
+## What DataLink does
 - **Its own block only:** it writes between two marker lines at the end (`BEGIN` / `END`). Everything else in the
   file is the player's and is kept byte for byte; a variable from the list that the player's own lines set too is
   flagged on the card (the later line wins).
@@ -61,4 +61,4 @@ the same. "Ignored by the game" is certain.
 To add a catalogue entry: a dict in `CVARS` (cat, name, label, kind, its range or options, src, help).
 
 Is it allowed? `USER.cfg` is the game's own, long-standing way to set these; CIG's whitelist decides what applies.
-SC DataLink only edits the text file while the game isn't reading it - nothing touches the running game.
+DataLink only edits the text file while the game isn't reading it - nothing touches the running game.

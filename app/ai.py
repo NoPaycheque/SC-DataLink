@@ -1,7 +1,7 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """The optional AI helper (the dashboard's Ask tab): a small language model that runs in the browser on this PC's
-graphics card (WebLLM, WebGPU), answering from SC DataLink's own help pages and this session's numbers.
+graphics card (WebLLM, WebGPU), answering from DataLink's own help pages and this session's numbers.
 
 - **Opt-in download.** Nothing is downloaded until the player clicks Download. The model's files come from the exact
   revisions pinned in app/data/ai_models.json (tools/update_ai_models.py), from Hugging Face (mlc-ai) and the WebLLM
@@ -41,7 +41,7 @@ HELP_DOCS = ("README.md", "docs/planets.md", "docs/standing.md", "docs/settings-
 BRIEF_CHARS = 4500          # the notes for one question: a short read keeps answers quick, with room for the answer
 CHUNK_CHARS = 700
 RESUME_FROM = 200_000_000     # files from this size on carry on after a dropped connection
-UA = {"User-Agent": "SC-DataLink"}
+UA = {"User-Agent": "DataLink"}
 
 
 def load_manifest(path: Path = MANIFEST_PATH) -> dict:
@@ -390,8 +390,9 @@ def mining_facts(q: str, mining_data, limit: int = 5) -> list[str]:
             rows = mining_data.find_ore(ore, g, limit)
             if not rows:
                 continue
-            if rows[0].get("note"):
-                out.append(f"{ore} ({g}): {rows[0]['name']}")
+            out += [f"{ore} ({g}): {r['name']}" for r in rows if r.get("note")]
+            rows = [r for r in rows if not r.get("note")]
+            if not rows:
                 continue
             places = "; ".join(f"{r['name']} ({r['system']}, {r['main']}% of rocks mostly {key}, best quality "
                                f"{r['q']})" for r in rows[:limit])
@@ -401,9 +402,9 @@ def mining_facts(q: str, mining_data, limit: int = 5) -> list[str]:
     return out
 
 
-SYSTEM = ("You are the helper inside SC DataLink, an unofficial companion app for the game Star Citizen. Answer in "
+SYSTEM = ("You are the helper inside DataLink, an unofficial companion app for the game Star Citizen. Answer in "
           "1 to 3 short sentences using only the notes you are given. If the notes don't answer the question, say "
-          "\"I don't know\" and name the tab in SC DataLink to look at. Never make up tabs, buttons, keys, places or "
+          "\"I don't know\" and name the tab in DataLink to look at. Never make up tabs, buttons, keys, places or "
           "numbers.")
 
 
@@ -424,7 +425,7 @@ def build_brief(q: str, snap: dict, tele: dict | None = None, sections: list | N
     budget, cap = (BRIEF_CHARS_SHORT, 900) if short else (BRIEF_CHARS, 2000)
     parts, used, size = [], [], 0
     if ore:
-        parts.append(("SC DataLink's mining data (from the game's spawn tables):\n- " + "\n- ".join(ore))[:cap])
+        parts.append(("DataLink's mining data (from the game's spawn tables):\n- " + "\n- ".join(ore))[:cap])
         used.append({"page": "mining data", "title": "Mining tab, ore finder"})
     if facts:
         parts.append(("The player's session so far:\n- " + "\n- ".join(facts))[:cap])

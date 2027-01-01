@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """Pin the optional AI pack's model files: writes app/data/ai_models.json (exact revisions, sizes and SHA-256 of
 every file), which app/ai.py downloads from and checks against. Run it when changing models or the WebLLM version.
@@ -32,7 +32,7 @@ MODELS = [
 ]
 # The files WebLLM reads (tokenizer.json, not vocab/merges; tensor-cache.json, not the older ndarray-cache.json).
 WANT = ("mlc-chat-config.json", "tokenizer.json", "tensor-cache.json")
-UA = {"User-Agent": "SC-DataLink-tools"}
+UA = {"User-Agent": "DataLink-tools"}
 
 
 def _get(url: str) -> bytes:

@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """Rebuild app/data/ships.json from the Star Citizen Wiki's game data (api.star-citizen.wiki). Run once per patch:
 
@@ -27,7 +27,7 @@ from pathlib import Path
 
 API = "https://api.star-citizen.wiki/api/v2"
 OUT = Path(__file__).resolve().parent.parent / "app" / "data" / "ships.json"
-UA = "SC-DataLink ship data builder (https://github.com/NoPaycheque/SC-DataLink)"
+UA = "DataLink ship data builder (https://github.com/NoPaycheque/DataLink)"
 PAUSE = 0.6
 # The wiki's item type -> our slot kind.
 ITEM_TYPES = {"WeaponGun": "gun", "Missile": "missile", "MissileLauncher": "rack", "Shield": "shield",
@@ -130,6 +130,14 @@ def item_record(it: dict) -> dict | None:
     if pw and kind != "power":
         rec["pw"] = pw[1]               # segments at full power
         rec["pr"] = pw
+    if kind not in ("rack", "missile"):        # what it gives off at full power: EM, and a cooler's IR (heat)
+        em = it.get("emission") or {}
+        rec.update({k: round(em[f]) for k, f in (("em", "em_max"), ("ir", "ir")) if em.get(f)})
+    if it.get("type") in COMPONENTS:           # the part itself: health, distortion it takes before it shuts down, share of damage it takes
+        du, rs = it.get("durability") or {}, (it.get("durability") or {}).get("resistance") or {}
+        rec.update({"php": r1(du.get("health"), 0), "emp": r1((it.get("distortion") or {}).get("max"), 0)})
+        if rs:
+            rec["take"] = [rs.get("physical"), rs.get("energy"), rs.get("distortion")]
     if kind == "gun":
         vw = it.get("vehicle_weapon") or {}
         mode = (vw.get("modes") or [{}])[0]
@@ -151,7 +159,8 @@ def item_record(it: dict) -> dict | None:
         tl = m.get("target_lock") or {}
         rec.update({"dmg": r1(m.get("damage_total"), 0), "sig": m.get("signal_type") or "",
                     "lock": r1(m.get("lock_time") or tl.get("time")), "spd": r1(m.get("speed"), 0),
-                    "rng": r1(m.get("lock_range_max") or tl.get("range_max"), 0)})
+                    "rng": r1(m.get("lock_range_max") or tl.get("range_max"), 0),
+                    "rmin": r1(m.get("lock_range_min"), 0), "ang": r1(m.get("lock_angle"), 0), "arm": r1((m.get("delays") or {}).get("arm_time"), 2)})
     elif kind == "rack":
         mr = it.get("missile_rack") or {}
         rec.update({"mc": mr.get("missile_count") or it.get("max_missiles") or 0,
@@ -161,6 +170,13 @@ def item_record(it: dict) -> dict | None:
         rd = sh.get("regen_delay") or {}
         rec.update({"hp": r1(sh.get("max_health"), 0), "regen": r1(sh.get("regen_rate"), 0),
                     "delay": r1(rd.get("damage")), "down": r1(rd.get("downed"))})
+        rs = sh.get("resistance") or {}
+        if rs:                                 # [least, most] share of each damage type the shield shrugs off
+            rec["sres"] = [[(rs.get(t) or {}).get("min"), (rs.get(t) or {}).get("max")] for t in ("physical", "energy", "distortion")]
+    elif kind == "radar":
+        ra = it.get("radar") or {}
+        aim, sn = ra.get("aim_assist") or {}, ra.get("sensitivity") or {}
+        rec.update({"aim": r1(aim.get("distance_max_assignment"), 0), "sens": [sn.get("infrared"), sn.get("electromagnetic"), sn.get("cross_section")]})
     elif kind == "power":
         rec["gen"] = r1((it.get("power_plant") or {}).get("power_segment_generation"))
     elif kind == "cooler":
@@ -275,6 +291,9 @@ def ship_record(v: dict) -> dict:
         rec["arm"] = [round(ar["health"]), ar.get("damage_physical"), ar.get("damage_energy"), ar.get("damage_distortion")]
     if em.get("ir") or em.get("em_max"):
         rec["sig"] = [em.get("ir"), em.get("em_idle"), em.get("em_max")]
+        rec["sm"] = [ar.get("signal_infrared") or 1, ar.get("signal_electromagnetic") or 1]      # the armour's share of it that gets out
+        fixed = {k: n for k, n in ((v.get("signature") or {}).get("em_groups_shields") or {}).items() if k not in ("PowerPlant", "WeaponGun", *COMPONENTS)}
+        rec["oem"] = round(sum(fixed.values()) / rec["sm"][1])      # EM of parts the builder doesn't change (life support)
     vital = [x.get("HP") for x in (v.get("damage_limits") or {}).get("before_destruction") or [] if x.get("HP")]
     if vital:
         rec["body"] = min(vital)            # the part whose loss destroys the ship ("hp" is every part together)

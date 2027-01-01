@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """A small text HUD over the game: hull, height, jump, vitals, timers (docs/fps-and-overlay.md). Off by default.
 
@@ -154,7 +154,7 @@ class Hud:
     def _build(self):
         t = tk.Toplevel(self.root)
         t.withdraw()
-        t.title("SC DataLink HUD")
+        t.title("DataLink HUD")
         t.overrideredirect(True)
         t.configure(bg=KEY)
         t.attributes("-topmost", True, "-transparentcolor", KEY)

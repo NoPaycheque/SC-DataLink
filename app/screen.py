@@ -19,7 +19,7 @@ from pathlib import Path
 
 from .osinfo import IS_WINDOWS
 
-log = logging.getLogger("scdatalink.screen")
+log = logging.getLogger("datalink.screen")
 
 try:
     import mss

@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """The voice studio (docs/ship-voice.md): describe a voice in words, write what it says for each action, and render it to
 sound files ahead of time. In flight the app only plays files; no model runs.

@@ -1,5 +1,5 @@
 @echo off
-REM Builds dist\SCDataLink.exe (single file, no console window).
+REM Builds dist\DataLink.exe (single file, no console window).
 cd /d "%~dp0"
 if not exist .venv\Scripts\python.exe (
   python -m venv .venv || exit /b 1
@@ -13,8 +13,8 @@ REM Don't let pip replace it with the stock wheel: only install PyInstaller if i
 .venv\Scripts\python.exe -m unittest discover -s tests -t . || exit /b 1
 .venv\Scripts\python.exe "%~dp0tools\version_info.py" || exit /b 1
 .venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onefile --windowed ^
-  --name SCDataLink ^
-  --icon branding\sc-datalink.ico ^
+  --name DataLink ^
+  --icon branding\datalink.ico ^
   --version-file build\version_info.txt ^
   --add-data "app\static;app\static" ^
   --add-data "app\data;app\data" ^
@@ -37,4 +37,4 @@ REM Don't let pip replace it with the stock wheel: only install PyInstaller if i
   --collect-all winrt ^
   run.py || exit /b 1
 echo.
-echo Built: %~dp0dist\SCDataLink.exe
+echo Built: %~dp0dist\DataLink.exe

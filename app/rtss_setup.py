@@ -4,7 +4,7 @@ RTSS draws inside the game's own frames, so - unlike any window on top of a bord
 make Windows composite the game (measured: a window overlay added ~6-7 ms present->display latency and
 about 2x less even frame pacing in a busy Star Citizen scene; RTSS avoids that).
 
-RTSS is freeware by Unwinder (Guru3D). SC DataLink does NOT redistribute it: it installs and updates it
+RTSS is freeware by Unwinder (Guru3D). DataLink does NOT redistribute it: it installs and updates it
 from Microsoft's winget catalogue (package Guru3D.RTSS - official Guru3D mirror, installer hash pinned by
 winget), and only after the user agreed.
 """
@@ -18,7 +18,7 @@ import threading
 import time
 from pathlib import Path
 
-log = logging.getLogger("scdatalink.rtss")
+log = logging.getLogger("datalink.rtss")
 
 WINGET_ID = "Guru3D.RTSS"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -147,7 +147,7 @@ class RtssManager:
             return False
 
     def stop(self, game_running: bool = False) -> int:
-        """End RivaTuner (and its hook loader and encoder) when SC DataLink closes, so nothing is left running -
+        """End RivaTuner (and its hook loader and encoder) when DataLink closes, so nothing is left running -
         but NEVER while Star Citizen runs. RTSS's hooks live inside the game: ending RTSS by force crashed a
         player's game (0.17.6), and even the gentle close below froze the owner's game (0.17.8, 2026-12-13; Windows
         closed it as "stopped interacting"). Mid-game it is left running; the next close

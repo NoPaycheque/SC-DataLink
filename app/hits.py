@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """What's hitting you, and from where, read from your own ship's hull and shields (telemetry, Star Citizen 5.0+).
 Also the clues for the death card. Display only: nothing here sends anything to the game or anywhere else.

@@ -35,7 +35,7 @@ function drawPlanets() {
     : !pl.live ? "Waiting for the game. This needs its telemetry (Settings &gt; General &gt; Game telemetry)."
       : pl.now_on !== b.id ? (pl.now_on ? `You're at ${esc((B.find((x) => x.id === pl.now_on) || {}).n)} now. <button class="small-btn" data-pl="go">Show it</button>` : "You're in space.")
         : h && h.at ? `You're here, give or take ${kmT(h.off)}. ${h.off > 40 ? "Fly over a named place, or paste your location, to set it right." : ""}`
-          : "You're here, but the app doesn't know where yet. It will at the next named place, or when you paste your location.");
+          : `<b>The app doesn't know where on ${esc(b.n)} you are, so nothing is being filled in.</b> The game often names only the planet. Pick the closest place (or any spot, with the <b>Note</b> tool) and press <b>I'm here</b>, or paste your location.${h && h.waiting >= 1 ? ` Your last ${kmT(h.waiting)} of flying will be added.` : ""}`);
   html("#pl-tiles", [tile("Places visited", `${row.seen} of ${row.places}`, b.places.some((p) => p.x) ? "that the starmap shows" : "none yet"),
     b.gas ? tile("Ground seen", "-", "no ground here") : tile("Ground seen", `${row.pct}%`, `${row.hours} h flown low`),
     b.here_sun ? tile("Where you are", b.here_sun.clock, sunT(b.here_sun)) : b.sun ? tile("One day", `${b.rot} h`, "from noon to noon") : tile("Day and night", "?", "nobody has measured this one yet")].join(""));
@@ -128,8 +128,8 @@ function drawPlMap() {
     ${b.sun ? `<path class="pl-night" d="${plNight(b.sun)}"/>` : ""}${reg}${gaps}${way}${dots}${notes}${you}${plSpot ? `<circle class="pl-pick" cx="${plSpot[1]}" cy="${-plSpot[0]}" r="${1.6 * k}"/>` : ""}</svg>`);
   const s = b.places.find((p) => p.id === plSel);
   if (plSpot && $("#pl-noteform")) return;                 // you're typing a note: leave the box alone
-  html("#pl-sel", s ? `<b>${esc(s.n)}</b> <span class="muted">${esc(PL_KIND[s.k] || s.k)}</span> · ${s.x ? `visited ${s.x} time${s.x > 1 ? "s" : ""}, last ${dLocal(s.last * 1000)}` : "not visited"}${s.sun ? ` · ${s.sun.clock} there, ${sunT(s.sun)}` : ""}${me ? ` · ${kmT(plKm(me, s.at))} away` : ""}${s.qt ? "" : " · not on your starmap"}${s.jump && !s.qt ? ` · closest jump: ${esc(s.jump.n)}, ${kmT(s.jump.km)} off` : ""} <button class="small-btn primary" data-pl="goplace">Take me there</button>`
-    : plSpot ? `<form class="row" id="pl-noteform"><label class="grow">Note here <input type="text" id="pl-notetext" maxlength="120" placeholder="copper everywhere, landing is flat"></label><button class="primary small-btn">Save</button><button type="button" class="small-btn" data-pl="gospot">Take me there</button><button type="button" class="small-btn ghost" data-pl="nonote">Cancel</button></form>` : `<span class="muted">${plTool === "note" ? "Click the spot your note is about." : "Drag to move, scroll to zoom, click a place to pick it."} Bright squares: ground you've flown over low. Filled dots: places you've been. Numbered circles: the emptiest areas.</span>`);
+  html("#pl-sel", s ? `<b>${esc(s.n)}</b> <span class="muted">${esc(PL_KIND[s.k] || s.k)}</span> · ${s.x ? `visited ${s.x} time${s.x > 1 ? "s" : ""}, last ${dLocal(s.last * 1000)}` : "not visited"}${s.sun ? ` · ${s.sun.clock} there, ${sunT(s.sun)}` : ""}${me ? ` · ${kmT(plKm(me, s.at))} away` : ""}${s.qt ? "" : " · not on your starmap"}${s.jump && !s.qt ? ` · closest jump: ${esc(s.jump.n)}, ${kmT(s.jump.km)} off` : ""} <button class="small-btn primary" data-pl="goplace">Take me there</button>${pl.live && pl.now_on === b.id ? ` <button class="small-btn" data-pl="hereplace">I'm here</button>` : ""}`
+    : plSpot ? `<form class="row" id="pl-noteform"><label class="grow">Note here <input type="text" id="pl-notetext" maxlength="120" placeholder="copper everywhere, landing is flat"></label><button class="primary small-btn">Save</button><button type="button" class="small-btn" data-pl="gospot">Take me there</button>${pl.live && pl.now_on === b.id ? `<button type="button" class="small-btn" data-pl="herespot">I'm here</button>` : ""}<button type="button" class="small-btn ghost" data-pl="nonote">Cancel</button></form>` : `<span class="muted">${plTool === "note" ? "Click the spot your note is about, or where you are." : "Drag to move, scroll to zoom, click a place to pick it."} Bright squares: ground you've flown over low. Filled dots: places you've been. Numbered circles: the emptiest areas.</span>`);
 }
 function plZoom(f, x, y) {
   const V = plv.box, w = Math.max(6, Math.min(360, V[2] * f)), h = w / 2, cx = x ?? V[0] + V[2] / 2, cy = y ?? V[1] + V[3] / 2;
@@ -201,6 +201,11 @@ if (!PHONE) {
     if (k === "fit") { plv.box = null; drawPlMap(); return; }
     if (k === "goplace") { plGo({ id: plSel }); return; }
     if (k === "gospot") { plGo({ lat: plSpot[0], lon: plSpot[1], text: $("#pl-notetext").value }); return; }
+    if (k === "hereplace" || k === "herespot") {
+      const r = await post("/api/planets", { do: "here", body: pl.body.id, ...(k === "hereplace" ? { id: plSel } : { lat: plSpot[0], lon: plSpot[1] }) });
+      if (!r || !r.ok) { toast((r && r.error) || "That didn't work", "warn"); return; }
+      toast("Got it. The map fills in from here", "good"); plSpot = null; plSetTool("move"); loadPlanets(); return;
+    }
     if (k === "gstop") { await post("/api/planets", { do: "stop" }); plg = null; if (pl) pl.guide = null; drawPlGuide(); return; }
     if (k === "nonote") { plSetTool("move"); return; }
     if (t.closest("[data-pltool]")) { plSetTool(t.closest("[data-pltool]").dataset.pltool); return; }

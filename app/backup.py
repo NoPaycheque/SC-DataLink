@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """Everything you set up, in one file (docs/settings-and-data.md#backup): settings, voices, looks, builds, maps and notes.
 
@@ -29,7 +29,7 @@ MAX_FILE, MAX_ALL = 60_000_000, 3_000_000_000
 
 def make(root: Path, folder: Path) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
-    out = folder / f"SCDataLink-backup-{time.strftime('%Y-%m-%d-%H%M%S')}.zip"
+    out = folder / f"DataLink-backup-{time.strftime('%Y-%m-%d-%H%M%S')}.zip"
     tmp = out.with_suffix(".tmp")
     names = []
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
@@ -49,7 +49,7 @@ def make(root: Path, folder: Path) -> Path:
                 if p.is_file() and rx.fullmatch(rel):
                     z.write(p, f"{tree}/{rel}", zipfile.ZIP_STORED if p.suffix == ".wav" else None)
                     names.append(f"{tree}/{rel}")
-        z.writestr("backup.json", json.dumps({"app": "SC DataLink", "version": __version__, "made": int(time.time()), "files": len(names)}))
+        z.writestr("backup.json", json.dumps({"app": "DataLink", "version": __version__, "made": int(time.time()), "files": len(names)}))
     os.replace(tmp, out)
     return out
 
@@ -62,8 +62,8 @@ def look(path: Path) -> dict:
     """What's in a backup, before anything is changed."""
     with zipfile.ZipFile(path) as z:
         info = json.loads(z.read("backup.json"))
-        if info.get("app") != "SC DataLink":
-            raise ValueError("not an SC DataLink backup")
+        if info.get("app") not in ("DataLink", "SC DataLink"):       # the second: backups from before the rename
+            raise ValueError("not a DataLink backup")
         good = [i for i in z.infolist() if _ok(i.filename) and i.file_size <= MAX_FILE]
         if sum(i.file_size for i in good) > MAX_ALL:
             raise ValueError("too big")

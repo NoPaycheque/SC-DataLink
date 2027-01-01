@@ -104,12 +104,21 @@ class UserCfgTests(unittest.TestCase):
         self.assertNotIn(U.CUSTOM, self.text())
 
     def test_older_marker_wording_still_found(self):
-        old = (PLAYER_FILE + "\n; ---- SC DataLink start (edit in its dashboard: Settings > Performance) ----\n"
+        old = (PLAYER_FILE + "\n; ---- DataLink start (edit in its dashboard: Settings > Performance) ----\n"
                "sys_MaxFPS = 90\n" + U.END + "\n")
         (self.dir / "USER.cfg").write_text(old, encoding="utf-8")
         self.cfg.save(self.install, {"sys_MaxFPS": 100})
-        self.assertEqual(self.text().count("SC DataLink start"), 1)
+        self.assertEqual(self.text().count("DataLink start"), 1)
         self.assertIn("sys_MaxFPS = 100", self.text())
+
+    def test_a_block_from_before_the_rename_is_taken_over(self):
+        old = (PLAYER_FILE + "\n; ---- SC DataLink start (edit in its dashboard: Settings > Game settings) ----\n"
+               "sys_MaxFPS = 90\n; ---- SC DataLink end ----\n")
+        (self.dir / "USER.cfg").write_text(old, encoding="utf-8")
+        self.assertEqual(U.split(old)[1], {"sys_MaxFPS": "90"})
+        self.cfg.save(self.install, {"sys_MaxFPS": 100})
+        self.assertNotIn("SC DataLink", self.text())
+        self.assertEqual((self.text().count("DataLink start"), self.text().count("sys_MaxFPS")), (1, 1))
 
     def test_finds_the_file_whatever_its_case(self):
         os.rename(self.dir / "USER.cfg", self.dir / "user.cfg")

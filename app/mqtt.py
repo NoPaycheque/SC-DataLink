@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """Readings for home cockpits and smart lights: publishes the live telemetry to an MQTT broker (docs/hardware.md).
 
@@ -104,7 +104,7 @@ class MqttPublisher(threading.Thread):
 
     def _session(self, host: str, c: dict):
         with socket.create_connection((host, int(c["port"] or 1883)), timeout=5) as s:
-            s.sendall(connect_packet("sc-datalink", c.get("user") or "", c.get("password") or ""))
+            s.sendall(connect_packet("datalink", c.get("user") or "", c.get("password") or ""))
             ack = s.recv(4)
             if len(ack) < 4 or ack[0] != 0x20 or ack[3] != 0:
                 raise ValueError("refused")

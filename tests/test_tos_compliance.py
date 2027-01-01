@@ -261,7 +261,7 @@ class GameTelemetryTerms(unittest.TestCase):
 
     def test_phone_only_on_a_private_address(self):
         # CIG: telemetry stays on the player's devices. The game's docs allow other devices on a trusted network
-        # (Local Services Access = External); SC DataLink's phone access is the player's own paired phone, on a
+        # (Local Services Access = External); DataLink's phone access is the player's own paired phone, on a
         # private address only, and gets the Ship tab only (tests/test_phone.py checks the routes).
         from unittest import mock
         from app import phone
@@ -296,7 +296,7 @@ class IndependenceNoticeTests(unittest.TestCase):
         sdk = self.ROOT / "app" / "sctelemetry"
         self.assertTrue((sdk / "LICENSE").read_text(encoding="utf-8").startswith("Star Citizen Developer Terms and Licence"))
         self.assertIn("This product includes software developed by Cloud Imperium Games.", (sdk / "NOTICE").read_text(encoding="utf-8"))
-        self.assertIn("('app/sctelemetry', 'app/sctelemetry')", (self.ROOT / "SCDataLink.spec").read_text(encoding="utf-8"))
+        self.assertIn("('app/sctelemetry', 'app/sctelemetry')", (self.ROOT / "DataLink.spec").read_text(encoding="utf-8"))
         from app.server import LICENSE_FILES
         for name, parts in LICENSE_FILES.items():
             self.assertTrue(self.ROOT.joinpath(*parts).is_file(), name)

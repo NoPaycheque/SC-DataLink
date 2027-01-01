@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """Mining: what a scan signature means, what spawns where, and what you scanned (docs/mining.md).
 
@@ -30,7 +30,7 @@ from .wallet import crop, now_iso, prep, region_of
 
 log = logging.getLogger(__name__)
 
-DATA_URL = "https://raw.githubusercontent.com/NoPaycheque/SC-DataLink/main/app/data/mining.json"
+DATA_URL = "https://raw.githubusercontent.com/NoPaycheque/DataLink/main/app/data/mining.json"
 REFRESH_S = 24 * 3600
 MAX_COUNT = 32          # the most rocks / pieces one signature is decoded into
 
@@ -68,7 +68,7 @@ class MiningData:
 
     @staticmethod
     def _key(d: dict) -> tuple:
-        return (str(d.get("game_version") or ""), str(d.get("built") or ""))
+        return (tuple(int(n) for n in re.findall(r"\d+", str(d.get("game_version") or ""))), str(d.get("built") or ""))      # 4.10 is newer than 4.9
 
     def _index(self):
         self.locations: dict = self.data.get("locations", {})
@@ -101,7 +101,7 @@ class MiningData:
         try:
             if self.cache.exists() and time.time() - self.cache.stat().st_mtime < REFRESH_S:
                 return False
-            req = urllib.request.Request(DATA_URL, headers={"User-Agent": "SC-DataLink"})
+            req = urllib.request.Request(DATA_URL, headers={"User-Agent": "DataLink"})
             with urllib.request.urlopen(req, timeout=20) as r:
                 raw = r.read()
             d = json.loads(raw.decode("utf-8"))
@@ -241,69 +241,117 @@ class MiningData:
                     out.setdefault(g, set()).add(ore)
         return {k: sorted(out[k]) for k in FINDER_GROUPS if k in out}
 
-    def find_ore(self, ore: str, group: str | None = None, limit: int = 40) -> list[dict]:
+    def find_ore(self, ore: str, group: str | None = None, limit: int = 120) -> list[dict]:
         """Where to go for an ore, best first: [{slug, name, system, type, parent, group, main, any, q, rocks}].
         main = % of that kind's rocks there that are mostly this ore (e.g. a Quantainium rock), any = % of rocks
         with at least some of it, q = the best quality it can have there, rocks = the deposits it's in,
         share = % of all signatures there that are this kind (ties go to the place with more of them).
-        group: "Ship Mining", "Vehicle Mining" (ROC) or "FPS Mining" - None for all three."""
+        group: "Ship Mining", "Vehicle Mining" (ROC) or "FPS Mining" - None for all three.
+        A belt is one row, however many bases are in it (they filled the list and pushed real places off the end)."""
         want = _norm(ore)
         rows = []
+        inside = Counter(loc["belt"] for loc in self.locations.values() if loc.get("belt"))
         for slug, loc in self.locations.items():
+            if loc.get("belt") in self.locations:
+                continue
             for g in loc.get("groups", []):
                 if g["group"] not in FINDER_GROUPS or (group and g["group"] != group):
                     continue
-                main = anyp = 0.0
-                q, rocks, ground = 0, [], []
-                for d in g.get("deposits", []):
-                    comp = [c for c in d.get("comp", []) if _norm(c.get("ore")) == want]
-                    if not comp:
-                        continue
-                    p = d.get("p") or 0
-                    first = _norm((d.get("comp") or [{}])[0].get("ore")) == want
-                    if d.get("ground"):              # Nyx I: the odds hold on one kind of ground, they don't add up
-                        anyp = max(anyp, p)
-                        if first:
-                            main = max(main, p)
-                            ground.append(d["ground"])
-                    else:
-                        anyp += p
-                        if first:
-                            main += p
-                    q = max([q] + [int((c.get("q") or [0, 0])[-1]) for c in comp])
-                    rocks.append(d["name"])
-                if anyp:
-                    rows.append({"slug": slug, "name": loc.get("name"), "system": loc.get("system"),
-                                 "type": loc.get("type"), "parent": loc.get("parent"), "group": g["group"],
-                                 "main": round(main, 1), "any": round(min(anyp, 100), 1), "q": q,
+                r = self._ore_in(g, want)
+                if r["any"]:
+                    rows.append({"slug": slug, "name": loc.get("name"), "system": loc.get("system"), "type": loc.get("type"), "parent": loc.get("parent"),
                                  "share": g.get("p"),     # % of everything that spawns there that's this kind
-                                 "rocks": sorted(set(rocks))[:6], "ground": " or ".join(dict.fromkeys(ground)) or None})
+                                 "bases": inside.get(slug, 0), **r})
         rows.sort(key=lambda r: (-r["main"], -r["any"], -(r["share"] or 0), -r["q"], r["name"] or ""))
-        if not rows:
-            sp = next((v for k, v in SPECIAL_ORES.items() if _norm(k) == want), None)
-            if sp:   # no spawn table for it: say what is known instead (note=True: no numbers, not a place to pick)
-                rows = [{"slug": None, "name": sp["where"] or "Spawn location not known yet - not in the game data",
-                         "system": sp["system"], "type": None, "parent": None, "group": g, "main": 0, "any": 0,
-                         "q": 0, "share": None, "rocks": [], "note": True}
-                        for g in sp["groups"] if not group or g == group]
+        sp = next((v for k, v in SPECIAL_ORES.items() if _norm(k) == want), None)
+        if sp and (not rows or sp.get("also")):      # a place without a spawn table (note=True: no numbers, not a place to pick)
+            notes = [{"slug": None, "name": sp["where"], "system": sp["system"], "type": None, "parent": None, "group": g, "main": 0,
+                      "any": 0, "q": 0, "share": None, "rocks": [], "note": True} for g in sp["groups"] if not group or g == group]
+            return rows[:max(0, limit - len(notes))] + notes
         return rows[:limit]
+
+
+    def find_ores(self, ores: list[str], group: str | None = None, limit: int = 60) -> dict:
+        """Where to go for several ores in one session: {"rows": [...], "notes": [...]}, best place first.
+
+        A row is a place: {slug, name, ..., "ores": {ore: {main, any, q, group, ground}}, "here", "by"}.
+        here = how many of them have rocks of their own there, whatever you mine them with. by = [{kind, on, n, p}]: per kind of
+        mining (and, on Nyx I, per kind of ground) how many of them, and the % of those rocks that are mostly one of them.
+        The order: most ores, then those that are only in other rocks, then most of them with one tool, then the better odds."""
+        want = {_norm(o): o for o in ores}
+        rows, notes = [], []
+        for slug, loc in self.locations.items():
+            if loc.get("belt") in self.locations:
+                continue
+            got: dict[str, dict] = {}
+            spots: dict[tuple, dict] = {}                # (kind, ground) -> {ore: % of the rocks mostly this ore}
+            for g in loc.get("groups", []):
+                if g["group"] not in FINDER_GROUPS or (group and g["group"] != group):
+                    continue
+                for o in want.values():
+                    r = self._ore_in(g, _norm(o))
+                    if r["any"] and (o not in got or (r["main"], r["any"]) > (got[o]["main"], got[o]["any"])):
+                        got[o] = r
+                for d in g.get("deposits", []):
+                    o = want.get(_norm((d.get("comp") or [{}])[0].get("ore")))
+                    if o:
+                        s = spots.setdefault((g["group"], d.get("ground")), {})
+                        s[o] = s.get(o, 0) + (d.get("p") or 0)
+            if not got:
+                continue
+            by = [{"kind": k, "on": on, "n": len(s), "p": round(min(sum(s.values()), 100), 1)} for (k, on), s in spots.items()]
+            by.sort(key=lambda x: (-x["n"], -x["p"]))
+            rows.append({"slug": slug, "name": loc.get("name"), "system": loc.get("system"), "type": loc.get("type"), "parent": loc.get("parent"),
+                         "ores": got, "here": sum(1 for x in got.values() if x["main"]), "by": by})
+        rows.sort(key=lambda r: (-r["here"], -len(r["ores"]), -max((x["n"] for x in r["by"]), default=0),
+                                 -sum(x["main"] for x in r["ores"].values()), r["name"] or ""))
+        for o in want.values():
+            notes += [{"ore": o, "name": r["name"], "system": r["system"], "group": r["group"]} for r in self.find_ore(o, group) if r.get("note")]
+        return {"rows": rows[:limit], "notes": notes}
+
+    @staticmethod
+    def _ore_in(g: dict, want: str) -> dict:
+        """One ore in one kind of mining at one place."""
+        main = anyp = 0.0
+        q, rocks, ground = 0, [], []
+        for d in g.get("deposits", []):
+            comp = [c for c in d.get("comp", []) if _norm(c.get("ore")) == want]
+            if not comp:
+                continue
+            p = d.get("p") or 0
+            first = _norm((d.get("comp") or [{}])[0].get("ore")) == want
+            if d.get("ground"):              # Nyx I: the odds hold on one kind of ground, they don't add up
+                anyp = max(anyp, p)
+                if first:
+                    main = max(main, p)
+                    ground.append(d["ground"])
+            else:
+                anyp += p
+                if first:
+                    main += p
+            q = max([q] + [int((c.get("q") or [0, 0])[-1]) for c in comp])
+            rocks.append(d["name"])
+        return {"main": round(main, 1), "any": round(min(anyp, 100), 1), "q": q, "group": g["group"],
+                "rocks": sorted(set(rocks))[:6], "ground": " or ".join(dict.fromkeys(ground)) or None}
 
 
 FINDER_GROUPS = ("Ship Mining", "Vehicle Mining", "FPS Mining")
 
-# Mineables the game data has NO spawn table for (the wiki says "no location data available" - checked 4.10.3):
-# event caves and station asteroids, not regular location spawns. Placed by hand from what is known, shown in the
-# ore finder as a note instead of numbers; ignored for any ore the data does cover (so a later data update wins).
+# Rocks placed by hand in event caves and station asteroids, which no spawn table covers (the 5.0 files' slot presets:
+# loot_caves_unoccupied_sand_stanton_orbageddon = Align & Mine, rockcracker = the Breaker Stations). Shown in the ore finder
+# as a note instead of numbers. "also": shown below the places that have numbers too; the others only without any.
 _HATHOR = ("Hathor Align & Mine caves on Daymar and Aberdeen: realign the orbital mining lasers to open the caves")
 SPECIAL_ORES = {
     # rock classes MineableRock_FPS_Carinite(_small/_large) and a ROC-size rock (MineableRock_GroundVehicle_*)
     "Carinite": {"groups": ("FPS Mining", "Vehicle Mining"), "system": "Stanton", "where": _HATHOR},
     "Carinite (Pure)": {"groups": ("FPS Mining",), "system": "Stanton", "where": _HATHOR + " (small rocks only)"},
     # from the in-game Shubin mining contract text
-    "Sadaryx": {"groups": ("FPS Mining",), "system": "Nyx",
-                "where": "cave sections of the asteroids holding the QV Breaker Stations, Keeger Belt - outlaws may be there"},
-    "Jaclium (Ore)": {"groups": ("FPS Mining",), "system": None, "where": None},
-    "Saldynium (Ore)": {"groups": ("FPS Mining",), "system": None, "where": None},
+    "Sadaryx": {"groups": ("FPS Mining",), "system": "Nyx", "also": True,
+                "where": "Cave sections of the asteroids holding the QV Breaker Stations, Keeger Belt - outlaws may be there"},
+    "Savrilium (Ore)": {"groups": ("Ship Mining",), "system": "Nyx", "also": True,
+                        "where": "Large geode at the QV Breaker Stations, Keeger Belt: that one is always Savrilium"},
+    "Jaclium (Ore)": {"groups": ("FPS Mining",), "system": "Stanton", "where": _HATHOR + " (small rocks)"},
+    "Saldynium (Ore)": {"groups": ("FPS Mining",), "system": "Stanton", "where": _HATHOR + " (small rocks)"},
 }
 STANTON_BODIES = {"stanton", "hurston", "crusader", "arccorp", "microtech"}
 

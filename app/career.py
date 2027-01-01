@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """Career: what all your logs add up to (docs/career.md). Playtime, ships, places, contracts, deaths, crashes and
 disconnects, whether each ship earns its keep, patterns in your deaths, and a recap of one session.
@@ -47,7 +47,7 @@ def explain(kind: str, code: str, detail: str) -> dict:
         if (k == "crash") == (kind == "game crash") and needle.lower() in text.lower():
             return {"title": title, "why": why, "tips": tips, "known": True}
     return {"title": f"Disconnected (error {code})" if code else "Disconnected", "known": False,
-            "why": "SC DataLink has no explanation for this code yet.",
+            "why": "DataLink has no explanation for this code yet.",
             "tips": ["Join again. If the same code comes back, report it with the draft below."]}
 
 

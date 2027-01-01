@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """The parts of Companion (core.py) behind the Industry, Career and Blueprints tabs, voice control, home hardware
 and themes. A mixin, so core.py stays about the log, the telemetry and the app's life cycle."""
@@ -484,6 +484,20 @@ class FeatureMixin:
         do, k = b.get("do"), str(b.get("body") or "")
         if do == "paste":
             return self.planets.paste(str(b.get("text") or "")[:400], time.time())
+        if do == "here":                                     # you say where you are: a place you picked, or a spot on the map
+            view = self._live_view() or {}
+            on = self.planets.find((view.get("me") or {}).get("where") or [])[0]
+            row = self.planets.by_id(str(b.get("id") or ""))
+            body = row[0] if row else k
+            if on != body:
+                return {"ok": False, "error": "The game doesn't say you're on this one right now."}
+            if row:
+                return {"ok": self.planets.im_here(body, (row[1][3], row[1][4]))}
+            try:
+                at = (max(-90.0, min(90.0, float(b["lat"]))), (float(b["lon"]) + 180) % 360 - 180)
+            except (KeyError, TypeError, ValueError):
+                return {"ok": False, "error": "no spot picked"}
+            return {"ok": self.planets.im_here(body, at, 20)}
         if do == "go":                                       # a place you picked, or a spot on the map. Only shows and says the way
             row = self.planets.by_id(str(b.get("id") or ""))
             if row:

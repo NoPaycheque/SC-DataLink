@@ -1,12 +1,12 @@
 # Voice commands (app/voice.py)
 
-> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> **Unofficial third-party app.** DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
 > Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
 > (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
 
 ## For players
 Settings > General > **Voice commands**. Press the talk key (Ctrl+Space unless you change it) and say one phrase, like
-"landing gear" or "night vision". SC DataLink sends that one action to the game.
+"landing gear" or "night vision". DataLink sends that one action to the game.
 
 It needs three switches: this one, **Ship controls** (Ship tab, Controls), and the game's own *Game Telemetry Actions*.
 

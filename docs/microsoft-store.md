@@ -1,6 +1,6 @@
-# SC DataLink in the Microsoft Store: what it would take
+# DataLink in the Microsoft Store: what it would take
 
-> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> **Unofficial third-party app.** DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
 > Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
 > (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
 
@@ -30,7 +30,7 @@ can't be changed from individual to company later.
 2. **Switch off the built-in updater** in that build. The Store does the updating.
 3. **A privacy policy page.** Desktop apps "must always have privacy policies". The README's *Your data* section is most of it.
 4. **Say "Requires Star Citizen" first in the description.** Policy 10.2.4 wants a dependency disclosed at the start.
-5. **Look at the name.** A product mustn't be mistaken for another company's. "SC DataLink" with the unofficial notice
+5. **Look at the name.** A product mustn't be mistaken for another company's. "DataLink" with the unofficial notice
    on top is probably fine, but it's Microsoft's reviewers who decide.
 6. **Justify `runFullTrust`,** the normal capability for desktop programs. It's asked for on every such submission.
 

@@ -1,8 +1,8 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """Game clips through OBS's replay buffer (docs/clips.md).
 
-OBS keeps the last N seconds in memory (its "replay buffer"); saving writes them to a file. SC DataLink drives that
+OBS keeps the last N seconds in memory (its "replay buffer"); saving writes them to a file. DataLink drives that
 over OBS WebSocket (built into OBS 28+, protocol v5):
   * turns the replay buffer on/off and sets its length and quality (OBS "Simple" output mode; in "Advanced" mode
     quality stays as set in OBS);
@@ -35,7 +35,7 @@ try:
 except ImportError:  # pragma: no cover
     websocket = None
 
-log = logging.getLogger("scdatalink.clips")
+log = logging.getLogger("datalink.clips")
 
 QUALITIES = {"Stream": "Same as stream", "Small": "High (smaller files)", "HQ": "Very high (big files)",
              "Lossless": "Lossless (huge files)"}
@@ -194,7 +194,7 @@ def launch_obs(chosen: str | None = None) -> dict:
     """Start OBS minimised to the tray. It must start in its own bin folder (it looks for its locale files
     relative to the working folder and refuses to start otherwise). --disable-shutdown-check skips the "OBS didn't
     shut down properly, start in safe mode?" question, which would otherwise sit there invisibly in the tray.
-    SC DataLink doesn't close OBS when it closes: OBS's game capture hooks into the game too, and closing things
+    DataLink doesn't close OBS when it closes: OBS's game capture hooks into the game too, and closing things
     that hook the game while it runs has crashed it before (RivaTuner)."""
     if obs_running(max_age=0):
         return {"ok": True, "already": True}
@@ -687,7 +687,7 @@ class Clips(threading.Thread):
         if not video or not marks:
             return
         try:
-            lines = ["Fight markers from SC DataLink (time in the recording, then what happened)"]
+            lines = ["Fight markers from DataLink (time in the recording, then what happened)"]
             lines += [f"{m['at']}  {m['label']}" for m in marks]
             Path(video + ".markers.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
         except OSError as e:
@@ -768,7 +768,7 @@ class Hotkey(threading.Thread):
 
     RegisterHotKey (and OBS's own hotkeys) don't fire inside Star Citizen: the game reads the keyboard through raw
     input, and it runs as administrator, so a normal-user program like OBS doesn't see keys while it's in front.
-    Reading the key state works in any game (SC DataLink runs as administrator too), and the game still gets the
+    Reading the key state works in any game (DataLink runs as administrator too), and the game still gets the
     keys. One save per press, and at most one every 2 s."""
 
     POLL = 0.02

@@ -1,6 +1,6 @@
 # Planet maps (app/planets.py, app/static/planets.js)
 
-> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> **Unofficial third-party app.** DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
 > Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
 > (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
 
@@ -22,6 +22,10 @@ Open **Planets** and pick a planet or moon.
 and your speed. The app works your way out from those between two named places. At the second one it sees how far off it
 was and corrects the whole track. Expect to be within 5 to 20 km near named places, and further off after a long flight without
 one. If a flight never reaches another named place, only the first 150 km count.
+
+**When the game names only the planet** (often the case on Nyx I), the app can't tell where you are and the page says so. Pick the
+closest place on the map, or any spot with the **Note** tool, and click **I'm here**. The map fills in from there, and up to 150 km
+of what you flew just before is added too.
 
 **To place yourself exactly**, type `/showlocation` in the game's chat and paste it on the page. You have to do both
 yourself: the app never types in the game and doesn't watch your clipboard.
@@ -57,6 +61,7 @@ on the ones with few outposts. Your position gets less certain on the way, by ab
 - Longitude is `-atan2(x, y)`, north is +z, and a heading of 90 is east. Squares are about 20 km wide everywhere (`grid`), so the
   percentage is ground, not degrees.
 - `Tracker.feed` gets every telemetry view. `_known(point)` closes a track: with both ends known the error is spread over it, unless it's
-  more than 35% of the way flown. Then only `ALONE_KM` from each end counts.
+  more than 35% of the way flown. Then only `ALONE_KM` from each end counts. `cells()` adds the flight you're on, which the book gets
+  when it ends or the app closes (`close`). `im_here` is the player's own word for where they are.
 - `Tracker.go` sets the goal, `guide()` says the next step; it travels in the telemetry view as `guide`. It has no way to act in the game.
 - The telemetry's place never reaches the group: `mining_view_place` is for the player's page, `mining_place` for shared records.

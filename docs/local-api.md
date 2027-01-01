@@ -1,15 +1,15 @@
 # Local read-only API (GET /api/live)
 
-> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> **Unofficial third-party app.** DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
 > Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
 > (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
 
-Other programs on **this PC** can read what SC DataLink knows right now, for example a VoiceAttack profile, a Stream
+Other programs on **this PC** can read what DataLink knows right now, for example a VoiceAttack profile, a Stream
 Deck or Touch Portal script, or a Home Assistant bridge you run yourself. Several community tools publish an API like
 this; ours is deliberately **read-only**.
 
 ## For players
-Open `http://127.0.0.1:3970/api/live` while SC DataLink runs. Any program on your PC can read it the same way. It
+Open `http://127.0.0.1:3970/api/live` while DataLink runs. Any program on your PC can read it the same way. It
 works only on this PC: the dashboard listens on `127.0.0.1`, a paired phone can't reach it, and other websites in your
 browser can't read it (no CORS header, and the Host check in `request_allowed`).
 
@@ -25,7 +25,7 @@ for scripts.
 ```json
 {
   "v": 1,
-  "app": "0.30.0",
+  "app": "0.30.1",
   "game": {"running": true, "branch": "sc-alpha-5.0.0", "ship_class": "DRAK_Cutlass_Black"},
   "telemetry": {"live": true, "status": "live", "view": { "...": "the same view the dashboard gets" }}
 }

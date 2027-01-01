@@ -155,10 +155,8 @@ class OreFinderTests(unittest.TestCase):
         self.assertIn("Hadanite", by["FPS Mining"])
         self.assertNotIn("Titanium (Ore)", by["FPS Mining"])
         self.assertIn("Titanium (Ore)", by["Ship Mining"])
-        # outposts are in the data (most hand-mining spots), with their moon's system
-        outposts = [l for l in d.locations.values() if l.get("type") == "Outpost"]
-        self.assertTrue(outposts)
-        self.assertTrue(any(r["type"] == "Outpost" for r in d.find_ore("Hadanite", "FPS Mining", limit=500)))
+        # caves are one place per system: which outposts have one isn't reliable
+        self.assertEqual({r["slug"] for r in fps if r["type"] == "Cave"}, {"caves-stanton", "caves-pyro"})
         # mineables with no spawn table in the game data (event caves) are still listed, with a note
         self.assertIn("Carinite", by["FPS Mining"])
         self.assertIn("Carinite", by["Vehicle Mining"])
@@ -167,7 +165,58 @@ class OreFinderTests(unittest.TestCase):
         self.assertEqual(len(notes), 1)
         self.assertTrue(notes[0]["note"] and "Daymar" in notes[0]["name"])
         self.assertEqual(d.find_ore("Carinite", "Ship Mining"), [])
-        self.assertIn("not known", d.find_ore("Jaclium (Ore)")[0]["name"])
+        self.assertIn("Align & Mine", d.find_ore("Jaclium (Ore)")[0]["name"])
+
+    def test_the_odds_are_odds(self):
+        """4.10.3's file had Yela's belt in Terminus and a cave's rocks up to eight times: "Aphorite 458%"."""
+        d = MiningData(Path(tempfile.gettempdir()) / "no-such-mining-cache.json")
+        for slug, loc in d.locations.items():
+            for g in loc["groups"]:
+                if "Mining" in g["group"] and slug != "nyx-i":            # Nyx I: a share per kind of ground
+                    self.assertAlmostEqual(sum(x["p"] for x in g["deposits"]), 100, delta=0.5, msg=slug)
+                    self.assertEqual(len({x["cls"] for x in g["deposits"]}), len(g["deposits"]), slug)
+        ground: dict = {}
+        for g in d.locations["nyx-i"]["groups"]:
+            for x in g["deposits"]:
+                ground[g["group"], x["ground"]] = ground.get((g["group"], x["ground"]), 0) + x["p"]
+        for k, v in ground.items():
+            self.assertAlmostEqual(v, 100, delta=0.5, msg=str(k))
+        names = {x["name"] for g in d.locations["terminus"]["groups"] if g["group"] == "Ship Mining" for x in g["deposits"]}
+        self.assertEqual(names, {"Raw Ice", "Agricium (Ore)", "Copper (Ore)", "Titanium (Ore)", "Riccite (Ore)", "Stileron (Ore)", "Gold (Ore)"})
+        self.assertIn("yela-belt", d.locations)
+        self.assertEqual(next(r["q"] for r in d.find_ore("Savrilium (Ore)") if r["slug"] == "nyx-i"), 1000)
+
+    def test_several_ores_at_once(self):
+        d = MiningData(Path(tempfile.gettempdir()) / "no-such-mining-cache.json")
+        r = d.find_ores(["Gold (Ore)", "Riccite (Ore)", "Stileron (Ore)"])
+        top = r["rows"][0]
+        self.assertEqual((top["slug"], top["here"], top["by"]), ("terminus", 3, [{"kind": "Ship Mining", "on": None, "n": 3, "p": 30.0}]))
+        self.assertEqual([x["here"] for x in r["rows"]], sorted((x["here"] for x in r["rows"]), reverse=True))
+        # ship rocks and hand-mined gems are both there, so both count; their odds stay apart
+        r = d.find_ores(["Dolivine", "Hadanite", "Copper (Ore)"])
+        pyro = next(x for x in r["rows"] if x["slug"] == "pyro-i")
+        self.assertEqual((pyro["here"], r["rows"][0]["slug"]), (3, "pyro-i"))
+        self.assertEqual([(x["kind"], x["n"], x["p"]) for x in pyro["by"]], [("FPS Mining", 2, 41.4), ("Ship Mining", 1, 32.6)])
+        # Nyx I: gold is in the mountains, copper in the desert, so the two don't add up
+        nyx = next(x for x in d.find_ores(["Gold (Ore)", "Copper (Ore)"])["rows"] if x["slug"] == "nyx-i")
+        self.assertEqual((nyx["here"], [(x["on"], x["p"]) for x in nyx["by"]][0]), (2, ("desert, beach", 50.7)))
+        # the same numbers as one ore on its own
+        for row in d.find_ores(["Gold (Ore)", "Raw Ice"])["rows"]:
+            for ore, x in row["ores"].items():
+                one = next(y for y in d.find_ore(ore) if y["slug"] == row["slug"])
+                self.assertEqual((x["main"], x["any"], x["q"]), (one["main"], one["any"], one["q"]))
+        self.assertEqual([n["ore"] for n in d.find_ores(["Jaclium (Ore)", "Hadanite"])["notes"]], ["Jaclium (Ore)"])
+
+    def test_no_place_is_pushed_off_the_list(self):
+        """A belt's bases share one table. They filled the 40 rows, and Quantainium showed no moon at all."""
+        d = MiningData(Path(tempfile.gettempdir()) / "no-such-mining-cache.json")
+        rows = d.find_ore("Quantainium (Raw)")
+        self.assertEqual([r["slug"] for r in rows if r["bases"]], ["aaron-halo"])
+        self.assertLessEqual({"daymar", "yela", "hurston", "microtech"}, {r["slug"] for r in rows})
+        for ore in d.ores():
+            self.assertEqual(len(d.find_ore(ore)), len(d.find_ore(ore, limit=9999)), ore)
+        self.assertTrue(d.find_ore("Savrilium (Ore)")[-1]["note"])        # the geode, below the places with numbers
+        self.assertGreater(d._key({"game_version": "4.10.3-LIVE.1"}), d._key({"game_version": "4.9.0-LIVE.2"}))
 
 
 if __name__ == "__main__":

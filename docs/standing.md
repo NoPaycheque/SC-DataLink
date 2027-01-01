@@ -1,6 +1,6 @@
 # Reputation (app/standing.py, app/static/standing.js)
 
-> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> **Unofficial third-party app.** DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
 > Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
 > (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
 
@@ -10,7 +10,7 @@ Your rank with each guild and faction, what the next one needs, and which contra
 Star Citizen 5.0 added guild ranks, and the better contracts ask for a guild rank **and** standing with the company. The
 **Reputation** page shows both, how much you still need, and the contracts you can take now, best first.
 
-**The number is a floor.** The game doesn't write your reputation where an app may read it. SC DataLink adds up the contracts
+**The number is a floor.** The game doesn't write your reputation where an app may read it. DataLink adds up the contracts
 in the logs you still have, since the reset in 4.8. Open a card and type in what your mobiGlas says: it counts on from there.
 
 Failed contracts can cost reputation. That isn't counted, so correct the number now and then.

@@ -5,13 +5,13 @@
 
 ## Reporting a problem privately
 Found a security problem, or something that exposes a player's data? **Don't open a public issue.** Use
-**Report a vulnerability** on this repository's [Security](https://github.com/NoPaycheque/SC-DataLink/security) page.
+**Report a vulnerability** on this repository's [Security](https://github.com/NoPaycheque/DataLink/security) page.
 Only the maintainer sees the report. Please include what you found, how to reproduce it, and which version.
 
-Everything else (bugs, questions, ideas): [issues](https://github.com/NoPaycheque/SC-DataLink/issues).
+Everything else (bugs, questions, ideas): [issues](https://github.com/NoPaycheque/DataLink/issues).
 
 ## What the maintainer does
-CIG's Star Citizen Developer Terms and Licence (`app/sctelemetry/LICENSE`, section 5) apply because SC DataLink
+CIG's Star Citizen Developer Terms and Licence (`app/sctelemetry/LICENSE`, section 5) apply because DataLink
 connects to the game's telemetry. So:
 - **Fix it promptly** and publish a signed update (the app updates itself; see [docs/releasing.md](docs/releasing.md)).
 - **Tell RSI within 24 hours** of an actual or reasonably suspected compromise that puts players, RSI or the game at

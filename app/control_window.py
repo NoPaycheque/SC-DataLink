@@ -25,10 +25,10 @@ MODE_LABELS = {"auto": "Auto: RivaTuner if running, else window",
 
 def open_url(url: str, browser: str = ""):
     """Open the dashboard in the browser picked in Settings (or the default one), as the normal user - never as
-    administrator, even though SC DataLink runs as admin. See browsers.py."""
+    administrator, even though DataLink runs as admin. See browsers.py."""
     browsers.open_url(url, browser)
 
-# SC DataLink palette (branding/ and the dashboard's style.css)
+# DataLink palette (branding/ and the dashboard's style.css)
 BG, PANEL, FG, MUTED = "#0A0F14", "#111C26", "#E8F3FA", "#8FAEC4"
 GOOD, WARN, BAD, ACCENT = "#2BD67B", "#FFC23D", "#FF4D5E", "#26C6FF"
 ORANGE, ON_ACCENT, BTN, BTN_HOVER, FIELD = "#FF9E1B", "#06121A", "#1D3344", "#29465C", "#152230"
@@ -75,8 +75,8 @@ class ControlWindow:
             tk.Label(head, image=self._logo, bg=BG).pack(side="left", padx=(0, 8))
         except tk.TclError:
             pass
-        tk.Label(head, text="SC", bg=BG, fg=ACCENT, font=("Segoe UI Black", 15)).pack(side="left")
-        tk.Label(head, text="DATALINK", bg=BG, fg=FG, font=("Segoe UI Black", 15)).pack(side="left", padx=(4, 0))
+        tk.Label(head, text="DATA", bg=BG, fg=ACCENT, font=("Segoe UI Black", 15)).pack(side="left")
+        tk.Label(head, text="LINK", bg=BG, fg=FG, font=("Segoe UI Black", 15)).pack(side="left")
         tk.Frame(wrap, bg=ORANGE, height=2, width=60).pack(anchor="w", pady=(2, 0))   # the banner's accent line
         tk.Label(wrap, text="Closing this window stops everything.", bg=BG, fg=MUTED,
                  font=("Segoe UI", 9)).pack(anchor="w", pady=(0, 10))
@@ -285,7 +285,7 @@ class ControlWindow:
     def open_dashboard(self):
         n = self.app.broadcaster.tabs
         if n and not messagebox.askyesno(
-                "SC DataLink", f"The dashboard is already open in {n} browser tab{'s' if n > 1 else ''}.\n\n"
+                "DataLink", f"The dashboard is already open in {n} browser tab{'s' if n > 1 else ''}.\n\n"
                                 "Open another tab anyway?", parent=self.root):
             return
         open_url(self.app.server.url, self.app.settings.get("browser") or "")
@@ -320,7 +320,7 @@ class ControlWindow:
         r = self.app.group_action("create")
         if r.get("ok"):
             self._copy(r["invite"])
-            messagebox.showinfo("SC DataLink", f"Your group code:\n\n{r['code']}\n\nAn invite with it is copied - paste it "
+            messagebox.showinfo("DataLink", f"Your group code:\n\n{r['code']}\n\nAn invite with it is copied - paste it "
                                 "to your friends (Discord etc.). They click 'Join…' and enter the code; the relay address "
                                 "stays empty.", parent=self.root)
 
@@ -444,7 +444,7 @@ class ControlWindow:
             return
         self.app.settings.update({"rtss_prompted": True})
         if messagebox.askyesno(
-                "SC DataLink - in-game FPS",
+                "DataLink - in-game FPS",
                 "Show the FPS counter inside the game with RivaTuner Statistics Server?\n\n"
                 "A window drawn on top of Star Citizen makes Windows add about 6-7 ms of delay and less even "
                 "frame pacing. RivaTuner draws inside the game's own frames instead, so it doesn't.\n\n"

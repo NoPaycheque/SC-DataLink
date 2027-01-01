@@ -5,7 +5,7 @@
 
 // ------------------------------------------------------------------ player links
 // A name the page already shows can open that player's public page on Star Citizen's website, in your browser, when you
-// click it. SC DataLink itself never opens or reads that page.
+// click it. DataLink itself never opens or reads that page.
 const HANDLE = /^[A-Za-z0-9_-]{3,30}$/;
 function who(name, npc = false) {
   const n = String(name ?? "");
@@ -420,7 +420,7 @@ if (!PHONE) {
       return;
     }
     const r = await post("/api/backup", { do: "restore", name });
-    if (r && r.ok) html(row, `<div class="note small"><b>Ready.</b> Close SC DataLink and start it again to finish.</div>`); else toast((r && r.error) || "That didn't work", "bad");
+    if (r && r.ok) html(row, `<div class="note small"><b>Ready.</b> Close DataLink and start it again to finish.</div>`); else toast((r && r.error) || "That didn't work", "bad");
   });
   loadBackups();
 }

@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """Build app/data/planets.json: each planet and moon with its size, how it turns, and the places on its surface
 (docs/planets.md), and put Nyx I in app/data/mining.json, which the Star Citizen Wiki has no spawn table for yet.
@@ -58,7 +58,7 @@ def main():
     def load(name):
         if a.src:
             return json.loads((a.src / name).read_text(encoding="utf-8"))
-        with urllib.request.urlopen(urllib.request.Request(FILES[name], headers={"User-Agent": "sc-datalink-data-tool"}), timeout=90) as r:
+        with urllib.request.urlopen(urllib.request.Request(FILES[name], headers={"User-Agent": "datalink-data-tool"}), timeout=90) as r:
             return json.load(r)
     m, sites, turn = load("smap.json"), load("sites.json")["bodies"], load("turnOffsets.json")
     wiki = {(e["system"], e["name"]): e for e in load("starmap_positions.json")["entities"]}

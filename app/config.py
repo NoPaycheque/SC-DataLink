@@ -21,12 +21,12 @@ DEFAULT_SETTINGS = {
     "theme": "dark",
     "screen_capture": True,     # screenshot + OCR when you're downed / injured / killed (saved in the session folder)
     "window_pos": None,         # [x, y] of the control window, restored on start (and after updates)
-    "rtss_close_on_exit": True, # end RivaTuner when SC DataLink closes (untick if you use RTSS for other games)
+    "rtss_close_on_exit": True, # end RivaTuner when DataLink closes (untick if you use RTSS for other games)
     "exec_anchor": None,        # a moment the executive hangar doors opened (you clicked the timer), else the default
     "server_name_ocr": True,    # read the server name off the 'Connecting to <name>.' dialog (main menu only)
     "clip_dir": None,           # OBS's recording folder (asked from OBS on connect): the Clips tab's browser lists it
     "obs_path": "",             # which OBS to start ("" = the first found: the regular install before Steam's)
-    "obs_autostart": False,     # start OBS (minimised to the tray) with SC DataLink while clips are on (Windows)
+    "obs_autostart": False,     # start OBS (minimised to the tray) with DataLink while clips are on (Windows)
     "clips_on": False,          # keep OBS's replay buffer running for clips (clips.py; needs OBS with WebSocket on)
     "clip_seconds": 60,         # clip length = how much OBS keeps in its replay buffer
     "clip_quality": "Small",    # OBS Simple output: Stream / Small / HQ / Lossless (Advanced mode: set in OBS)
@@ -45,7 +45,7 @@ DEFAULT_SETTINGS = {
     "group_code": None,         # shared-sightings group code ("" = no group; None = not set yet -> taken from update_code once)
     "party_share": True,        # share sightings with everyone in your group
     "crew": [],                 # (unused since group rooms; kept so old settings files load cleanly)
-    "relay_url": "",            # empty = public Nostr relays (nostr_relays); a URL = your group's own relay (SC-DataLink-RelayServer)
+    "relay_url": "",            # empty = public Nostr relays (nostr_relays); a URL = your group's own relay (DataLink-RelayServer)
     "nostr_relays": None,       # None = the built-in list (nostr.DEFAULT_RELAYS); otherwise your own list
     "fps_overlay": False,       # in-game FPS counter on/off (control window, or the dashboard's Performance tab)
     "perf_live": True,          # live CPU/RAM/FPS charts in the dashboard (off = nothing sampled to the page)

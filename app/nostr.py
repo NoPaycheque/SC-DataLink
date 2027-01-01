@@ -27,7 +27,7 @@ import threading
 import time
 from collections import OrderedDict
 
-log = logging.getLogger("scdatalink.nostr")
+log = logging.getLogger("datalink.nostr")
 
 try:
     import websocket  # websocket-client

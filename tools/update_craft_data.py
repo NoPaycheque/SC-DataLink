@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """Build app/data/craft.json: every blueprint (recipe, and the contracts that can award it), the mining lasers and
 modules, and which system / planet each named place belongs to. docs/industry.md.
@@ -29,7 +29,7 @@ def get(url: str) -> dict:
         return json.loads(f.read_text(encoding="utf-8"))
     for attempt in range(5):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "sc-datalink-data-tool", "Accept": "application/json"})
+            req = urllib.request.Request(url, headers={"User-Agent": "datalink-data-tool", "Accept": "application/json"})
             with urllib.request.urlopen(req, timeout=60) as r:
                 d = json.load(r)
             break

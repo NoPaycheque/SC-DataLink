@@ -1,7 +1,7 @@
 """Live FPS for Star Citizen via Intel PresentMon (ETW based: no injection, anti-cheat safe).
 
 PresentMon (MIT, signed by Intel) is bundled as vendor/PresentMon.exe and runs only while the
-overlay is on. It is put in a Windows Job Object so it dies with SC DataLink - never left behind.
+overlay is on. It is put in a Windows Job Object so it dies with DataLink - never left behind.
 
 Numbers (rolling 1 s window):
   base FPS  = frames Star Citizen itself rendered per second (FrameType Application / unlabelled)
@@ -30,7 +30,7 @@ from pathlib import Path
 
 from .config import resource_path
 
-log = logging.getLogger("scdatalink.fps")
+log = logging.getLogger("datalink.fps")
 
 GAME = "StarCitizen.exe"
 LOSSLESS = "LosslessScaling.exe"
@@ -74,7 +74,7 @@ def end_trace_session(timeout: float = 8.0) -> bool:
 
 # ------------------------------------------------------------------ job object
 class _JobObject:
-    """Child processes assigned to this job are killed when SC DataLink exits (even if it crashes)."""
+    """Child processes assigned to this job are killed when DataLink exits (even if it crashes)."""
 
     def __init__(self):
         self.handle = None
@@ -207,7 +207,7 @@ class FrameMonitor:
                 self.status = "PresentMon.exe missing from the app"
                 return
             if not is_admin():
-                self.status = "needs admin - run SC DataLink as administrator"
+                self.status = "needs admin - run DataLink as administrator"
                 return
             args = [str(exe), "--output_stdout", "--no_console_stats", "--stop_existing_session",
                     "--session_name", SESSION, "--track_frame_type", "--no_track_input",
@@ -255,7 +255,7 @@ class FrameMonitor:
                     if not line.startswith("Application"):
                         last_msg = line  # banner / error text before the CSV header
                         if "access denied" in line.lower():
-                            self.status = "access denied - run SC DataLink as administrator"
+                            self.status = "access denied - run DataLink as administrator"
                         continue
                     header = next(csv.reader([line]))
                     idx = {h: i for i, h in enumerate(header)}

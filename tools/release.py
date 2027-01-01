@@ -1,8 +1,8 @@
-"""SC DataLink release tool.
+"""DataLink release tool.
 
   python tools/release.py genkey                 create the release signing key (once; BACK IT UP)
   python tools/release.py publish                build, sign and publish the current version to GitHub
-        --skip-build     publish dist/SCDataLink.exe as it is (already built and tested)
+        --skip-build     publish dist/DataLink.exe as it is (already built and tested)
         --required       older apps (0.13.8+) install this release automatically
         --notes "..."    override the release notes (normally taken from CHANGELOG.md)
 
@@ -62,7 +62,7 @@ def version() -> str:
 
 # CIG's Developer Terms: community releases must say the project is independent (docs/terms-of-service.md)
 RELEASE_FOOTER = ("---\n*This project is unofficial and independent. It is neither endorsed nor supported by Roberts Space "
-                  "Industries or Cloud Imperium Games. SC DataLink is a third-party fan tool, not made by or affiliated "
+                  "Industries or Cloud Imperium Games. DataLink is an unofficial companion app for Star Citizen, not made by or affiliated "
                   "with them. Star Citizen® is a trademark "
                   "of Cloud Imperium Rights LLC. It follows the game's Terms of Service and CIG's Developer Terms: one "
                   "click = one game action, no macros or automation, and telemetry stays on your PC. Details: "
@@ -130,7 +130,12 @@ def publish(notes: str, skip_build: bool, required: bool = False):
                  f"(docs/releasing.md), so no release jumps ahead of an unpublished one.")
     if not skip_build:
         run(["cmd", "/c", str(ROOT / "build.bat")])  # full path: bare names aren't searched in the cwd everywhere
-    exe = ROOT / "dist" / "SCDataLink.exe"
+    exe = ROOT / "dist" / "DataLink.exe"
+    # Apps up to 0.30.0 only take a release whose exe is called SCDataLink.exe and whose manifest says "SCDataLink"
+    # (their update.py). So the same file goes up under both names, and the manifest keeps the old id.
+    OUT.mkdir(exist_ok=True)
+    old_name = OUT / "SCDataLink.exe"
+    shutil.copyfile(exe, old_name)
     # --required: every older app installs this release automatically
     manifest = sign_file(exe, ver, notes, min_version=ver if required else None)
     run(["git", "add", "-A"])
@@ -147,10 +152,11 @@ def publish(notes: str, skip_build: bool, required: bool = False):
         shutil.copyfile(src, OUT / name)
         lic.append(str(OUT / name))
     notes_file = OUT / "release_notes.md"   # a file, not --notes: keeps markdown and line breaks intact
-    notes_file.write_text(notes + "\n\nFull history: see CHANGELOG.md in the repository.\n\n" + RELEASE_FOOTER,
+    notes_file.write_text(notes + "\n\n**Download `DataLink.exe`.** `SCDataLink.exe` is the same file under the app's old name, for the updater in older "
+                          "versions.\n\nFull history: see CHANGELOG.md in the repository.\n\n" + RELEASE_FOOTER,
                           encoding="utf-8")
-    run(["gh", "release", "create", f"v{ver}", str(exe), str(manifest), *lic, "--repo", repo,
-         "--title", f"SC DataLink v{ver}", "--notes-file", str(notes_file)])
+    run(["gh", "release", "create", f"v{ver}", str(exe), str(old_name), str(manifest), *lic, "--repo", repo,
+         "--title", f"DataLink v{ver}", "--notes-file", str(notes_file)])
     print(f"Published v{ver}. Apps offer it on their next update check (hourly).")
 
 

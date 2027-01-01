@@ -276,7 +276,7 @@ class AppState:
                 self._pending_items.append(self._feed(
                     {"ts": _now_iso(), "cat": "party", "type": "party_key"},
                     f"Shared sightings: {peer}'s key changed - refused", "bad", alert=True,
-                    detail="If they reinstalled SC DataLink or changed PC, press 'Trust new key' on the Sightings tab. "
+                    detail="If they reinstalled DataLink or changed PC, press 'Trust new key' on the Sightings tab. "
                            "Otherwise someone in the group may be pretending to be them."))
             self.dirty = True
 

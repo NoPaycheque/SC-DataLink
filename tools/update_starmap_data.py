@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """Build app/data/starmap.json: where the starmap's jump targets are, for the Quantum tab (docs/quantum.md).
 
@@ -25,7 +25,7 @@ SKIP = re.compile(r"^Comm Array|uninitialized", re.I)
 
 
 def fetch(url: str):
-    req = urllib.request.Request(url, headers={"User-Agent": "sc-datalink-data-tool", "Accept": "application/json"})
+    req = urllib.request.Request(url, headers={"User-Agent": "datalink-data-tool", "Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=90) as r:
         return json.load(r)
 

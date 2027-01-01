@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SC DataLink</title>
+<title>DataLink</title>
 <link rel="icon" type="image/png" sizes="32x32" href="/static/icon-32.png">
 <link rel="icon" type="image/png" sizes="64x64" href="/static/icon-64.png">
 <link rel="icon" href="/static/favicon.ico" sizes="any">
@@ -13,7 +13,7 @@
 <body>
 <header class="topbar">
   <div class="brand"><img class="logo" src="/static/icon-64.png" alt="" width="28" height="28">
-    <span class="brand-sc">SC</span><span class="brand-dl">DATALINK</span> <span id="ver" class="muted"></span></div>
+    <span class="brand-name" title="DataLink: an unofficial companion app for Star Citizen"><span class="brand-data">DATA</span><span class="brand-link">LINK</span></span> <span id="ver" class="muted"></span></div>
   <div class="status" id="statusbar">
     <button id="top-clip" class="primary small-btn" hidden title="Save the last seconds of gameplay (OBS replay buffer)">&#9679; Save clip</button>
     <span class="pill" id="st-conn">connecting</span>
@@ -155,10 +155,10 @@
   <section id="tab-replay" class="tab">
     <div class="card">
       <div class="card-head"><h2>Flight recorder</h2><span class="small muted" id="fr-status"></span></div>
-      <div class="note small" style="margin-top:0">While the game's telemetry is on (Star Citizen 5.0+), SC DataLink keeps
+      <div class="note small" style="margin-top:0">While the game's telemetry is on (Star Citizen 5.0+), DataLink keeps
         what it sends: your ship's hull and shields, your health, warnings, where you were. Replay a fight afterwards:
         how fast the shields went, when you were downed, and the OBS clip of that moment. <b>The recordings stay on this
-        PC</b>, in SC DataLink's data folder. They're never shared or uploaded. About 3-6 MB an hour; the oldest go when
+        PC</b>, in DataLink's data folder. They're never shared or uploaded. About 3-6 MB an hour; the oldest go when
         the folder is over the limit below. The files are in the Star Citizen SDK's capture format, gzip-compressed.</div>
       <div class="fr-bar">
         <label><input type="checkbox" id="fr-on"> record my flights <span class="muted small">(off until you turn it on)</span></label>
@@ -271,13 +271,13 @@
             <code id="grp-relay" class="grp-code"></code><button id="grp-copy-relay">Copy</button></div>
           <div class="small"><b>To add someone:</b> send them the group code<span id="grp-and-relay"> and the relay address</span>
             (or click <b>Copy invite</b> and paste the whole message into Discord). They enter it under
-            <b>Join a group</b> in their SC DataLink.</div>
+            <b>Join a group</b> in their DataLink.</div>
           <div class="row"><button id="grp-copy" class="primary">Copy invite</button></div>
           <div id="grp-stopped" class="row" style="display:none"><button id="grp-retry" class="primary">Retry</button>
             <span class="small" id="grp-stopped-why" style="color:var(--bad)"></span></div>
           <label class="toggle"><input type="checkbox" id="grp-share"> share with my group</label>
           <div class="row"><button id="grp-new">Start a new group</button><button id="grp-leave">Leave group</button>
-            <a class="small" href="https://github.com/NoPaycheque/SC-DataLink-RelayServer" target="_blank" rel="noopener"
+            <a class="small" href="https://github.com/NoPaycheque/DataLink-RelayServer" target="_blank" rel="noopener"
                title="Run your group's relay on your own hardware (Raspberry Pi, PC, Docker) or Cloudflare">Host your own relay ↗</a></div>
           <div class="muted small">Starting a new group makes a new code: anyone who should stay with you needs the new one.</div>
         </div>
@@ -286,7 +286,7 @@
           <div class="row"><button id="grp-create" class="primary">Create a group</button>
             <span class="muted small">makes a code to share with your friends (uses the public relays)</span></div>
           <div class="small">Want a relay you control, always online?
-            <a href="https://github.com/NoPaycheque/SC-DataLink-RelayServer" target="_blank" rel="noopener">Host your own relay ↗</a>
+            <a href="https://github.com/NoPaycheque/DataLink-RelayServer" target="_blank" rel="noopener">Host your own relay ↗</a>
             <span class="muted">- Raspberry Pi, any PC, Docker or Cloudflare. Its host sends you an invite to paste below.</span></div>
         </div>
         <h3 style="margin-top:16px">Join a group</h3>
@@ -297,7 +297,7 @@
             <input id="grp-join-relay" placeholder="leave empty - only for a self-hosted relay" style="width:300px" autocomplete="off"></label>
           <div class="row"><button id="grp-join" class="primary">Join</button></div>
           <div class="muted small">Leave <b>Relay address</b> empty unless your group runs its own
-            <a href="https://github.com/NoPaycheque/SC-DataLink-RelayServer" target="_blank" rel="noopener">relay server</a>
+            <a href="https://github.com/NoPaycheque/DataLink-RelayServer" target="_blank" rel="noopener">relay server</a>
             - then its host gives you an address like <code>ws://203.0.113.7:8787</code>. Pasting a whole invite message into
             Group code works too; the address is filled in for you.</div>
         </div>
@@ -405,7 +405,7 @@
       <div>
         <div class="card q-mapcard"><div id="q-map"></div><div class="q-zoom"><button data-q="in" title="Zoom in" aria-label="Zoom in">+</button><button data-q="out" title="Zoom out" aria-label="Zoom out">&minus;</button><button data-q="fit" title="Whole system" aria-label="Whole system">&#x2922;</button></div></div>
         <div class="q-side"><div class="card"><div class="card-head"><h2>Trouble areas</h2><button class="small-btn" data-q="zadd">Add on the map</button></div>
-          <p class="small muted" style="margin-top:0">Routes stay out of these. The list starts with likely ambush places: change it to what you've seen. It isn't live. SC DataLink doesn't know where other players are.</p><div id="q-zones"></div></div>
+          <p class="small muted" style="margin-top:0">Routes stay out of these. The list starts with likely ambush places: change it to what you've seen. It isn't live. DataLink doesn't know where other players are.</p><div id="q-zones"></div></div>
         <div class="card"><div class="card-head"><h2>My spots</h2></div><div id="q-spots"></div></div></div>
       </div>
     </div>
@@ -522,7 +522,7 @@
       </div>
       <label class="small">Mining at <select id="mine-place" title="Picked automatically from your last quantum jump; pick one yourself if that's wrong"></select></label>
       <span class="muted small" id="mine-status"></span>
-      <span class="help" title="A ping (radar) and the number over a cluster is base signature × number of rocks. SC DataLink reads it off your screen and works out what it can be here, using the game's spawn odds for this location (Star Citizen Wiki game data). Scan a rock and its results are kept. Screen reading is Windows only (Settings: read mining pings).">?</span>
+      <span class="help" title="A ping (radar) and the number over a cluster is base signature × number of rocks. DataLink reads it off your screen and works out what it can be here, using the game's spawn odds for this location (Star Citizen Wiki game data). Scan a rock and its results are kept. Screen reading is Windows only (Settings: read mining pings).">?</span>
     </div>
 
     <div class="sub" data-sub-of="mining" data-sub-name="live">
@@ -580,7 +580,8 @@
           <select id="ore-kind"><option value="">Ship, ROC and hand mining</option><option>Ship Mining</option>
             <option value="Vehicle Mining">ROC (vehicle) mining</option><option value="FPS Mining">Hand (FPS) mining</option></select>
           <span class="muted small" id="ore-find-note"></span>
-          <span class="help" title="Mostly = share of that kind's rocks there that are mainly this ore. Some = rocks with any of it. Click a place to make it your mining location.">?</span></div>
+          <span class="help" title="Out of all the rocks for that kind of mining there: Mostly = how many are mainly this ore, Some = how many have any of it, often only 2 to 10%. Wrecks aren't counted, so sites that count them show lower numbers. Best quality is the highest a rock can roll, not what you'll usually get. Click a place to make it your mining location.">?</span></div>
+        <div class="chips" id="ore-picked" style="margin:8px 0"></div><p class="small" id="ore-multi-n" hidden></p>
         <table class="tbl" id="ore-find"></table></div>
     </div>
   </section>
@@ -592,7 +593,7 @@
       <button id="clip-save" class="primary">Save a clip now</button>
       <button id="clips-open-folder" title="Open the folder OBS saves recordings (and your clips) to">Open clips folder</button>
       <span class="muted small" id="clips-folder"></span>
-      <span class="help" title="Uses OBS Studio's replay buffer (free, keep it running minimised). In OBS once: Tools → WebSocket Server Settings → Enable WebSocket server. SC DataLink reads the password from OBS itself. Clips are saved where OBS saves recordings, named after what happened.">?</span>
+      <span class="help" title="Uses OBS Studio's replay buffer (free, keep it running minimised). In OBS once: Tools → WebSocket Server Settings → Enable WebSocket server. DataLink reads the password from OBS itself. Clips are saved where OBS saves recordings, named after what happened.">?</span>
     </div>
     <div id="clip-setup" class="threat-strip" style="display:none"></div>
     <div class="halves">
@@ -610,7 +611,7 @@
             <label class="toggle"><input type="checkbox" id="clip-on"> keep a replay buffer running (clips on)</label>
             <div id="obs-row"><button id="obs-start">Start OBS</button> <span class="muted small" id="obs-state"></span></div>
             <label id="obs-pick-row">Which OBS <select id="obs-pick"></select></label>
-            <label class="toggle" id="obs-auto-row"><input type="checkbox" id="obs-auto"> start OBS automatically with SC DataLink (minimised to the tray)</label>
+            <label class="toggle" id="obs-auto-row"><input type="checkbox" id="obs-auto"> start OBS automatically with DataLink (minimised to the tray)</label>
             <label>Clip length (seconds) <input type="number" id="clip-seconds" min="10" max="600" style="width:80px"></label>
             <label>Quality <select id="clip-quality">
               <option value="Small">High (smaller files)</option><option value="HQ">Very high (big files)</option>
@@ -668,8 +669,8 @@
   <!-- ASK: the optional AI helper (ai.py, ai.js). Runs on this PC's graphics card; nothing you ask leaves the PC. -->
   <section id="tab-ask" class="tab">
     <div class="card">
-      <div class="card-head"><h2>Ask SC DataLink</h2><span class="pill warn">experimental · runs on this PC</span></div>
-      <p class="muted">A small AI that runs on your graphics card, inside this browser. It answers from SC DataLink's
+      <div class="card-head"><h2>Ask DataLink</h2><span class="pill warn">experimental · runs on this PC</span></div>
+      <p class="muted">A small AI that runs on your graphics card, inside this browser. It answers from DataLink's
         help pages, its mining data and your own session's numbers. Nothing you ask leaves this PC, and it can't press
         anything or change settings. It's small, so it can be wrong: check what it says on the tab it points to.
         Nothing is downloaded until you click Download.</p>
@@ -768,7 +769,7 @@
             <li>Optional: <b>Game Telemetry Debug Info</b> = Yes adds FPS, ping and the server name, and powers <b>Is it me or the server?</b>
               (Settings &gt; Performance).</li>
             <li>Leave <b>Local Services Access</b> on <b>Local Only</b>.</li></ol>
-            <p class="small muted">SC DataLink only sends something to the game when you click a button on the Ship tab's <b>Controls</b>.</p></details>
+            <p class="small muted">DataLink only sends something to the game when you click a button on the Ship tab's <b>Controls</b>.</p></details>
         </div>
         <div class="card"><div class="card-head"><h2>On the Ship tab</h2></div>
           <label class="set"><span><b>Landing view</b><small>Below 150 m it shows height, descent rate and gear in big numbers.</small></span><input type="checkbox" id="set-tm-land"></label>
@@ -812,7 +813,7 @@
           <div class="set"><label for="set-ov-bg"><b>Box opacity</b><small>The dark box behind the text. 0% removes it.</small></label><span class="row"><input type="range" id="set-ov-bg" min="0" max="100" step="5"><span id="set-ov-bg-n" class="muted small"></span></span></div>
           <label class="set"><span><b>Show the server's FPS</b><small>A line under your own. Needs telemetry, and Game Telemetry Debug Info on in the game.</small></span><input type="checkbox" id="set-ov-server"></label>
           <label class="set"><span><b>Keep showing when I alt-tab</b><small>It stays at its spot on the game, on top of whatever else is there. It hides when the game is minimized. RivaTuner's counter is part of the game's picture, so this only matters for the window.</small></span><input type="checkbox" id="set-ov-always"></label>
-          <label class="set"><span><b>Close RivaTuner with SC DataLink</b><small>Turn this off if you use RivaTuner for other games too.</small></span><input type="checkbox" id="set-rtss-close"></label>
+          <label class="set"><span><b>Close RivaTuner with DataLink</b><small>Turn this off if you use RivaTuner for other games too.</small></span><input type="checkbox" id="set-rtss-close"></label>
         </div>
       </section>
       <section class="set-pane" data-pane="screen">
@@ -842,7 +843,7 @@
           <p class="small muted">Puts the <b>Ship tab</b> on your phone or tablet over your home Wi-Fi. It sees nothing else: no settings, files, clips or group.</p>
           <label class="set"><span><b>Let my paired phones connect</b></span><input type="checkbox" id="set-phone-on"></label>
           <div id="ph-body"></div>
-          <p class="small muted">Use it only on <b>a network you trust</b>: the connection isn't encrypted. If Windows asks, allow SC DataLink on
+          <p class="small muted">Use it only on <b>a network you trust</b>: the connection isn't encrypted. If Windows asks, allow DataLink on
             <b>private</b> networks. In the game, leave Local Services Access on Local Only.</p>
         </div>
       </section>
@@ -872,21 +873,21 @@
       </section>
       <section class="set-pane" data-pane="about">
         <div class="card" id="about-card"><div class="card-head"><h2>About, licences and privacy</h2></div>
-      <p class="small"><b>SC DataLink is an unofficial, third-party fan app.</b> This project is unofficial and independent. It is
+      <p class="small"><b>DataLink is an unofficial companion app for Star Citizen</b>, made by a fan. This project is unofficial and independent. It is
         neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games. Star Citizen&reg; is a trademark of Cloud
         Imperium Rights LLC. It's free, with no ads, and follows the game's Terms of Service and CIG's Developer Terms: one click =
         one game action, no macros or automation, and the game's telemetry stays on this PC (and a phone you pair).</p>
       <p class="small"><b>Licences and notices:</b>
-        <a href="/licenses/sc-datalink" target="_blank">SC DataLink (Apache-2.0)</a> ·
+        <a href="/licenses/datalink" target="_blank">DataLink (Apache-2.0)</a> ·
         <a href="/licenses/notice" target="_blank">NOTICE</a> ·
         <a href="/licenses/third-party" target="_blank">third-party components</a> ·
         <a href="/licenses/star-citizen-sdk-licence" target="_blank">Star Citizen Developer Terms and Licence</a> (covers the telemetry schema
         from CIG's Star Citizen SDK) · <a href="/licenses/star-citizen-sdk-notice" target="_blank">its NOTICE</a> ·
         <a href="/licenses/star-citizen-sdk-changes" target="_blank">what we changed in it</a></p>
       <p class="small"><b>Support and privacy:</b> questions and bugs at
-        <a href="https://github.com/NoPaycheque/SC-DataLink/issues" target="_blank" rel="noopener">github.com/NoPaycheque/SC-DataLink/issues</a>.
+        <a href="https://github.com/NoPaycheque/DataLink/issues" target="_blank" rel="noopener">github.com/NoPaycheque/DataLink/issues</a>.
         For anything private (a security or privacy problem), use <b>Report a vulnerability</b> on the repository's
-        <a href="https://github.com/NoPaycheque/SC-DataLink/security" target="_blank" rel="noopener">Security</a> page: only the maintainer sees it.
+        <a href="https://github.com/NoPaycheque/DataLink/security" target="_blank" rel="noopener">Security</a> page: only the maintainer sees it.
         What the app stores and for how long: the README's <b>Your data</b> section.</p>
     </div>
       </section>
@@ -929,7 +930,7 @@
       <div class="note small" style="margin-top:0">Tick a setting to write it to the game's <b>USER.cfg</b>; untick it to leave it to
         the game. Star Citizen reads the file when it starts, so changes take effect at your <b>next launch</b>.
         CIG only accepts some settings: after the next launch each one shows <b>applied</b> or <b>ignored by the game</b>,
-        straight from your Game.log. SC DataLink only edits its own block at the end of the file and keeps a backup.</div>
+        straight from your Game.log. DataLink only edits its own block at the end of the file and keeps a backup.</div>
       <div id="ucfg-warn" class="note small" style="display:none;color:var(--warn)"></div>
       <table class="tbl ucfg" id="ucfg"></table>
       <h3 class="small">Your own lines</h3>

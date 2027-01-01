@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """Star Citizen settings advice for the PC advisor (docs/pc-advisor.md#star-citizen-settings).
 
@@ -158,7 +158,7 @@ def _item(id_, status, title, found="", advice="", impact="", action=None) -> di
 
 
 def analyze(logs: list[dict], cfg: dict | None = None, ram_gb: float | None = None) -> dict:
-    """logs: parse_log() results, newest first. cfg: USER.cfg values {lower-case name: value} (SC DataLink's own
+    """logs: parse_log() results, newest first. cfg: USER.cfg values {lower-case name: value} (DataLink's own
     block). Returns {"setup", "verdict", "slow", "fast", "items"}."""
     cfg = {k.lower(): v for k, v in (cfg or {}).items()}
     levels = play_levels(logs)
@@ -282,7 +282,7 @@ def analyze(logs: list[dict], cfg: dict | None = None, ram_gb: float | None = No
             gpu_cfg.append("Shader quality -> High or Medium")
         items.append(_item("game_gpu_settings", "info", "Settings that lighten the graphics card",
                            "", "In game: Planet volumetric clouds, Shadows and Volumetric effects one step lower "
-                           "make the biggest difference. In SC DataLink's Game settings: "
+                           "make the biggest difference. In DataLink's Game settings: "
                            + (", ".join(gpu_cfg) if gpu_cfg else "your settings there are already light") + ".",
                            "medium", action="gamecfg"))
     # --- CPU-limited where it's slow: what lightens the CPU
@@ -297,7 +297,7 @@ def analyze(logs: list[dict], cfg: dict | None = None, ram_gb: float | None = No
             tips.append("Particle quality -> Medium")
         items.append(_item("game_cpu_settings", "info", "Settings that lighten the CPU in busy areas",
                            f"{slow_fps:.0f} FPS in your slowest areas",
-                           ("In SC DataLink's Game settings: " + "; ".join(tips) + ". " if tips else
+                           ("In DataLink's Game settings: " + "; ".join(tips) + ". " if tips else
                             "Your view distance, lights and particles are already set light. ")
                            + "Resolution and upscaling don't change CPU load. Busy servers also cost FPS for "
                              "everyone - joining a fresher server can help as much as any setting.",

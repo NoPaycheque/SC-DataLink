@@ -19,7 +19,7 @@ STATIC_DIR = resource_path("app", "static")
 # Licences and notices shipped inside the exe, shown at /licenses/<name> (Settings > General > About). CIG's terms:
 # "Include this licence and required notices with every copy."
 LICENSE_FILES = {
-    "sc-datalink": ("LICENSE",), "notice": ("NOTICE",), "third-party": ("THIRD-PARTY-NOTICES.md",),
+    "datalink": ("LICENSE",), "notice": ("NOTICE",), "third-party": ("THIRD-PARTY-NOTICES.md",),
     "star-citizen-sdk-licence": ("app", "sctelemetry", "LICENSE"), "star-citizen-sdk-notice": ("app", "sctelemetry", "NOTICE"),
     "star-citizen-sdk-changes": ("app", "sctelemetry", "README.md"),
 }
@@ -533,7 +533,7 @@ def make_handler(app: "Companion"):
             self.end_headers()
             q = app.broadcaster.add(overlay, page)
             try:
-                # retry: tells the browser to reconnect every 2 s if SC DataLink goes away - so a tab left open
+                # retry: tells the browser to reconnect every 2 s if DataLink goes away - so a tab left open
                 # comes back quickly when the app starts again (and the app then doesn't open a second tab)
                 text = json.dumps(app.bootstrap(), default=str)
                 clean = app.broadcaster.clean() if app.broadcaster.clean else None
@@ -577,8 +577,8 @@ def phone_request_allowed(method: str, path: str, headers, host: str) -> bool:
 
 
 PAIR_PAGE = """<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SC DataLink</title><style>body{{font:16px system-ui,sans-serif;background:#0b0f14;color:#dde6ee;margin:0;padding:28px;line-height:1.5}}
-h1{{font-size:20px}}</style></head><body><h1>SC DataLink</h1><p>{msg}</p></body></html>"""
+<title>DataLink</title><style>body{{font:16px system-ui,sans-serif;background:#0b0f14;color:#dde6ee;margin:0;padding:28px;line-height:1.5}}
+h1{{font-size:20px}}</style></head><body><h1>DataLink</h1><p>{msg}</p></body></html>"""
 
 
 def make_phone_handler(app: "Companion", phone):
@@ -609,7 +609,7 @@ def make_phone_handler(app: "Companion", phone):
                 code = (parse_qs(u.query).get("c") or [""])[0]
                 token = phone.pair(code, self.headers.get("User-Agent") or "")
                 if not token:
-                    return self._page(403, "This code has expired or was already used. On your PC, open SC DataLink "
+                    return self._page(403, "This code has expired or was already used. On your PC, open DataLink "
                                            "&gt; Settings &gt; <b>Phone or tablet</b> and scan the new QR code.")
                 return self._page(303, 'Connected. <a href="/#ship">Open the Ship tab</a>.', (
                     ("Set-Cookie", f"{COOKIE}={token}; Max-Age=31536000; Path=/; HttpOnly; SameSite=Lax"),
@@ -617,7 +617,7 @@ def make_phone_handler(app: "Companion", phone):
             if not phone_request_allowed("GET", u.path, self.headers, phone.host):
                 return self.send_error(403)
             if self._device() is None:
-                return self._page(401, "This phone isn't connected. On your PC, open SC DataLink &gt; Settings &gt; "
+                return self._page(401, "This phone isn't connected. On your PC, open DataLink &gt; Settings &gt; "
                                        "<b>Phone or tablet</b> and scan the QR code.")
             if u.path == "/api/bootstrap":
                 return self._json(app.phone_bootstrap())

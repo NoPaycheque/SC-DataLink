@@ -139,6 +139,17 @@ class StateTests(unittest.TestCase):
         self.assertIsNone(release.changelog_section("1.2.4", text))      # publish refuses without an entry
         self.assertIsNone(release.changelog_section("1.2", text))        # no prefix matches
 
+    def test_releases_still_reach_apps_from_before_the_rename(self):
+        # SC DataLink up to 0.30.0 only takes an asset called SCDataLink.exe and a manifest for "SCDataLink"
+        import inspect
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+        import release
+        self.assertEqual(inspect.signature(release.sign_file).parameters["app"].default, "SCDataLink")
+        src = inspect.getsource(release.publish)
+        self.assertIn('OUT / "SCDataLink.exe"', src)
+        self.assertIn("str(exe), str(old_name), str(manifest)", src)
+
     def test_release_refuses_to_jump_past_an_unpublished_version(self):
         import importlib.util
         spec = importlib.util.spec_from_file_location("release", Path(__file__).resolve().parent.parent / "tools" / "release.py")
@@ -717,14 +728,14 @@ class RtssTests(unittest.TestCase):
         rtss.MAPPING = name
         try:
             osd = rtss.RtssOsd()
-            self.assertTrue(osd.update("SC DataLink: 84 FPS  11.9 ms"))
+            self.assertTrue(osd.update("DataLink: 84 FPS  11.9 ms"))
             slot2 = base + arr_off + 2 * entry
             self.assertEqual(ctypes.string_at(slot2 + 256).split(b"\0")[0], rtss.OWNER)
-            self.assertEqual(ctypes.string_at(slot2 + 512).split(b"\0")[0], b"SC DataLink: 84 FPS  11.9 ms")
+            self.assertEqual(ctypes.string_at(slot2 + 512).split(b"\0")[0], b"DataLink: 84 FPS  11.9 ms")
             self.assertEqual(ctypes.string_at(base + arr_off + entry + 256).split(b"\0")[0], b"HWiNFO")  # untouched
             self.assertEqual(struct.unpack("<I", ctypes.string_at(base + 32, 4))[0], 6)  # frame counter bumped
-            osd.update("SC DataLink: 90 FPS")
-            self.assertEqual(ctypes.string_at(slot2 + 512).split(b"\0")[0], b"SC DataLink: 90 FPS")  # same slot reused
+            osd.update("DataLink: 90 FPS")
+            self.assertEqual(ctypes.string_at(slot2 + 512).split(b"\0")[0], b"DataLink: 90 FPS")  # same slot reused
             osd.release()
             self.assertEqual(ctypes.string_at(slot2 + 256, 1), b"\0")
             self.assertEqual(osd.status, "off")
@@ -957,7 +968,7 @@ class UpdaterTests(unittest.TestCase):
                 self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers()
                 self.wfile.write(body)
 
-        self.no_release, self.exe_name = False, "SCDataLink.exe"
+        self.no_release, self.exe_name = False, "DataLink.exe"
         self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{self.srv.server_address[1]}"
@@ -1025,7 +1036,7 @@ class UpdaterTests(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "Windows only")
     def test_install_swaps_exe_and_rejects_bad_download(self):
         import sys as _sys
-        exe = Path(self.tmp.name) / "SCDataLink.exe"
+        exe = Path(self.tmp.name) / "DataLink.exe"
         exe.write_bytes(b"OLD EXE")
         old_exec, old_frozen = _sys.executable, getattr(_sys, "frozen", None)
         _sys.executable, _sys.frozen = str(exe), True
@@ -1511,7 +1522,7 @@ class GroupTests(unittest.TestCase):
         self.assertEqual(len(c), 3 + 5 * 4 + 4)
         self.assertNotEqual(c, new_code())
         self.assertEqual(normalize_code(" vl abcd-efgh jklm npqr stuv "), "VL-ABCD-EFGH-JKLM-NPQR-STUV")
-        self.assertTrue(c.startswith("DL-"))                                     # SC DataLink codes
+        self.assertTrue(c.startswith("DL-"))                                     # DataLink codes
         self.assertEqual(normalize_code(" dl abcd-efgh jklm npqr stuv "), "DL-ABCD-EFGH-JKLM-NPQR-STUV")
         self.assertEqual(normalize_code("ABCDEFGHJKLMNPQRSTUV"), "DL-ABCD-EFGH-JKLM-NPQR-STUV")  # no prefix -> DL
         self.assertTrue(valid_code(normalize_code("VL-2345-6789-ABCD-EFGH")))   # 4-block codes of earlier versions
@@ -1533,7 +1544,7 @@ class GroupTests(unittest.TestCase):
                          ("DL-2345-6789-ABCD-EFGH-JKLM", "ws://relay.example.com:8787"))
         self.assertEqual(parse_invite(code + "@ws://old.example:1", "wss://new.example"), (code, "wss://new.example"))
         # a whole Discord message pasted into the code field
-        msg = "yo join us tonight -> Join my SC DataLink group - code: DL-2345-6789-ABCD-EFGH-JKLM  relay address: wss://r.example.com"
+        msg = "yo join us tonight -> Join my DataLink group - code: DL-2345-6789-ABCD-EFGH-JKLM  relay address: wss://r.example.com"
         self.assertEqual(parse_invite(msg), ("DL-2345-6789-ABCD-EFGH-JKLM", "wss://r.example.com"))
 
     def test_join_with_two_fields_and_leave_clears_the_relay(self):

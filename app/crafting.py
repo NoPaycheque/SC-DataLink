@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """The crafting planner (docs/industry.md): the blueprints you picked, their materials added up, and the fewest places
 that have what you're missing. Plain sums on the wiki's recipes and the mining data; nothing is read from the game."""

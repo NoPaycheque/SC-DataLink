@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """Standing, the crafting planner, cargo runs, the memory watch, quantum range and backups."""
 import json
@@ -219,10 +219,21 @@ class Backup(Tmp):
         self.assertTrue(list((b / "restore-old").rglob("planet_maps.json")))
         self.assertIsNone(backup.finish(b))
 
+    def test_a_backup_from_before_the_rename_opens(self):
+        for name, ok in (("SC DataLink", True), ("DataLink", True), ("Other", False)):
+            z = self.dir / "b.zip"
+            with zipfile.ZipFile(z, "w") as f:
+                f.writestr("backup.json", json.dumps({"app": name}))
+                f.writestr("settings.json", "{}")
+            if ok:
+                self.assertIn("settings.json", backup.look(z)["names"])
+            else:
+                self.assertRaises(ValueError, backup.look, z)
+
     def test_a_backup_cant_write_anywhere_else(self):
         z = self.dir / "evil.zip"
         with zipfile.ZipFile(z, "w") as f:
-            f.writestr("backup.json", json.dumps({"app": "SC DataLink"}))
+            f.writestr("backup.json", json.dumps({"app": "DataLink"}))
             for n in ("../evil.txt", "studio/voices/../../evil.wav", "app.exe", "themes/../x.css", "studio/voices/v/lines/..wav"):
                 f.writestr(n, "x")
         self.assertEqual([n for n in backup.look(z)["names"] if "evil" in n or ".." in n.split("/")], [])

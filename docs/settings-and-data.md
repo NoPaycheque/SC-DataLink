@@ -1,6 +1,6 @@
 # Settings and stored data
 
-> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> **Unofficial third-party app.** DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
 > Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
 > (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
 
@@ -72,7 +72,7 @@ running app would write its own files over them. Only file names on the list (`b
 | `server_name_ocr` | true | Read server names off the connect dialog |
 | `exec_anchor` | null | A moment the executive hangar doors opened (you clicked the top-bar timer); null = the shared community timing in `exechangar.py` |
 | `clip_dir` | null | OBS's recording folder, as OBS reported it when connected (the clip browser lists it) |
-| `obs_path`, `obs_autostart` | "", off | Which OBS the Clips tab starts ("" = the first found: the regular install before Steam's; only a found install is accepted) and whether to start it with SC DataLink while clips are on |
+| `obs_path`, `obs_autostart` | "", off | Which OBS the Clips tab starts ("" = the first found: the regular install before Steam's; only a found install is accepted) and whether to start it with DataLink while clips are on |
 | `clips_on`, `clip_seconds`, `clip_quality`, `clip_hotkey`, `clip_on_death`, `clip_on_kill`, `clip_delay` | off, 60, "Small", "alt+f10", on, on, 12 | Clips through OBS ([clips.md](clips.md)). The hotkey is checked by `parse_hotkey`; length 10-600 s, delay 5-30 s |
 | `browser` | "" | Exe path of the browser that opens the dashboard (one of `browsers.installed()`); "" = Windows' default. Anything else is refused by `update_settings` |
 | `log_scope` | "all" | Which old logs (LogBackups) feed Servers and the Economy ranges: `all`, the newest `50`/`20`/`10`/`5` (by file time), `patch` (same `Branch:` major.minor as the followed install, e.g. 4.10) or `build` (same build number as in the file name). `ServerHistory.used_files()`; nothing is deleted |

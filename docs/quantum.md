@@ -1,6 +1,6 @@
 # Quantum planner (app/quantum.py, app/static/quantum.js)
 
-> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> **Unofficial third-party app.** DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
 > Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
 > (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
 
@@ -31,7 +31,7 @@ out the next jump again from where you really are. It only speaks and shows: you
 
 **Trouble areas** are yours to edit: tick them, change their size, add one on the map. The list starts with likely ambush
 places: Ruin Station, Rat's Nest and Checkmate, and both ends of the Stanton - Pyro jump point (Grim HEX is there, switched
-off). **It isn't live. SC DataLink never knows where other players are.** A quiet spot is unlikely to be on anyone's way, not
+off). **It isn't live. DataLink never knows where other players are.** A quiet spot is unlikely to be on anyone's way, not
 guaranteed to be empty.
 
 **Your spots:** name a stop and save it to plan to it, or from it, later.

@@ -47,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
         app = Companion(log_override)
     except OSError as e:
         import tkinter.messagebox as mb
-        mb.showerror("SC DataLink", f"Could not start the dashboard server:\n{e}")
+        mb.showerror("DataLink", f"Could not start the dashboard server:\n{e}")
         return 1
     app.start()
 
@@ -65,12 +65,12 @@ def main(argv: list[str] | None = None) -> int:
             # A dashboard tab left open from last time reconnects by itself within a few seconds.
             # Only open a new tab if none has come back.
             if app.broadcaster.tabs:
-                logging.getLogger("scdatalink").info("dashboard tab already open - not opening another")
+                logging.getLogger("datalink").info("dashboard tab already open - not opening another")
                 return
             if time.time() - started < REUSE_TAB_WAIT:
                 win.root.after(500, open_unless_already_open)
             else:
-                logging.getLogger("scdatalink").info("no dashboard tab reconnected - opening one")
+                logging.getLogger("datalink").info("no dashboard tab reconnected - opening one")
                 open_url(app.server.url, app.settings.get("browser") or "")
         win.root.after(500, open_unless_already_open)
     try:

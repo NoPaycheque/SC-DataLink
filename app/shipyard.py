@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """The Ships tab's data: every ship's hardpoints and stock loadout, and every ship component's numbers (docs/ships.md).
 
@@ -24,7 +24,7 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 
-DATA_URL = "https://raw.githubusercontent.com/NoPaycheque/SC-DataLink/main/app/data/ships.json"
+DATA_URL = "https://raw.githubusercontent.com/NoPaycheque/DataLink/main/app/data/ships.json"
 REFRESH_S = 24 * 3600
 MAX_BUILDS = 300
 MAX_SLOTS = 400
@@ -110,7 +110,7 @@ class ShipData:
         try:
             if self.cache.exists() and time.time() - self.cache.stat().st_mtime < REFRESH_S:
                 return False
-            req = urllib.request.Request(self.URL, headers={"User-Agent": "SC-DataLink"})
+            req = urllib.request.Request(self.URL, headers={"User-Agent": "DataLink"})
             with self._open(req, timeout=30) as r:
                 raw = r.read()
             d = json.loads(raw.decode("utf-8"))
@@ -177,10 +177,12 @@ def _clean_build(b: dict, data: ShipData) -> dict | None:
         p = {k: v for k, v in p.items() if k in POWER_GROUPS and isinstance(v, int) and not isinstance(v, bool) and 0 <= v < 200}
     elif p not in POWER_PRESETS:
         p = "even"
+    keep = b.get("keep")                       # slots whose part the suggestions leave alone; None: a build from before them
+    keep = sorted({k for k in keep[:MAX_SLOTS] if isinstance(k, str) and _ID.match(k)}) if isinstance(keep, list) else None
     bid = str(b.get("id") or "")
     if not re.match(r"^[a-z0-9]{6,20}$", bid):
         bid = os.urandom(5).hex()
-    return {"id": bid, "name": name, "ship": ship, "slots": slots, "power": p,
+    return {"id": bid, "name": name, "ship": ship, "slots": slots, "power": p, **({} if keep is None else {"keep": keep}),
             "notes": str(b.get("notes") or "")[:500], "saved": time.strftime("%Y-%m-%d %H:%M")}
 
 

@@ -1,9 +1,9 @@
-# Auditing SC DataLink
+# Auditing DataLink
 
-> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> **Unofficial third-party app.** DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
 > Games or Roberts Space Industries. Star Citizen® is a trademark of Cloud Imperium Rights LLC.
 
-This page is for anyone who wants to check that SC DataLink stays inside Star Citizen's **EULA**, its **Terms of
+This page is for anyone who wants to check that DataLink stays inside Star Citizen's **EULA**, its **Terms of
 Service**, and CIG's **Star Citizen Developer Terms and Licence** (the terms for tools that use the game's official
 telemetry, in [app/sctelemetry/LICENSE](app/sctelemetry/LICENSE)). It tells you **where each rule lives in the code**,
 what to look for, and which test guards it, so you don't have to read the whole app.
@@ -28,7 +28,7 @@ reference on this page still exists, so the map can't silently go stale.
 5. **Run the tests:** `python -m unittest tests.test_tos_compliance tests.test_phone tests.test_audit_map -v`.
 
 ## 1. Game actions: one click, one action, no macros
-The only thing SC DataLink ever **sends to the game** is a game action from the Ship tab's **Controls**, through the
+The only thing DataLink ever **sends to the game** is a game action from the Ship tab's **Controls**, through the
 game's documented `TriggerGameAction` call. CIG's terms: "Send only documented commands that the player deliberately
 initiates… A display may update automatically in response to telemetry. That update must never trigger a gameplay
 action." and "Do not automate gameplay, use bots or prohibited macros".
@@ -37,7 +37,7 @@ action." and "Do not automate gameplay, use bots or prohibited macros".
 |---|---|---|
 | Only one place calls the game's action API | `app/game_actions.py::GameActions.press` | A single `self._call("TriggerGameAction", ...)`. No loops, timers, threads, sleeps or holds in `press` |
 | Only documented actions | `app/game_actions.py::GameActions.list`, `app/game_actions.py::GameActions.press` | The name must be in the list the game returns (`ListTriggerableActions`), or it's refused before anything is sent |
-| Off unless the player turns it on twice | `app/core.py::Companion._actions_config`, `app/config.py::Settings` (`"ship_controls": False`) | Needs SC DataLink's *Ship controls* setting **and** the game's own *Game Telemetry Actions* switch |
+| Off unless the player turns it on twice | `app/core.py::Companion._actions_config`, `app/config.py::Settings` (`"ship_controls": False`) | Needs DataLink's *Ship controls* setting **and** the game's own *Game Telemetry Actions* switch |
 | No double sends | `app/game_actions.py` (`MIN_GAP_S`) | Clicks closer than 0.15 s apart are dropped |
 | Voice: one press, one phrase, one action | `app/voice.py::VoiceControl.on_press`, `app/voice.py::VoiceControl._once`, `app/features.py::FeatureMixin.sync_voice_key` | Only the talk key calls `on_press`. `_once` calls `press` once, with no loop. `NEVER` keeps eject and self-destruct out. Off by default; needs Ship controls and the game's switch |
 | Reached only from a click (or that key) | `app/core.py::Companion.game_action` → `app/server.py::make_handler` (`do_POST`, path `/api/game_action`) | `game_action` is never called from inside the app; only the HTTP POST calls it |
@@ -101,7 +101,7 @@ CIG: "Keep telemetry on the player's device and connected local peripherals… D
 **Tests:** `GameTelemetryTerms.test_group_code_never_touches_telemetry`.
 
 ## 4. The phone or tablet (the player's own, home network only)
-The game's own docs allow other devices on a trusted network (*Local Services Access = External*). SC DataLink keeps
+The game's own docs allow other devices on a trusted network (*Local Services Access = External*). DataLink keeps
 the game on Local Only and serves the Ship tab itself, under tighter limits.
 
 | Check | Where | What you should see |
@@ -115,7 +115,7 @@ the game on Local Only and serves the Ship tab itself, under tighter limits.
 **Tests:** `GameTelemetryTerms.test_phone_only_on_a_private_address`, and all of `tests/test_phone.py`.
 
 ## 5. Never touching the game
-SC DataLink never reads or writes game memory, never changes game files, never injects into the game, never sends
+DataLink never reads or writes game memory, never changes game files, never injects into the game, never sends
 keypresses or mouse input, and never touches the game's network traffic. To confirm, search `app/` for:
 
 | Search for | Expect |
@@ -194,14 +194,14 @@ Nothing contacts RSI's website or game services.
 | Ship CIG's licence and notice with their files | [app/sctelemetry/LICENSE](app/sctelemetry/LICENSE), [app/sctelemetry/NOTICE](app/sctelemetry/NOTICE); shown in the app (`app/server.py::make_handler`, `LICENSE_FILES`), attached to each release (`tools/release.py`) |
 | Process only what the player chose | `app/config.py::Settings` (`"tm_record": False`, `"phone_access": False`) |
 | Security and incident duties | [SECURITY.md](SECURITY.md) |
-| No game artwork or logos | `branding/` and `app/static/` hold only SC DataLink's own art |
+| No game artwork or logos | `branding/` and `app/static/` hold only DataLink's own art |
 
 **Tests:** `tests/test_tos_compliance.py::IndependenceNoticeTests`.
 
 ## Checking a release matches this source
-- Build it yourself: `build.bat` (tests, then `dist\SCDataLink.exe`); see [docs/releasing.md](docs/releasing.md).
+- Build it yourself: `build.bat` (tests, then `dist\DataLink.exe`); see [docs/releasing.md](docs/releasing.md).
 - Each release's `latest.json` is signed with the publisher's Ed25519 key. The public key is in `app/update.py`
   (`RELEASE_PUBLIC_KEY`), and `app/update.py::verify_manifest` is how the app checks it.
 - What changed in each version, and why: [CHANGELOG.md](CHANGELOG.md).
 
-Found something that looks wrong? Please open an issue: https://github.com/NoPaycheque/SC-DataLink/issues
+Found something that looks wrong? Please open an issue: https://github.com/NoPaycheque/DataLink/issues

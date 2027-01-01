@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """The Industry tab: hauling plans, timers, trade prices and re-gearing (docs/industry.md).
 
@@ -269,7 +269,7 @@ class UexPrices:
         self.error = ""
 
     def _get(self, path: str):
-        req = urllib.request.Request(UEX + path, headers={"User-Agent": "SC-DataLink", "Accept": "application/json"})
+        req = urllib.request.Request(UEX + path, headers={"User-Agent": "DataLink", "Accept": "application/json"})
         with self._open(req, timeout=40) as r:
             d = json.loads(r.read().decode("utf-8"))
         if d.get("status") != "ok" or not isinstance(d.get("data"), list):

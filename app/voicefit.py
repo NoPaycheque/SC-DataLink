@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """Keeps a studio voice the same person (docs/ship-voice.md). Asked for two or three words, the voice model often answers in
 someone else's voice: "Pull up!" came out at twice the pitch of the voice's own recording. Three things stop that:

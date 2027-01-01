@@ -1,10 +1,10 @@
 # Staying inside the Star Citizen Terms of Service
 
-> **Unofficial third-party app.** SC DataLink is a fan-made tool. It is not made by, affiliated with, endorsed or
+> **Unofficial third-party app.** DataLink is a fan-made tool. It is not made by, affiliated with, endorsed or
 > supported by Cloud Imperium Games (CIG) or Roberts Space Industries (RSI). Star Citizen® is a trademark of Cloud
 > Imperium Rights LLC. CIG has no list of approved tools, so players use it at their own risk.
 
-SC DataLink is a companion app, not a cheat. Since 0.19.4 every feature has to fit the rules below. Check a new
+DataLink is a companion app, not a cheat. Since 0.19.4 every feature has to fit the rules below. Check a new
 feature against this page **before** building it. `tests/test_tos_compliance.py` guards the parts that can be tested.
 Where each rule lives in the code, for auditors: [AUDIT.md](../AUDIT.md). **Add a row there for every new feature that
 touches the game, the telemetry or the network.**
@@ -34,7 +34,7 @@ touches the game, the telemetry or the network.**
 - **In practice.** Log readers and screen-reading tools (mining scanners, kill trackers, overlays) are posted openly on
   RSI's own forums and community hub. That is tolerance, not approval: CIG has no approved-tools list.
 
-## What SC DataLink does
+## What DataLink does
 | Does | Why it's fine |
 |---|---|
 | Reads `Game.log`, the plain text file the game writes for you | It's not game memory, and nothing in the game is changed. Same as every public log tool |
@@ -57,9 +57,9 @@ touches the game, the telemetry or the network.**
 | **Ballistic / energy fire, hit side, death card** (0.30.0) | Display only, from the player's own ship's hull, shield and vitals values and the player's own death in the log. Nothing about other players: the log's killer is shown only where the game's own death screen names them |
 | **Save a copy to share** of a flight recording (0.30.0) | Only when the player clicks it. The copy leaves out the handle, aUEC balance, contract ids and server, and stays in the data folder; whether to share it is the player's choice |
 | **Landing and combat callouts, landing view** (0.30.0) | Sound and display only, from the player's own ship's height, sink rate, gear, hull, shields, missile annunciator and quantum state. Nothing presses a button: the player still lowers the gear |
-| **Stream overlays for OBS** (0.30.0) | Pages on the PC that show the player's own ship, vitals and flight, and the player's own deaths and kills from the log (the Combat tab's feed). Streaming them is the player's own choice, like streaming the game itself; SC DataLink sends nothing anywhere |
+| **Stream overlays for OBS** (0.30.0) | Pages on the PC that show the player's own ship, vitals and flight, and the player's own deaths and kills from the log (the Combat tab's feed). Streaming them is the player's own choice, like streaming the game itself; DataLink sends nothing anywhere |
 | **Voice commands** (0.30.0, off by default) | One press of the talk key, one phrase, one documented action: the player "deliberately initiates" it, as with a click. Offline, and eject, self-destruct and leaving the seat are excluded. See [voice.md](voice.md) |
-| **Links to a player's public page** (0.30.0) | Names the app already shows (who destroyed you, your group, who paid you) can be clicked, and the player's own browser opens that player's page on RSI's website. SC DataLink never opens, reads or stores the page, and there's no search box: it's the same as typing the address. This replaces the lookup other tools do, which harvests information about other users |
+| **Links to a player's public page** (0.30.0) | Names the app already shows (who destroyed you, your group, who paid you) can be clicked, and the player's own browser opens that player's page on RSI's website. DataLink never opens, reads or stores the page, and there's no search box: it's the same as typing the address. This replaces the lookup other tools do, which harvests information about other users |
 | **Item tracker, hauling, career, re-gear** (0.30.0) | The player's own item moves, contracts, deaths and playtime from their own Game.log |
 | **UEX prices** (0.30.0) | Community prices, fetched when the player opens the page. Nothing about the player is in the request |
 | **MQTT for home hardware** (0.30.0, off by default) | CIG: telemetry stays on "the player's device and connected local peripherals". Only this PC or a private address is accepted, it only sends, and it never takes commands. See [hardware.md](hardware.md) |
@@ -69,7 +69,7 @@ touches the game, the telemetry or the network.**
 | **Shipyard** (0.30.0): a ship builder showing DPS, shields, power and shop prices for the parts you pick | Community data (the Star Citizen Wiki's published game data, UEX Corp's prices), never the game's files: the EULA's "collects information from or through the Game" doesn't depend on whether the data is shared, so `Data.p4k` stays untouched. Display only; builds stay on the PC unless the player copies a code. See [shipyard.md](shipyard.md) |
 | Uses community data: the Star Citizen Wiki for mining spawns and ships, the exec hangar cycle | It's public data that doesn't come from the game |
 
-## What SC DataLink does NOT do (removed in 0.19.4)
+## What DataLink does NOT do (removed in 0.19.4)
 - **Log lines naming players or ships the game doesn't show you:** elevator riders, entity clean-up, animation and
   desync warnings, zone crossings, multi-tool users, crewmate error lines, ship ATC resets ("Nearby ships"). That
   works like a wallhack. The full list is in [game-log.md](game-log.md#not-used-on-purpose-terms-of-service).
@@ -92,7 +92,7 @@ Sections 4-5 bind whoever builds or distributes a tool that connects to the game
 releasing the telemetry features (0.20.0+). Players using the finished app don't need to register. Each rule, and how
 the app follows it:
 
-| The terms say | SC DataLink |
+| The terms say | DataLink |
 |---|---|
 | Use only interfaces RSI designates for third parties; follow the published fields, purposes and commands | Only `GameTelemetryService` on `127.0.0.1`, only documented fields, only the game's listed actions ([telemetry.md](telemetry.md)) |
 | "The player controls each action… Send only documented commands that the player deliberately initiates" | One `TriggerGameAction` per click or tap (`app/game_actions.py`); clicks closer than 0.15 s are dropped |

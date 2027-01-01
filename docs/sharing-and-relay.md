@@ -1,6 +1,6 @@
 # Groups (shared sightings), relays, and updates
 
-> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> **Unofficial third-party app.** DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
 > Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
 > (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
 
@@ -8,7 +8,7 @@
 Sharing sightings works between everyone who has the same **group code**. Joining takes two fields, **Group code** and **Relay address**:
 - **The public Nostr relays** (the default): only the code (`DL-XXXX-…`), with the relay address left empty.
 - **The group's own relay server:** the code plus the server's address (e.g. `ws://203.0.113.7:8787`).
-  - The server is the separate repo **[SC-DataLink-RelayServer](https://github.com/NoPaycheque/SC-DataLink-RelayServer)**: one-file Python for any OS or Raspberry Pi, Docker, or the Cloudflare Worker version.
+  - The server is the separate repo **[DataLink-RelayServer](https://github.com/NoPaycheque/DataLink-RelayServer)**: one-file Python for any OS or Raspberry Pi, Docker, or the Cloudflare Worker version.
   - Its host runs `new-group` and sends both.
 - **How joining is read:** `party.parse_invite(text, relay)` accepts the code as typed. It also takes a whole invite message pasted into the code field, or the older `code@address` form, and pulls the address out of it. An address typed into the address field wins.
 - **What's stored:** joining saves `group_code` and `relay_url`.
@@ -105,7 +105,7 @@ The handling code is `AppState.apply_remote`.
 
 ### A group's own relay (optional)
 If `relay_url` is set, from the **Relay address** field when joining or under Advanced on the Group tab, `party.RelayTransport` connects to `<relay_url>/ws/<room_v1>`. The relay can be:
-- `datalink_relay.py` from SC-DataLink-RelayServer, on the group's own hardware;
+- `datalink_relay.py` from DataLink-RelayServer, on the group's own hardware;
 - that repo's `cloudflare-worker/`.
 
 Any of these:
@@ -114,10 +114,10 @@ Any of these:
 - It only accepts the room computed from its `GROUP_CODE` secret.
 
 ## Updates (`app/update.py`)
-- **Source:** `GET https://api.github.com/repos/<PUBLIC_REPO>/releases/latest` returns the assets `manifest.json` and `SCDataLink.exe`. Both are downloaded straight from GitHub; no login is needed, and the limit is 60 requests per hour per IP.
+- **Source:** `GET https://api.github.com/repos/<PUBLIC_REPO>/releases/latest` returns the assets `manifest.json` and `DataLink.exe`. Both are downloaded straight from GitHub; no login is needed, and the limit is 60 requests per hour per IP.
 - **Checks:**
   - The manifest's Ed25519 signature must verify against `RELEASE_PUBLIC_KEY`.
-  - Its `app` must be `SCDataLink`, or `VerseLedger` for manifests from before the rename.
+  - Its `app` must be `DataLink`, or `SCDataLink` / `VerseLedger` for the app's earlier names. Releases still say `SCDataLink`, because apps up to 0.30.0 accept nothing newer.
   - The exe's SHA-256 and size must match the manifest.
   - A `min_version` newer than the running app makes the update required, and it installs on its own.
 - **Install:**

@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """The planet maps: positions, light, and the track between two named places."""
 import json
@@ -125,6 +125,30 @@ class Track(Base):
         t = self.fly(t, ["Daymar"], alt=60000, secs=60)
         t = self.fly(t, ["Stanton"], secs=1)
         self.assertLessEqual(len(self.book.d["Stanton2b"]["cells"]), n + 1)
+
+    def test_the_map_grows_while_you_fly_and_survives_closing(self):
+        a = next(p for p in self.data.data["places"]["Stanton2b"] if not p[5])
+        t = self.fly(T, ["Daymar", a[1]], speed=0, secs=5)
+        self.fly(t, ["Daymar"], secs=200)                       # 100 km, still flying
+        self.assertGreater(len(self.tr.detail("Stanton2b", {}, t)["cells"]), 3)
+        live = self.tr.cells("Stanton2b")
+        self.tr.close()
+        self.assertEqual({c: v[1] for c, v in PlanetBook(self.book.path).d["Stanton2b"]["cells"].items()}, {c: v[1] for c, v in live.items()})
+        self.tr.close()                                         # nothing twice
+        self.assertAlmostEqual(sum(v[0] for v in self.tr.cells("Stanton2b").values()), sum(v[0] for v in live.values()), delta=1)
+
+    def test_im_here_where_the_game_names_only_the_planet(self):
+        sky = ["Nyx System", "Nyx", "Nyx I"]
+        t = self.fly(T, sky, secs=120)                          # 60 km with no idea where
+        self.assertEqual(self.tr.cells("Nyx1"), {})
+        self.assertAlmostEqual(self.tr.here()["waiting"], 60, delta=3)
+        p = next(p for p in self.data.data["places"]["Nyx1"] if not p[5])
+        self.assertTrue(self.tr.im_here("Nyx1", p[3:5]))
+        n = len(self.tr.cells("Nyx1"))
+        self.assertGreater(n, 2)                                # the way here is on the map now
+        self.fly(t, sky, secs=120)
+        self.assertGreater(len(self.tr.cells("Nyx1")), n + 1)
+        self.assertFalse(self.tr.im_here("nowhere", (0, 0)))
 
     def test_off_means_off(self):
         self.tr.on = lambda: False

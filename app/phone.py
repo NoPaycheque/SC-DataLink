@@ -1,11 +1,11 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """Phone / tablet access (off by default): the Ship tab on the player's own phone, over their home network.
 
 Why this is allowed: CIG's Developer Terms say "Keep telemetry on the player's device and connected local peripherals
 unless the documentation expressly permits a specific transfer and the player enables it", and the game's own
 documentation offers exactly that ("Local Services Access = External: accept connections from all network
-interfaces ... Use this setting only on a network that you trust"). SC DataLink does the same, but tighter:
+interfaces ... Use this setting only on a network that you trust"). DataLink does the same, but tighter:
 - off until the player turns it on; it then listens on the PC's **private** network address only (never a public one,
   never every address at once), and the game itself stays on Local Only;
 - a phone must be **paired**: a one-time code in a QR code on the PC, valid PAIR_TTL_S, gives that phone its own key

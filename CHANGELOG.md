@@ -1,8 +1,33 @@
 # Changelog
 
-Every release of SC DataLink, newest first. Each entry says **what** changed and **why**.
+Every release of DataLink, newest first. Each entry says **what** changed and **why**.
 
 `tools/release.py publish` uses the section for the version being released as the GitHub release notes, and refuses to publish without one. Sections inside an entry: **Added**, **Changed**, **Fixed**, **Removed**, **Security**.
+
+## [0.30.1] - 2027-01-01
+**New name: SC DataLink is now DataLink**, an unofficial companion app for Star Citizen. CIG's terms ask community tools to use a name of their own and to mention the game only in plain text. "SC" wasn't clearly allowed or forbidden, so it's gone. Nothing moves and nothing is lost: your settings, builds, recordings, backups and group codes all keep working, and the app updates itself as before. The data folder keeps its old name (`SCDataLink`), and so does the MQTT topic (`sc_datalink/`), so your automations don't break.
+
+### Added
+- **Shipyard: suggestions.** Put in the parts you have, and the page shows the best next changes around them, most useful first, and works them out again after every change. Pick a goal (all-round fight, most damage, staying alive, low signature, quantum travel) and, if you like, shop parts only. **Keep** on a card tells it to leave a part alone. It counts the power your guns really get, guns that share an aim point, and only parts players can get.
+- **Shipyard: missile locks.** Missiles show whether they lock on to IR (heat), EM or cross-section, with lock time, range and angle. You can narrow the list to one type and have the suggestions stick to it.
+- **Shipyard: heat, EM and resistances.** Components show their EM and heat, their own health, the distortion they can take and what they resist, and the summary bar shows the ship's EM and heat for your parts and power split. The suggestions count them, and there's a goal for a low signature. Radars show their aim assist range and get suggestions too.
+- **Mining: several ores in the ore finder.** Pick up to eight, and places are ranked by how many of them are there, with the odds for each and for any of them together. Ship, ROC and hand mining each have their own odds, and so has each kind of ground on Nyx I.
+- **Planets: "I'm here".** Pick a place on the map, or any spot with the Note tool, and tell the app that's where you are. On Nyx I the game often names only the planet and never the outpost, so the app had nothing to go by and filled in nothing.
+
+### Changed
+- **Shipyard: shop prices are for 5.0** now that the wiki has them.
+- **Mining: the spawn data is for 5.0** and now comes straight from the extracted game files instead of the wiki's pages. Every share was checked against a second source (329 of 329 the same). The odds themselves didn't change from 4.10.3, apart from the new Nyx I.
+- **Mining: Jaclium and Saldynium have a place** in the ore finder (Hathor's Align & Mine caves), and Savrilium shows the Breaker Stations' geode.
+
+### Fixed
+- **Mining: best quality on Nyx I** was shown as 490 at most. It's up to 1000 there too.
+- **Mining: the ore finder hid good places.** Mining bases in one asteroid belt each took a row and filled the list, so Quantainium showed none of the moons it's on, and Riccite, Stileron, Beryl and others missed places too. A belt is one row now.
+- **Mining: wrong odds for Terminus and for caves.** Terminus had the rocks of Yela's asteroid belt mixed in, and caves showed chances like 458%. Yela's belt is a place of its own now, and caves are one place per system.
+- **Mining: wrong rarity** on Corundum (it's Common) and Bexalite (it's Rare).
+- **Mining: the ore finder's list is no longer empty** after the app restarts while its page is open. One failed request left "Pick an ore" without ores until you reloaded the page. It now tries again by itself. The list of mining locations had the same problem.
+- **Planets: the map fills in while you fly.** Squares used to appear only when a flight ended at a named place, in a jump or in space.
+- **Planets: closing the app no longer loses the flight you're on.**
+- **Planets: the page says plainly when nothing is being filled in**, and how much of your flying will be added once you say where you are. "Ground seen" shows hundredths of a percent below 1%, so a first flight no longer reads as 0%.
 
 ## [0.30.0] - 2026-12-30
 For Star Citizen 5.0. There was no 0.29.0 release: everything since 0.28.1 is in here.

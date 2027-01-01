@@ -7,19 +7,26 @@
 // scrolling; weapons on the left (pilot guns, each turret, missiles), components on the right. Each part is a card;
 // clicking it opens a list of what else fits there, with each option's number and the change it makes.
 
-import { PRESETS, effects, give, powerModel, preset, refit } from "./power.js";
+import { PRESETS, effects, give, powerModel, preset, refit, signature } from "./power.js";
+import { GOALS, source, suggest } from "./suggest.js";
 
 let U = null;                 // the dashboard's helpers: { $, html, esc, post, toast }
 let D = null;                 // { ships: {class: ship}, items: {class: item}, game_version, built, ... }
 let info = null;              // /api/ships_info: current ship, builds
 let ship = null, shipCls = null, fit = {}, buildId = null, buildName = "";
 let openKey = null, pickFilter = "", listSel = 0;
+let kept = new Set();         // slots whose part the player has or wants: the suggestions work around them
+let missileLock = localStorage.getItem("scdl-sy-lock") || "", pickLock = "";      // the lock the suggestions want; the picker's filter
+let advice = null, adviceKey = "", goal = localStorage.getItem("scdl-sy-goal") || "fight", shopOnly = localStorage.getItem("scdl-sy-shop") === "1";
 
 const MISSILE = ".missile";   // a rack's missiles are kept as "<rack slot id>.missile"
 const COMP_ORDER = ["shield", "power", "cooler", "qd", "radar"];
 const COMP_TITLE = { shield: "Shields", power: "Power plants", cooler: "Coolers", qd: "Quantum drive", radar: "Radar" };
 const n0 = (v) => (v == null || isNaN(v) ? "-" : Math.round(v).toLocaleString());
 let pips = null, pipMode = "even";      // the power screen: {group: segments}, and the preset it follows ("own": set by hand)
+// What a missile locks on to: [short, colour, what gives it away].
+const LOCKS = { Infrared: ["IR", "ir", "heat"], Electromagnetic: ["EM", "em", "electronics"], CrossSection: ["CS", "cs", "size"] };
+const lockTag = (it) => { const l = it && LOCKS[it.sig]; return l ? `<span class="sy-tag sy-lock-${l[1]}" title="Locks on to the target's ${l[2]}${l[1] === "cs" ? " (cross-section)" : ""}">${l[0]}</span>` : ""; };
 const n1 = (v) => (v == null || isNaN(v) ? "-" : (Math.round(v * 10) / 10).toLocaleString());
 const esc = (s) => U.esc(s == null ? "" : String(s));
 
@@ -28,7 +35,7 @@ export async function init(helpers) {
   U.html("#sy-main", `<p class="muted">Loading the ship data...</p>`);
   try {
     const [d, i] = await Promise.all([fetch("/api/ships_data").then((r) => r.json()), fetch("/api/ships_info").then((r) => r.json())]);
-    D = d; info = i;
+    D = d; info = i; info.bp = new Set(i.blueprints || []);
   } catch (e) {
     U.html("#sy-main", `<p class="bad-text">The ship data couldn't load: ${esc(e.message)}</p>`);
     return;
@@ -47,6 +54,8 @@ export async function init(helpers) {
   const main = U.$("#sy-main");
   main.addEventListener("click", onClick);
   main.addEventListener("change", (e) => {
+    if (e.target.id === "sy-lock") { missileLock = e.target.value; localStorage.setItem("scdl-sy-lock", missileLock); draw(); return; }
+    if (e.target.id === "sy-shop") { shopOnly = e.target.checked; localStorage.setItem("scdl-sy-shop", shopOnly ? "1" : ""); draw(); return; }
     if (e.target.id !== "sy-foe") return;
     const q = e.target.value.trim().toLowerCase(), c = Object.keys(D.ships).find((k) => D.ships[k].n.toLowerCase() === q);
     if (c) { foeCls = c; localStorage.setItem("scdl-sy-foe", c); draw(); }
@@ -122,11 +131,13 @@ function pickShip(cls, build) {
   shipCls = cls; ship = D.ships[cls];
   localStorage.setItem("scdl-sy-ship", cls);
   fit = stockFit(ship);
-  buildId = null; buildName = ""; pips = null; pipMode = "even";
+  buildId = null; buildName = ""; pips = null; pipMode = "even"; kept = new Set();
   if (build) {
     if (build.power && typeof build.power === "object") { pips = { ...build.power }; pipMode = "own"; }
     else if (PRESETS[build.power]) pipMode = build.power;
     for (const [k, v] of Object.entries(build.slots || {})) if (k in fit) fit[k] = v;
+    const st = stockFit(ship);                        // builds from before the suggestions: what was changed is kept
+    kept = new Set((build.keep || Object.keys(build.slots || {}).filter((k) => fit[k] && fit[k] !== st[k])).filter((k) => fit[k]));
     buildId = build.id || null; buildName = build.name || "";
   }
   openKey = null;
@@ -165,7 +176,7 @@ function options(sl, missileOf) {
 function headNum(it) {
   if (!it) return 0;
   return { gun: it.dps, missile: it.dmg, rack: (it.mc || 0) * 100 + (it.ms || 0), shield: it.hp, power: it.gen,
-           cooler: it.cool, qd: it.qspd, radar: -(it.pw || 0) }[it.k] || 0;
+           cooler: it.cool, qd: it.qspd, radar: it.aim }[it.k] || 0;
 }
 function head(it) {
   if (!it) return ["-", ""];
@@ -177,19 +188,32 @@ function head(it) {
     case "power": return [n1(it.gen), "power"];
     case "cooler": return [n1(it.cool), "cooling"];
     case "qd": return [n1(it.qspd), "Mm/s"];
-    default: return [it.pw ? n1(it.pw) : "-", it.pw ? "power draw" : ""];
+    default: return [n0(it.aim), "m aim assist"];
   }
 }
 function statLine(it) {
   const b = [];
   if (it.k === "gun") b.push(`alpha ${n1(it.alpha)}`, `${n0(it.rpm)} rpm`, `${n0(it.rng)} m`, it.spd ? `${n0(it.spd)} m/s` : "", it.ammo ? `ammo ${n0(it.ammo)}` : "");
-  else if (it.k === "missile") b.push(it.sig || "", it.lock ? `lock ${n1(it.lock)} s` : "", `${n0(it.rng)} m`, it.spd ? `${n0(it.spd)} m/s` : "");
+  else if (it.k === "missile") b.push(it.lock ? `locks in ${n1(it.lock)} s` : "", it.rmin > 0 ? `lock range ${n0(it.rmin)}-${n0(it.rng)} m` : it.rng > 0 ? `lock range ${n0(it.rng)} m` : "", it.ang ? `within ${n0(it.ang)}°` : "", it.spd ? `${n0(it.spd)} m/s` : "", it.arm ? `arms in ${n1(it.arm)} s` : "");
   else if (it.k === "shield") b.push(`regen ${n0(it.regen)}/s`, it.delay ? `delay ${n1(it.delay)} s` : "", it.down ? `down ${n1(it.down)} s` : "");
   else if (it.k === "qd") b.push(it.spool ? `spool ${n1(it.spool)} s` : "", it.cd ? `cooldown ${n1(it.cd)} s` : "");
-  if (it.pw && it.k !== "radar") b.push(`draws ${n1(it.pw)}`);
+  else if (it.k === "radar" && it.sens) b.push(new Set(it.sens).size === 1 ? `sensitivity ${Math.round(100 * it.sens[0])}%` : `sensitivity IR ${Math.round(100 * it.sens[0])}%, EM ${Math.round(100 * it.sens[1])}%, CS ${Math.round(100 * it.sens[2])}%`);
+  if (it.pw) b.push(`draws ${n1(it.pw)}`);
   return b.filter(Boolean).join(" · ");
 }
+// What a part gives off and can take: EM and IR (heat) at full power, its own health, the distortion it takes before it shuts down.
+function sigLine(it) {
+  return [it.em ? `<span title="Electromagnetic signature at full power">EM <b>${n0(it.em)}</b></span>` : "", it.ir ? `<span title="Infrared signature (heat) with the coolers working flat out">IR heat <b>${n0(it.ir)}</b></span>` : "",
+    it.php ? `<span title="Health of the part itself">part HP ${n0(it.php)}</span>` : "", it.emp ? `<span title="Distortion damage it takes before it shuts down">distortion limit ${n0(it.emp)}</span>` : ""].filter(Boolean).join(" · ");
+}
+function resistLine(it) {
+  const pc = (v) => Math.round(100 * v), names = ["physical", "energy", "distortion"], out = [];
+  if (it.sres) out.push("Shield resists " + it.sres.map(([a, b], i) => `${names[i]} ${pc(a)}-${pc(b)}%`).join(", "));
+  if (it.take) out.push("Part resists " + it.take.map((v, i) => `${names[i]} ${pc(1 - v)}%`).join(", "));
+  return out.join(" · ");
+}
 function dmgTags(it) {
+  if (it.k === "missile") return lockTag(it);
   if (it.k !== "gun") return "";
   return Object.keys(it.dmg || {}).map((k) => `<span class="sy-tag sy-${esc(k)}">${esc(k.slice(0, 4))}</span>`).join("");
 }
@@ -218,6 +242,7 @@ function patchChange() {
     ${known ? "" : `<p class="muted small">Parts that are new in this patch are left out.</p>`}</details>` : "";
 }
 // A rough time to kill: pilot guns, every shot hits, no shield regeneration. Shields, then armour, then the hull part that destroys it.
+if (!GOALS[goal]) goal = "fight";
 let foeCls = localStorage.getItem("scdl-sy-foe") || "";
 function killTime(t) {
   const foe = D.ships[foeCls] || ship, dps = Object.values(t.dmg).reduce((a, b) => a + b, 0);
@@ -289,6 +314,91 @@ function delta(now, was, digits = 0) {
   return `<span class="sy-delta ${d > 0 ? "good-text" : "bad-text"}">${d > 0 ? "+" : ""}${digits ? n1(d) : n0(d)}</span>`;
 }
 
+// ------------------------------------------------------------ suggestions
+// What to change next, given the parts that are kept (suggest.js). Worked out again whenever the build, the goal or what's kept changes.
+function getAdvice() {
+  const key = JSON.stringify([shipCls, fit, [...kept].sort(), goal, shopOnly, missileLock, pipMode === "own" ? pips : pipMode]);
+  if (key !== adviceKey) {
+    advice = suggest({ ship, items: D.items, fit, stock: stockFit(ship), kept, goal, shopOnly, lock: missileLock, split: pipMode === "own" ? pips : pipMode, source: partSource,
+      options: (sl, rack) => rack ? Object.keys(D.items).filter((c) => D.items[c].k === "missile" && D.items[c].s === (D.items[rack] || {}).ms) : options(sl) });
+    adviceKey = key;
+  }
+  return advice;
+}
+// Last patch's prices only while this patch has none at all.
+const partSource = (c) => (D.items[c] ? source(c, D.items[c], (D.priced ??= Object.values(D.items).some((x) => x.buy)) ? null : (D.prev || {}).items, info.bp) : null);
+function sourceText(c) {
+  const s = partSource(c);
+  if (!s) return "stock part of this ship";
+  if (s.bp) return "crafted: it has a blueprint";
+  return s.old ? `${n0(s.price)} aUEC in ${String(D.prev.v).split("-")[0]}` : `${s.shop} · ${n0(s.price)} aUEC`;
+}
+
+// What one step (or all of them) changes, as short chips.
+function gains(a, b) {
+  const pc = (v) => `${v > 0 ? "+" : ""}${Math.round(v)}%`, out = [], dist = shipHasFuel();
+  const add = (d, text, min = 0.5) => { if (Math.abs(d) >= min) out.push(`<span class="sy-chip ${d > 0 ? "good" : "warn"}">${text}</span>`); };
+  const num = (k, label, digits = 0) => add(b[k] - a[k], `${b[k] > a[k] ? "+" : ""}${digits ? n1(b[k] - a[k]) : n0(b[k] - a[k])} ${label}`, digits ? 0.05 : 0.5);
+  num("pilot", "pilot DPS"); num("turret", "turret DPS");
+  if (goal !== "travel") add(100 * (b.gunPower - a.gunPower), `guns get ${Math.round(100 * b.gunPower)}% of their power (was ${Math.round(100 * a.gunPower)}%)`, 1);
+  num("hp", "shield HP"); num("regen", "regen /s"); num("missiles", "missile damage"); num("speed", "Mm/s quantum", 1);
+  if (dist && a.range && b.range) add(100 * (b.range / a.range - 1), `${pc(100 * (b.range / a.range - 1))} quantum range`, 1);
+  num("gen", "power");
+  const less = (k, label) => { if (a[k] && Math.abs(b[k] / a[k] - 1) >= 0.02) add(a[k] - b[k], `${b[k] > a[k] ? "+" : ""}${n0(b[k] - a[k])} ${label}`); };      // less is better
+  less("em", "EM"); less("ir", "IR heat");
+  num("aim", "m aim assist");
+  const more = (k, label) => { if (a[k] && Math.abs(b[k] / a[k] - 1) >= 0.1) add(b[k] - a[k], `${pc(100 * (b[k] / a[k] - 1))} ${label}`); };
+  more("part", "part health"); more("emp", "distortion limit");
+  if (a.heat && b.heat && (a.heat[0] > a.heat[1] || b.heat[0] > b.heat[1]) && Math.abs(b.coolNow - a.coolNow) > 0.005) add(b.coolNow - a.coolNow, `${b.coolNow >= 1 ? "cool enough: " : ""}${n0(b.heat[1])} cooling for the ${n0(b.heat[0])} it needs`, 0);
+  else if (Math.abs(b.cool - a.cool) > 0.01) add(b.cool - a.cool, b.cool >= 1 ? "enough cooling at full power" : `${Math.round(100 * b.cool)}% of the cooling it needs at full power`, 0);
+  if (a.want - b.want > 0.05 && !out.some((x) => x.includes(" good"))) out.unshift(`<span class="sy-chip good">leaves ${n1(a.want - b.want)} more power for the other guns</span>`);
+  return out.join("");
+}
+const shipHasFuel = () => !!ship.qfuel;
+
+// Too hot at the power split that's set: say so, and why a better cooler does or doesn't show up below.
+function heatNote(r) {
+  const h = r.before.heat, e = r.after.heat; if (!h || h[0] <= h[1]) return "";
+  const coolers = (ship.slots || []).filter((sl) => sl.k === "cooler"), held = coolers.filter((sl) => kept.has(sl.id) && !sl.lock), fixed = coolers.every((sl) => sl.lock);
+  const swap = r.steps.some((s) => s.slots[0].k === "cooler"), now = `Too hot at your power split: it needs ${n0(h[0])} cooling and makes ${n0(h[1])}.`;
+  const why = held.length && !swap ? `You're keeping your cooler${held.length > 1 ? "s" : ""}, so no better one is suggested. <button class="small-btn ghost" data-sy="freecool">Let ${held.length > 1 ? "them" : "it"} go</button>`
+    : e[0] <= e[1] ? (swap ? "The suggestions below fix that." : "")
+    : e[2] < e[3] ? `The coolers have ${e[2]} of ${e[3]} power segments: give them more below, under Power.` : fixed ? "The coolers are fixed on this ship: take power off something else." : "No cooler that fits is enough for this split: take power off something else too.";
+  return `<p class="warn-text">${now} ${why}</p>`;
+}
+
+function adviceCard() {
+  if (!(ship.slots || []).some((sl) => !sl.lock)) return "";
+  const r = getAdvice(), n = r.steps.length, mine = [...kept].filter((k) => fit[k]).length;
+  const rows = r.steps.map((s, i) => {
+    const sl = s.slots[0], to = D.items[s.to] || {}, m = D.items[s.missile], same = s.from.length === 1 && s.to === s.from[0];
+    const names = (l) => l.map((c) => (D.items[c] || {}).n || "nothing").join(" and "), src = same ? s.missile : s.to, each = s.slots.length > 1 && (partSource(src) || {}).price ? " each" : "";
+    const what = s.slots.length > 1 ? `${s.slots.length}× ${esc(sl.k === "gun" ? (sl.g === "Pilot" || sl.pf ? "pilot guns" : "turret guns") : KIND_MANY[sl.k] || sl.k)}` : esc(sl.l);
+    const name = same ? esc((m || {}).n) : esc(to.n) + (m ? ` <span class="muted">with ${esc(m.n)}</span>${lockTag(m)}` : "") + (same ? lockTag(m) : "");
+    return `<li class="sy-sug"><span class="sy-sug-n">${i + 1}</span>
+      <div class="sy-sug-t"><div><span class="sy-size">S${esc(same && m ? m.s : to.s)}</span> <b>${name}</b>${dmgTags(to)}</div>
+        <div class="muted small">${what} · instead of ${esc(names(same ? s.fromMissile : s.from))} · ${esc(sourceText(src))}${each}</div></div>
+      <div class="sy-sug-g">${gains(s.before, s.after)}</div>
+      <button class="small-btn ${i ? "" : "primary"}" data-sy="use" data-step="${i}">Use ${s.slots.length > 1 ? "them" : "it"}</button></li>`;
+  }).join("");
+  return `<div class="card sy-advice"><div class="card-head"><h3>Suggestions</h3>
+      <span class="chips">${Object.entries(GOALS).map(([k, g]) => `<button class="chip ${k === goal ? "on" : ""}" data-sy="goal" data-goal="${k}">${g.label}</button>`).join("")}</span>
+      <label class="toggle small" title="Leaves out parts you can only craft from a blueprint"><input type="checkbox" id="sy-shop" ${shopOnly ? "checked" : ""}> shop parts only</label>
+      ${(ship.slots || []).some((x) => x.k === "rack") && goal !== "travel" ? `<select id="sy-lock" title="What your missiles should lock on to">${[["", "Missiles: any lock"], ["Infrared", "Missiles: IR (heat)"], ["Electromagnetic", "Missiles: EM"], ["CrossSection", "Missiles: cross-section"]].map(([v, t]) => `<option value="${v}" ${v === missileLock ? "selected" : ""}>${t}</option>`).join("")}</select>` : ""}
+      ${n > 1 ? `<button class="small-btn primary" data-sy="useall">Use all ${n}</button>` : ""}</div>
+    <p class="muted small">${mine ? `Keeping <b>${mine}</b> part${mine === 1 ? "" : "s"} of yours. <button class="small-btn ghost" data-sy="letgo">Let them all go</button>` : `Put in the parts you have: click a card and pick it. Those stay, and the best next parts around them show up here.`}</p>
+    ${heatNote(r)}
+    ${n ? `<ol class="sy-sugs">${rows}</ol>${n > 1 ? `<div class="sy-sug-all"><span class="muted small">All ${n} together</span> ${gains(r.before, r.after)}</div>` : ""}`
+      : `<p class="good-text">Nothing better found for this goal${shopOnly ? " in the shops" : ""}${mine ? " around the parts you keep" : ""}.</p>`}
+    <p class="muted small">${goal === "travel" ? "Looks at the drive, power plants and coolers only." : "Counts the power your guns and shields really get, guns that share one aim point, and range."} ${goal === "travel" ? "" : "EM, heat, part health and distortion limits count too. "}Event, alien and capital ship versions are left out.</p></div>`;
+}
+const KIND_MANY = { rack: "missile racks", shield: "shields", power: "power plants", cooler: "coolers", qd: "quantum drives" };
+
+function useSteps(list) {
+  for (const s of list) for (const sl of s.slots) { fit[sl.id] = s.to; if (sl.k === "rack") fit[sl.id + MISSILE] = s.missile; }
+  openKey = null; draw();
+}
+
 // ------------------------------------------------------------ drawing
 function stat(value, label, d, cls = "") {
   return `<div class="sy-stat ${cls}"><b>${value}</b>${d || ""}<small>${esc(label)}</small></div>`;
@@ -319,13 +429,15 @@ function draw() {
       ${ship.hfuel ? stat(n1(ship.hfuel), "hydrogen fuel") : ""}
       ${ship.qfuel ? stat(n1(ship.qfuel), "quantum fuel") : ""}
       ${ship.arm ? stat(n0(ship.arm[0]), "armour") : ""}
-      ${ship.sig ? stat(`${n0(ship.sig[0])}<span class="muted"> / ${n0(ship.sig[2] || ship.sig[1])}</span>`, "IR / EM signature, stock") : ""}
     </div>
     ${ship.buy || ship.rent ? `<details class="sy-buy"><summary>Where to buy or rent it</summary><div class="sy-shops">
       ${ship.buy ? `<div><div class="muted small">BUY (aUEC)</div>${shop(ship.buy)}</div>` : ""}
       ${ship.rent ? `<div><div class="muted small">RENT PER DAY (aUEC)</div>${shop(ship.rent)}</div>` : ""}</div></details>` : ""}
   </div>`;
 
+  // What it gives off at the power split below, against the stock parts at the same split (less is better).
+  const power = powerCard(t.m), m0 = s0.m, sg = signature(ship, t.m, pips || {}), sg0 = signature(ship, m0, pipMode === "own" ? refit(m0, pips || {}) : preset(m0, pipMode));
+  const quiet = (a, b) => Math.abs(a - b) < 0.5 ? "" : `<span class="sy-delta ${a < b ? "good-text" : "bad-text"}">${a > b ? "+" : ""}${n0(a - b)}</span>`;
   const bar = `<div class="sy-bar">
     <div class="sy-bar-g">${stat(n0(t.pilotA), "alpha")}${stat(n0(t.pilot), "pilot DPS", delta(t.pilot, s0.pilot), "hi")}
       ${hasTurrets ? stat(n0(t.turret), "turret DPS", delta(t.turret, s0.turret)) : ""}</div>
@@ -333,6 +445,7 @@ function draw() {
     <div class="sy-bar-g">${stat(n0(t.shield || ship.shp), "shield HP", delta(t.shield, s0.shield), "hi")}${stat(n0(t.regen), "regen /s", delta(t.regen, s0.regen))}</div>
     <div class="sy-bar-g">${stat(`${n0(t.gen)}<span class="muted"> / ${n0(t.draw)}</span>`, "power made / wanted by all", delta(t.gen, s0.gen))}
       ${t.qspd ? stat(n1(t.qspd), "Mm/s quantum", delta(t.qspd, s0.qspd, 1)) : ""}</div>
+    ${t.gen ? `<div class="sy-bar-g" title="What others can detect and lock on to, at the power split below. Lower is better">${stat(n0(sg.em), "EM signature", quiet(sg.em, sg0.em))}${stat(n0(sg.ir), "IR (heat)", quiet(sg.ir, sg0.ir))}</div>` : ""}
     ${split ? `<div class="sy-split" title="Pilot damage by type">${split}</div>` : ""}
   </div>`;
 
@@ -342,7 +455,7 @@ function draw() {
     ${buildId ? `<button class="small-btn" data-sy="saveas">Save as new</button><button class="small-btn ghost" data-sy="delete">Delete</button>` : ""}
     <span class="sy-actions-r">
       <button class="small-btn ghost" data-sy="stock" ${changed ? "" : "disabled"}>Back to stock</button>
-      <button class="small-btn ghost" data-sy="copy" title="A short code for this build, to paste in Discord or into another SC DataLink">Copy build code</button>
+      <button class="small-btn ghost" data-sy="copy" title="A short code for this build, to paste in Discord or into another DataLink">Copy build code</button>
       <button class="small-btn ghost" data-sy="paste">Paste a code</button></span>
   </div>`;
 
@@ -369,7 +482,7 @@ function draw() {
   const body = slots.length ? `<div class="sy-cols"><div>${left.join("") || ""}</div><div>${right.join("")}</div></div>`
     : `<div class="card muted">This vehicle has no parts you can change in the data.</div>`;
   const wasOpen = [...U.$("#sy-main").querySelectorAll("details.sy-more")].map((d) => d.open);
-  U.html("#sy-main", header + bar + actions + powerCard(t.m) + `<div class="sy-mores">${patchChange()}${killTime(t)}</div>` + body);
+  U.html("#sy-main", header + bar + actions + adviceCard() + power + `<div class="sy-mores">${patchChange()}${killTime(t)}</div>` + body);
   U.$("#sy-main").querySelectorAll("details.sy-more").forEach((d, i) => { if (wasOpen[i]) d.open = true; });
   if (openKey) {
     drawPickRows();
@@ -406,10 +519,13 @@ function card(sl, missileOf) {
       <div class="sy-card-head"><b>${hv}</b><small>${esc(hl)}</small></div>
     </div>
     ${it && statLine(it) ? `<div class="sy-card-stats">${statLine(it)}</div>` : ""}
+    ${it && sigLine(it) ? `<div class="sy-card-stats">${sigLine(it)}</div>` : ""}${it && resistLine(it) ? `<div class="sy-card-stats">${resistLine(it)}</div>` : ""}
     ${sub}
-    <div class="sy-card-foot"><span class="sy-where">${where}${cur !== stock ? ` <span class="sy-mod">changed</span>` : ""}${locked ? ` <span class="muted">· fixed on this ship</span>` : ""}</span>${cheapest}</div>
+    <div class="sy-card-foot"><span class="sy-where">${where}${cur !== stock ? ` <span class="sy-mod">changed</span>` : ""}${locked ? ` <span class="muted">· fixed on this ship</span>` : ""}</span>${cheapest}${locked || !cur ? "" : keepBtn(key)}</div>
   </div>${open ? picker(sl, missileOf) : ""}`;
 }
+
+const keepBtn = (key) => `<button class="sy-keep ${kept.has(key) ? "on" : ""}" data-sy="keep" data-key="${esc(key)}" aria-pressed="${kept.has(key)}" title="${kept.has(key) ? "The suggestions leave this part alone. Click to let it go" : "I have this part: suggestions leave it alone"}">${kept.has(key) ? "✓ Keeping" : "Keep"}</button>`;
 
 // The missiles inside a rack card: their own click target, so the rack and its missiles change separately.
 function missileRow(sl) {
@@ -418,16 +534,17 @@ function missileRow(sl) {
   const n = rack.mc || sl.mc || 0;
   return `<div class="sy-sub ${cur !== sl.mi ? "changed" : ""} ${openKey === key ? "open" : ""}" data-open="${esc(key)}" title="Click to change the missiles">
     <span class="sy-count">${n}×</span><span class="sy-size">S${esc(rack.ms || sl.ms)}</span>
-    <div class="sy-card-name"><div>${it ? esc(it.n) : `<span class="muted">No missiles</span>`}</div>
-      <small class="muted">${it ? esc([it.m, it.sig].filter(Boolean).join(" · ")) : ""}</small></div>
+    <div class="sy-card-name"><div>${it ? esc(it.n) + lockTag(it) : `<span class="muted">No missiles</span>`}</div>
+      <small class="muted">${it ? esc(it.m) : ""}</small></div>
     <div class="sy-card-head"><b>${it ? n0((it.dmg || 0) * n) : "-"}</b><small>${it ? `damage · ${n0(it.dmg)} each` : ""}</small></div>
-  </div>`;
+  </div>${it ? `<div class="sy-card-stats">${statLine(it)}</div>` : ""}`;
 }
 
 function picker(sl, missileOf) {
   return `<div class="sy-pick" id="sy-pick">
     <div class="sy-pick-h"><input id="sy-pick-q" type="search" autocomplete="off" placeholder="Filter by name, maker or type...">
       <button class="small-btn ghost" data-sy="close">Close</button></div>
+    ${openKey.endsWith(MISSILE) ? `<div class="chips sy-pick-l">${[["", "All locks"], ...Object.entries(LOCKS).map(([k, l]) => [k, `${l[1] === "cs" ? "Cross-section" : l[0]} (${l[2]})`])].map(([k, t]) => `<button class="chip ${k === pickLock ? "on" : ""}" data-sy="lock" data-lock="${k}">${t}</button>`).join("")}</div>` : ""}
     <div id="sy-pick-rows"></div></div>`;
 }
 
@@ -439,7 +556,9 @@ function drawPickRows() {
   if (!sl) return;
   const cur = D.items[fit[openKey]], stock = isM ? sl.mi : sl.i;
   const curN = headNum(cur);
+  const hint = new Set(getAdvice().steps.flatMap((s) => s.slots.some((x) => x.id === sl.id) ? [isM ? s.missile : s.to] : []));
   const opts = options(sl, isM ? sl : null).filter((c) => {
+    if (isM && pickLock && D.items[c].sig !== pickLock) return false;
     if (!pickFilter) return true;
     const o = D.items[c];
     return `${o.n} ${o.m} ${o.wt || ""} ${o.c || ""}`.toLowerCase().includes(pickFilter);
@@ -448,13 +567,15 @@ function drawPickRows() {
     const o = D.items[c], [hv, hl] = head(o);
     const d = o.k === "rack" ? "" : delta(headNum(o), curN, o.k === "qd" || o.k === "power" || o.k === "cooler" ? 1 : 0);
     return `<tr data-pick="${esc(c)}" class="${c === fit[openKey] ? "cur" : ""}">
-      <td><b>${esc(o.n)}</b>${dmgTags(o)}${c === stock ? ` <span class="sy-chip">stock</span>` : ""}<div class="muted small">${esc([o.m, o.wt || o.c].filter(Boolean).join(" · "))}</div></td>
-      <td class="num">S${o.s}</td><td class="num">${esc(o.g || "")}</td>
+      <td><b>${esc(o.n)}</b>${dmgTags(o)}${c === stock ? ` <span class="sy-chip">stock</span>` : ""}${hint.has(c) && c !== fit[openKey] ? ` <span class="sy-chip good">suggested</span>` : ""}<div class="muted small">${esc([o.m, o.wt || o.c].filter(Boolean).join(" · "))}</div></td>
+      <td class="num sy-wide">S${o.s}</td><td class="num">${esc(o.g || "")}</td>
       <td class="num"><b>${hv}</b> <span class="muted small">${esc(hl)}</span></td><td class="num">${d}</td>
-      <td class="small">${o.buy && o.buy[0] ? `${esc(o.buy[0][0])}<div class="muted">${n0(o.buy[0][2])} aUEC</div>` : `<span class="muted">not sold</span>`}</td></tr>`;
+      <td class="small sy-wide">${o.buy && o.buy[0] ? `${esc(o.buy[0][0])}<div class="muted">${n0(o.buy[0][2])} aUEC</div>` : `<span class="muted">not sold</span>`}</td></tr>
+      <tr data-pick="${esc(c)}" class="sy-pick-x ${c === fit[openKey] ? "cur" : ""}"><td colspan="6" class="muted small">${[statLine(o), sigLine(o)].filter(Boolean).join(" · ")}<span class="sy-slim">${o.buy && o.buy[0] ? ` · ${esc(o.buy[0][0])}, ${n0(o.buy[0][2])} aUEC` : " · not sold"}</span></td></tr>`;
   }).join("");
-  U.html(el, `<table class="tbl sy-pick-t"><thead><tr><th>Part</th><th class="num">Size</th><th class="num">Grade</th>
-    <th class="num">${esc(head(cur || D.items[opts[0]])[1] || "")}</th><th class="num">vs fitted</th><th>Cheapest shop</th></tr></thead><tbody>
+  const res = [...new Set(opts.map((c) => resistLine(D.items[c])))], note = res.length === 1 && res[0] ? `<p class="muted small">${res[0]}. It's the same on all of these.</p>` : "";
+  U.html(el, `${note}<table class="tbl sy-pick-t"><thead><tr><th>Part</th><th class="num sy-wide">Size</th><th class="num">Grade</th>
+    <th class="num">${esc(head(cur || D.items[opts[0]])[1] || "")}</th><th class="num">vs fitted</th><th class="sy-wide">Cheapest shop</th></tr></thead><tbody>
     <tr data-pick="" class="${!fit[openKey] ? "cur" : ""}"><td class="muted" colspan="6">Leave it empty</td></tr>${rows}</tbody></table>`);
 }
 
@@ -481,7 +602,12 @@ async function onClick(e) {
   }
   if (pre) { pipMode = pre.dataset.pre; draw(); return; }
   const pick = e.target.closest("tr[data-pick]");
-  if (pick && openKey) { setPart(openKey, pick.dataset.pick); openKey = null; draw(); return; }
+  if (pick && openKey) {                                 // a part you pick is one you have; an empty slot is open for suggestions
+    setPart(openKey, pick.dataset.pick);
+    if (pick.dataset.pick) kept.add(openKey); else kept.delete(openKey);
+    for (const k of [...kept]) if (!fit[k]) kept.delete(k);
+    openKey = null; draw(); return;
+  }
   const b = e.target.closest("button[data-sy]");
   if (!b) {
     const c = e.target.closest("[data-open]");
@@ -495,10 +621,17 @@ async function onClick(e) {
   }
   const a = b.dataset.sy;
   if (a === "close") { openKey = null; draw(); return; }
-  if (a === "stock") { fit = stockFit(ship); openKey = null; draw(); return; }
+  if (a === "keep") { const k = b.dataset.key; if (!kept.delete(k)) kept.add(k); draw(); return; }
+  if (a === "freecool") { for (const sl of ship.slots) if (sl.k === "cooler") kept.delete(sl.id); draw(); return; }
+  if (a === "lock") { pickLock = b.dataset.lock; draw(); return; }
+  if (a === "letgo") { kept = new Set(); draw(); return; }
+  if (a === "goal") { goal = b.dataset.goal; localStorage.setItem("scdl-sy-goal", goal); draw(); return; }
+  if (a === "use") { const s = getAdvice().steps[+b.dataset.step]; if (s) useSteps([s]); return; }
+  if (a === "useall") { useSteps(getAdvice().steps); return; }
+  if (a === "stock") { kept = new Set(); fit = stockFit(ship); openKey = null; draw(); return; }
   if (a === "save" || a === "saveas") {
     const name = (U.$("#sy-name").value || "").trim() || `${ship.n} build`;
-    const r = await U.post("/api/ship_builds", { action: "save", build: { id: a === "save" ? buildId : null, name, ship: shipCls, slots: diffFromStock(), power: pipMode === "own" ? pips : pipMode } });
+    const r = await U.post("/api/ship_builds", { action: "save", build: { id: a === "save" ? buildId : null, name, ship: shipCls, slots: diffFromStock(), keep: [...kept], power: pipMode === "own" ? pips : pipMode } });
     if (!r || !r.ok) { U.toast((r && r.error) || "Couldn't save the build", "bad"); return; }
     buildId = r.build.id; buildName = r.build.name;
     U.toast(`Saved "${buildName}"`);
@@ -515,7 +648,7 @@ async function onClick(e) {
     return;
   }
   if (a === "copy") {
-    const code = "SCDL1:" + btoa(unescape(encodeURIComponent(JSON.stringify({ s: shipCls, n: U.$("#sy-name").value || "", f: diffFromStock(), p: pipMode === "own" ? pips : pipMode }))));
+    const code = "SCDL1:" + btoa(unescape(encodeURIComponent(JSON.stringify({ s: shipCls, n: U.$("#sy-name").value || "", f: diffFromStock(), k: [...kept], p: pipMode === "own" ? pips : pipMode }))));
     try { await navigator.clipboard.writeText(code); U.toast("Build code copied"); }
     catch (_) { prompt("Copy this build code:", code); }
     return;
@@ -542,7 +675,8 @@ function loadCode(code) {
       if (typeof k === "string" && typeof v === "string" && (v === "" || D.items[v])) slots[k] = v;
     }
     const power = typeof j.p === "string" ? j.p : j.p && typeof j.p === "object" ? Object.fromEntries(Object.entries(j.p).filter(([, v]) => Number.isInteger(v) && v >= 0 && v < 200)) : undefined;
-    pickShip(j.s, { slots, power, name: String(j.n || "").slice(0, 60) });
+    const keep = Array.isArray(j.k) ? j.k.filter((k) => typeof k === "string") : undefined;
+    pickShip(j.s, { slots, power, keep, name: String(j.n || "").slice(0, 60) });
     buildId = null;
     draw();
     U.toast("Build loaded: save it to keep it");

@@ -115,7 +115,7 @@ class FpsOverlay:
             return
         t = tk.Toplevel(self.root)
         t.withdraw()
-        t.title("SC DataLink FPS overlay")  # distinct from the control window's title
+        t.title("DataLink FPS overlay")  # distinct from the control window's title
         t.overrideredirect(True)
         t.attributes("-topmost", True)
         t.configure(bg=BG)
@@ -176,7 +176,7 @@ class FpsOverlay:
         if self.back is None:
             self.back = tk.Toplevel(self.root)
             self.back.withdraw()
-            self.back.title("SC DataLink FPS overlay box")
+            self.back.title("DataLink FPS overlay box")
             self.back.overrideredirect(True)
             self.back.configure(bg=BG)
             self.back.update_idletasks()

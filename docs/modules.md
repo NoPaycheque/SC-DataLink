@@ -1,6 +1,6 @@
 # Module map
 
-> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> **Unofficial third-party app.** DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
 > Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
 > (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
 
@@ -57,7 +57,7 @@ Every file, what it owns, and its main entry points. Each file also has a module
 | `app/browsers.py` | Opens the dashboard: `installed()` (browsers Windows lists under `StartMenuInternet`), `open_url(url, browser)`. The app runs as admin, so a chosen browser starts with the desktop shell's non-admin token (`run_as_user`, `CreateProcessWithTokenW`; checked to run at Medium integrity), and the default browser through explorer.exe | control_window, main, core (`/api/browsers`, `/api/open_dashboard`) |
 | `app/intel.py` | Group intel: `IntelLedger` (`intel.json`: who hit whom; `threats`, `is_foe`; kept one day), `clean_record` (remote records), `pretty_dest` (quantum destination ids to names). See [intel.md](intel.md) | Records from `AppState._intel`; `core.intel_remote`; snapshot `intel` |
 | `app/mining.py` | Mining: `MiningData` (spawn data per location from `app/data/mining.json`, refreshed daily from GitHub; `place_for`, `decode`, `chart`, `find_ore`), OCR parsers (`parse_signature`, `parse_results`, `parse_cargo`), `MiningReader` (thread), `MiningLedger` (`mining.json`). See [mining.md](mining.md) | Started by core; `core.mining_info` feeds the snapshot; `/api/mining_places`, `/api/mining_decode`, `/api/mining_find` |
-| `app/usercfg.py` | The game's `USER.cfg`: `UserCfg.info` / `save` edit only SC DataLink's marked block, back the file up, and read "Not Whitelisted ... IGNORING" from Game.log to show what applied. `CVARS` is the list on the card. See [usercfg.md](usercfg.md) | core: `/api/usercfg` (GET, POST) |
+| `app/usercfg.py` | The game's `USER.cfg`: `UserCfg.info` / `save` edit only DataLink's marked block, back the file up, and read "Not Whitelisted ... IGNORING" from Game.log to show what applied. `CVARS` is the list on the card. See [usercfg.md](usercfg.md) | core: `/api/usercfg` (GET, POST) |
 | `app/advisor.py` | PC advisor: `collect()` reads hardware and Windows settings, `evaluate()` turns them into suggestions, `open_target()` opens only whitelisted Windows pages. Changes nothing. See [pc-advisor.md](pc-advisor.md) | core: `/api/advisor`, `/api/advisor_scan`, `/api/advisor_open` |
 | `app/gameperf.py` | Star Citizen settings advice: `parse_log` reads level summaries and render settings (resolution, upscaler, scale) from Game.log, `analyze` works out CPU / GPU / memory limits and suggests settings. See [pc-advisor.md](pc-advisor.md#star-citizen-settings) | advisor.scan |
 | `app/phone.py` | `PhoneAccess`: the Ship tab on a paired phone (off by default). `lan_address()` (private addresses only), pairing codes (`new_code`, `pair`), paired phones (`device`, `remove`, `status`; only key hashes stored), `PHONE_GET` / `PHONE_POST` / `PHONE_SETTINGS` (what a phone may reach). `qr_svg` (segno) | core (`phone`, `phone_bootstrap`, `phone_action`), server (`PhoneServer`, `make_phone_handler`) |
@@ -70,6 +70,7 @@ Every file, what it owns, and its main entry points. Each file also has a module
 | `app/crafting.py`, `app/trades.py` | Materials for the blueprints you picked and where to mine them; round trips and what your cargo runs earned | [industry.md](industry.md) |
 | `app/snare.py` | Snare plans: where a Mantis covers a route, and which jumps paying cargo runs share. Positions and prices only | [quantum.md](quantum.md) |
 | `app/memwatch.py`, `app/qtrange.py`, `app/backup.py` | The low memory warning; quantum range from your own jumps; backup and restore | [settings-and-data.md](settings-and-data.md) |
+| `app/static/suggest.js` | The Shipyard's suggestions: the best next parts around the ones you keep, plain sums, no page | [shipyard.md](shipyard.md) |
 | `app/static/power.js` | The Shipyard's power screen: plain sums, no page | [shipyard.md](shipyard.md) |
 | `app/shipmind.py`, `app/static/shipvoice.js` | What a ship remembers and when it says so; the voice studio and playback | [ship-voice.md](ship-voice.md) |
 | `app/studio.py`, `app/static/studio.js` | The voice studio: describe, write, render, share, and play finished files | [ship-voice.md](ship-voice.md) |
@@ -98,7 +99,7 @@ Every file, what it owns, and its main entry points. Each file also has a module
 | `app/party.py` | Group codes (`new_code`, `normalize_code`, `valid_code`), `GroupKeys` (scrypt → tag and key), `GroupNet` (envelope v2, presence, members), `RelayTransport` (a group's own relay), `ShareQueue` (deduplicating and batching), `Identity` (Ed25519 key), `Pins` (trust on first use) |
 | `app/nostr.py` | `NostrTransport` (several public relays at once, de-duplicated), BIP-340 Schnorr in pure Python, `DEFAULT_RELAYS` |
 | `app/update.py` | `Updater`: checks the public GitHub releases hourly, verifies the signed manifest and the exe hash, swaps the exe, and handles required updates. `restart_into()` |
-| *(separate repo)* [SC-DataLink-RelayServer](https://github.com/NoPaycheque/SC-DataLink-RelayServer) | The self-hosted relay (`datalink_relay.py`) and its Cloudflare Worker version. It shares the wire protocol with `party.RelayTransport` |
+| *(separate repo)* [DataLink-RelayServer](https://github.com/NoPaycheque/DataLink-RelayServer) | The self-hosted relay (`datalink_relay.py`) and its Cloudflare Worker version. It shares the wire protocol with `party.RelayTransport` |
 
 ## Tools and build
 | File | Owns |

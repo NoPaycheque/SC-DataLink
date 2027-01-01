@@ -1,5 +1,5 @@
 // The Ask tab: a small AI on this PC's graphics card (WebLLM in a worker). Loaded only when the tab is opened.
-// - The model's files come from SC DataLink itself (/ai/..., downloaded once on a click: app/ai.py), never the web.
+// - The model's files come from DataLink itself (/ai/..., downloaded once on a click: app/ai.py), never the web.
 // - Each question gets a brief from /api/ai_brief: matching help sections, the mining data, this session's own facts.
 // - Questions and answers stay in this tab. The model only writes text: it can't press anything or change settings.
 // - The model takes graphics memory, so it's loaded on the first question and freed after a few idle minutes.
@@ -53,7 +53,7 @@ function drawSetup() {
   const { html, esc } = U;
   if (!navigator.gpu) {
     html("#ai-setup", `<p class="bad-text">This browser can't run the AI helper: it needs WebGPU (Chrome or Edge 113 or
-      newer, with hardware acceleration on). The rest of SC DataLink works without it.</p>`);
+      newer, with hardware acceleration on). The rest of DataLink works without it.</p>`);
     U.$("#ai-chat").hidden = true;
     return;
   }

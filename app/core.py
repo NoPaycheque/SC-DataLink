@@ -50,7 +50,7 @@ from .state import AppState
 from .tailer import LogTailer
 
 MINING_RESEND_S = 1800      # re-send our own mining records every 30 min (and when a member comes online)
-log = logging.getLogger("scdatalink")
+log = logging.getLogger("datalink")
 
 
 class Companion(FeatureMixin):
@@ -221,6 +221,7 @@ class Companion(FeatureMixin):
         self.stop_event.set()
         self.studio.stop()       # the voice engine is a program of its own
         self.telemetry.close()
+        self.planets.close()     # the flight you're on goes on the map
         self.recorder.end()
         self.fps.stop()  # PresentMon is also in a kill-on-close job object, this is the polite path
         if self.settings.get("rtss_close_on_exit"):
@@ -1051,7 +1052,9 @@ class Companion(FeatureMixin):
         match = cur if cur in ships else next((c for c in ships if c.lower() == cur.lower()), None)
         sysinfo = self.state.system
         behind = data_behind(self.ship_data.version, sysinfo.get("branch", ""), sysinfo.get("game_version", ""))
-        return {**self.ship_data.info(), "current": match, "builds": self.ship_builds.list(), "game_newer": behind}
+        known = {c.lower() for c in self.ship_data.data.get("items", {})}      # ship parts players can craft, for the suggestions
+        bps = sorted(known & {str(b.get("c") or "").lower() for b in self.craft_data.data.get("blueprints", {}).values()})
+        return {**self.ship_data.info(), "current": match, "builds": self.ship_builds.list(), "game_newer": behind, "blueprints": bps}
 
     def ship_build_action(self, action: str, build=None, bid: str = "") -> dict:
         """POST /api/ship_builds: save / delete one of your builds. They stay in the data folder."""
@@ -1074,7 +1077,7 @@ class Companion(FeatureMixin):
         given (selecting is Windows' explorer; elsewhere the folder simply opens)."""
         folder = self.clips.folder()
         if not folder or not os.path.isdir(folder):
-            return {"ok": False, "error": "no clips folder yet - connect OBS once (Clips tab) so SC DataLink can ask it"}
+            return {"ok": False, "error": "no clips folder yet - connect OBS once (Clips tab) so DataLink can ask it"}
         target = video_path(folder, name) if name else None
         try:
             if target and IS_WINDOWS:
@@ -1219,11 +1222,15 @@ class Companion(FeatureMixin):
         return {"places": self.mining_data.place_list(), "data_version": self.mining_data.version}
 
     def mining_find(self, ore: str = "", group: str = "") -> dict:
-        """GET /api/mining_find?ore=Quantainium%20(Raw)[&group=Ship%20Mining]: the ore finder."""
+        """GET /api/mining_find?ore=Quantainium%20(Raw)[&group=Ship%20Mining]: the ore finder. Several ores: ore=A|B|C."""
         d = self.mining_data
         group = group if group in ("Ship Mining", "Vehicle Mining", "FPS Mining") else None
-        return {"ores": d.ores(), "by_group": d.ores_by_group(), "ore": ore, "group": group,
-                "rows": d.find_ore(ore, group) if ore else []}
+        known = d.ores()
+        picked = [o for o in dict.fromkeys(ore.split("|")) if o in known][:8]
+        out = {"ores": known, "by_group": d.ores_by_group(), "picked": picked, "group": group, "rows": [], "notes": []}
+        if len(picked) > 1:
+            return {**out, **d.find_ores(picked, group)}
+        return {**out, "rows": d.find_ore(picked[0], group) if picked else []}
 
     def mining_decode(self, value: str, place: str = "") -> dict:
         """GET /api/mining_decode?sig=8000[&place=cru-l1]: decode a signature typed in by hand."""

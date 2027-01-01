@@ -165,14 +165,10 @@
 
   <g transform="translate(565,322) scale(0.96)">
     <g filter="url(#glow)">
-      <path d="M 16 -52 L 66 -52 L 62 -41 L 20 -41 C 15 -41 13 -39 13 -36 C 13 -33 15 -31 20 -31 L 52 -31 C 62 -31 67 -26 67 -16 C 67 -6 61 0 50 0 L 2 0 L 6 -11 L 48 -11 C 53 -11 55 -13 55 -16 C 55 -19 53 -21 48 -21 L 16 -21 C 6 -21 1 -26 1 -36 C 1 -46 7 -52 16 -52 Z" fill="#26C6FF"/>
-      <polygon points="0,0 7,0 13,-11 6,-11" fill="#FF9E1B"/>
-      <polygon points="-8,0 -3,0 3,-11 -2,-11" fill="#FF9E1B"/>
-      <path d="M 98 -52 L 146 -52 L 142 -41 L 100 -41 C 94 -41 91 -37 91 -31 L 91 -21 C 91 -15 94 -11 100 -11 L 142 -11 L 146 0 L 98 0 C 85 0 78 -7 78 -20 L 78 -32 C 78 -45 85 -52 98 -52 Z" fill="#26C6FF"/>
-      <text x="172" y="-3" fill="#FFFFFF" font-family="Arial Black, Montserrat, Orbitron, Segoe UI, sans-serif" font-weight="900" font-size="60" letter-spacing="4">DATALINK</text>
+      <text x="342" y="-3" text-anchor="middle" fill="#FFFFFF" font-family="Arial Black, Montserrat, Orbitron, Segoe UI, sans-serif" font-weight="900" font-size="60" letter-spacing="4"><tspan fill="#26C6FF">DATA</tspan>LINK</text>
       <polygon points="22,22 108,22 118,32 32,32" fill="#3D566B"/>
       <polygon points="2,22 14,22 24,32 12,32" fill="#3D566B"/>
-      <text x="342" y="32" text-anchor="middle" fill="#8FAEC4" font-family="Segoe UI, Roboto, Arial, sans-serif" font-weight="600" font-size="18.5" letter-spacing="4.5">TACTICAL NETWORK TELEMETRY</text>
+      <text x="342" y="32" text-anchor="middle" fill="#8FAEC4" font-family="Segoe UI, Roboto, Arial, sans-serif" font-weight="600" font-size="18.5" letter-spacing="5">UNOFFICIAL COMPANION APP</text>
       <polygon points="576,22 662,22 652,32 566,32" fill="#3D566B"/>
       <polygon points="670,22 682,22 672,32 660,32" fill="#3D566B"/>
     </g>

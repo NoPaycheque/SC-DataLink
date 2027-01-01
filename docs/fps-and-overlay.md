@@ -1,6 +1,6 @@
 # FPS counter, PresentMon and RivaTuner
 
-> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> **Unofficial third-party app.** DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
 > Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
 > (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
 
@@ -22,7 +22,7 @@
   - The app checks for RTSS updates once a day.
   - `RtssManager.stop()` ends `RTSS.exe`, `RTSSHooksLoader(64).exe` and `EncoderServer(64).exe` on exit when `rtss_close_on_exit` is on.
     - **Never while Star Citizen runs.** RTSS's hooks live inside the game. Ending RTSS by force crashed a player's
-      game when an update restarted SC DataLink (0.17.6 and older), and even the gentle close below froze the owner's
+      game when an update restarted DataLink (0.17.6 and older), and even the gentle close below froze the owner's
       game (0.17.8, 2026-12-13: Windows closed it as "stopped interacting"). Mid-game, RTSS is left running; the
       next close without the game takes it down.
     - **Without the game, gently:** WM_CLOSE to RTSS's own `Afx:` windows (`_close_windows`), which is what "Exit" in

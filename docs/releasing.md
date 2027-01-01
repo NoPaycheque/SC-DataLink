@@ -1,6 +1,6 @@
 # Building and releasing
 
-> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> **Unofficial third-party app.** DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
 > Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
 > (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
 
@@ -17,34 +17,37 @@
    - Sections: Added, Changed, Fixed, Removed, Security.
    - Write for players and future maintainers, not as a commit log. Say what changed and why.
    - These notes become the public GitHub release text.
-4. **Build:** `build.bat`. If the user's app is running, rename `dist\SCDataLink.exe` to `SCDataLink.old.exe` first (Windows allows renaming a running exe, but not overwriting it).
+4. **Build:** `build.bat`. If the user's app is running, rename `dist\DataLink.exe` to `DataLink.old.exe` first (Windows allows renaming a running exe, but not overwriting it).
 5. **Commit** with a descriptive message, authored by the repo's configured identity (PartialLaugh). **No `Co-Authored-By` or AI-attribution lines.**
 6. **Publish:** `.venv\Scripts\python.exe tools\release.py publish --skip-build`. This:
    - takes the notes from the CHANGELOG section for this version, and **refuses to publish if there isn't one**;
    - writes `release_out/manifest.json` (version, sha256, size, notes, date, and optionally `min_version`) and signs it with `keys/release_signing_key.pem`;
    - commits anything left, tags `v<version>`, and pushes;
-   - creates the GitHub release with the exe and the manifest, using the CHANGELOG section as the body.
+   - creates the GitHub release with the exe and the manifest, using the CHANGELOG section as the body. The exe goes up twice: as
+     `DataLink.exe`, and as `SCDataLink.exe` for apps from before the rename (up to 0.30.0), which accept only that name and a
+     manifest for `SCDataLink`. Don't drop either, and never make a new repository called `SC-DataLink`: old apps reach this one
+     through GitHub's redirect.
 7. **Optional, `--required`:** every app installs this release automatically. Use it for fixes that matter to the whole group (e.g. wrong data being shared). From 0.17.7 an app waits until Star Citizen isn't running before installing it (`Companion._required_update`).
 
 **Windows only:** releases carry the exe and nothing else.
 
-Apps pick up a new release at their next hourly check. The download link for people is always `https://github.com/NoPaycheque/SC-DataLink/releases/latest`.
+Apps pick up a new release at their next hourly check. The download link for people is always `https://github.com/NoPaycheque/DataLink/releases/latest`.
 
 ## Before each release
 - Run `tools\probe_nostr_relays.py`. If any relay in `nostr.DEFAULT_RELAYS` fails, swap it for one that passes. Members only need one relay in common, but the more that work, the better.
 
 ## Public repositories
-- This repo and [SC-DataLink-RelayServer](https://github.com/NoPaycheque/SC-DataLink-RelayServer) are meant to be public. They both started fresh at the public release (0.15.0 and 0.2.0), with no earlier history.
+- This repo and [DataLink-RelayServer](https://github.com/NoPaycheque/DataLink-RelayServer) are meant to be public. They both started fresh at the public release (0.15.0 and 0.2.0), with no earlier history.
 - **Never commit:** group codes, private relay addresses, tokens, keys, or anyone's personal details. The release signing key lives only in `keys/`, which is git-ignored.
 - **Licenses:** Apache-2.0 plus a `NOTICE` that credits the project, in both repos. `THIRD-PARTY-NOTICES.md` covers what's bundled in the exe. **Keep it current when a dependency is added.**
-- **The GitHub social preview image** (Settings → General → Social preview) needs a PNG or JPG upload by hand. Export `branding/sc-datalink-github-banner-v2.svg` to a 1280×640 PNG for it.
+- **The GitHub social preview image** (Settings → General → Social preview) needs a PNG or JPG upload by hand. Export `branding/datalink-github-banner-v3.svg` to a 1280×640 PNG for it.
 
 ## Keys and secrets
 - **Release signing key:** `keys/release_signing_key.pem`. It is git-ignored and **must never be committed, uploaded or pasted anywhere**.
   - Losing it means no app can be updated again; they would all need a manual reinstall with a new public key.
   - The public key is `RELEASE_PUBLIC_KEY` in `app/update.py`.
   - `release.py genkey` refuses to overwrite an existing key.
-- **GitHub:** the CLI (`gh`) is logged in on the publisher's PC. Releases go to `NoPaycheque/SC-DataLink` (`tools/github_repo.txt`).
+- **GitHub:** the CLI (`gh`) is logged in on the publisher's PC. Releases go to `NoPaycheque/DataLink` (`tools/github_repo.txt`).
 
 ## The antivirus-safe build
 Browsers and antivirus engines (Elastic, SentinelOne, SecureAge on VirusTotal) flagged the app. The reason: PyInstaller's **stock pre-built launcher** is byte-identical in every PyInstaller app, including a lot of malware. The fixes:
@@ -53,6 +56,6 @@ Browsers and antivirus engines (Elastic, SentinelOne, SecureAge on VirusTotal) f
   - `build.bat` runs it automatically when PyInstaller is missing.
 - **`tools/check_bootloader.py`** refuses to build if `runw.exe` matches a known stock hash.
   - **If you upgrade PyInstaller,** add the new version's stock `runw.exe` sha256 to `STOCK_RUNW` and rebuild the launcher.
-- **A version resource.** `tools/version_info.py` writes `build/version_info.txt` (company PartialLaugh, product SC DataLink). An exe without one looks suspicious to ML scanners.
+- **A version resource.** `tools/version_info.py` writes `build/version_info.txt` (company PartialLaugh, product DataLink). An exe without one looks suspicious to ML scanners.
 - **Code signing:** a self-signed certificate doesn't help, and a real code-signing certificate costs money (the user declined).
 - **SmartScreen** "not commonly downloaded" warnings fade as more people download a given build.

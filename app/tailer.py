@@ -13,7 +13,7 @@ import threading
 import time
 from typing import Callable
 
-log = logging.getLogger("scdatalink.tailer")
+log = logging.getLogger("datalink.tailer")
 
 CHUNK = 4 * 1024 * 1024
 

@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """Wallet: your aUEC balance, and the costs Game.log never records, read off the screen.
 
@@ -29,7 +29,7 @@ from .config import JsonFile
 from .parsers.common import ts_epoch
 from .screen import OcrReader, available, find_game_window, game_is_foreground, mss
 
-log = logging.getLogger("scdatalink.wallet")
+log = logging.getLogger("datalink.wallet")
 
 # Screen regions, as fractions of the game window (left, top, right, bottom).
 BAR = (0.05, 0.80, 0.95, 0.99)       # the mobiGlas bottom bar: balance, handle, app buttons

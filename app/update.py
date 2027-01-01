@@ -26,14 +26,14 @@ from pathlib import Path
 from . import __version__
 from .osinfo import IS_WINDOWS
 
-log = logging.getLogger("scdatalink.update")
+log = logging.getLogger("datalink.update")
 
 RELEASE_PUBLIC_KEY = "VQI5NqCpFBZdUEtFS7oWLNZ+U0Pnb5rjOwf6/jm2qtc="
 CHECK_EVERY = 3600   # one tiny request an hour per app (GitHub allows 60/hour per address without login)
-PUBLIC_REPO = "NoPaycheque/SC-DataLink"
+PUBLIC_REPO = "NoPaycheque/DataLink"
 GITHUB_API = "https://api.github.com"   # (tests point this at a local stand-in)
-MANIFEST_APPS = ("SCDataLink", "VerseLedger")   # release id; VerseLedger = manifests of the earlier name
-EXE_ASSETS = ("SCDataLink.exe", "VerseLedger.exe")
+MANIFEST_APPS = ("DataLink", "SCDataLink", "VerseLedger")   # release id; the others = manifests of earlier names
+EXE_ASSETS = ("DataLink.exe", "SCDataLink.exe", "VerseLedger.exe")
 
 
 def parse_version(v: str) -> tuple:
@@ -91,7 +91,7 @@ class Updater:
 
     @staticmethod
     def _get(url: str, timeout=20, accept: str | None = None):
-        headers = {"User-Agent": f"SCDataLink/{__version__}"}
+        headers = {"User-Agent": f"DataLink/{__version__}"}
         if accept:
             headers["Accept"] = accept
         return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout)
@@ -104,7 +104,7 @@ class Updater:
         assets = {a.get("name"): a.get("browser_download_url") for a in rel.get("assets") or []}
         exe = next((assets[n] for n in EXE_ASSETS if assets.get(n)), None)
         if not assets.get("manifest.json") or not exe:
-            raise FileNotFoundError("release has no manifest.json / SCDataLink.exe")
+            raise FileNotFoundError("release has no manifest.json / DataLink.exe")
         with self._get(assets["manifest.json"]) as r:
             doc = json.loads(r.read())
         self._exe_url = exe
@@ -182,7 +182,7 @@ class Updater:
             self.on_change()
             try:
                 self.dir.mkdir(parents=True, exist_ok=True)
-                tmp = self.dir / f"SCDataLink-{m['version']}.download"
+                tmp = self.dir / f"DataLink-{m['version']}.download"
                 h = hashlib.sha256()
                 if not self._exe_url:
                     raise ValueError("check for updates first")

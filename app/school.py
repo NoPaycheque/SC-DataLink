@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """Beat your ghost, and flight school (docs/flight-school.md). Your ghost is your own best landing in that ship: the page
 shows how you compare on the way down (static/school.js). The drills give medals for what you do anyway: there's nothing

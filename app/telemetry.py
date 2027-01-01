@@ -1,9 +1,9 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """Star Citizen's official game telemetry (5.0+): docs/telemetry.md.
 
 The game can host a local gRPC service, GameTelemetryService, on 127.0.0.1:2942. The player turns it on in the game
-(Options > Comms, FOIP, VR & Head Tracking > Game Telemetry) and pastes the passphrase shown there into SC DataLink.
+(Options > Comms, FOIP, VR & Head Tracking > Game Telemetry) and pastes the passphrase shown there into DataLink.
 Every call sends "authorization: Bearer <passphrase>". The service streams a frame about 20 times a second: the
 player's vitals, location, CrimeStat, tracked contract and balance, the vehicle they control, and events such as
 death. The schema is CIG's (app/sctelemetry, under the Star Citizen Developer Terms and Licence).

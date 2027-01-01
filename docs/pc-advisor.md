@@ -1,10 +1,10 @@
 # PC advisor (app/advisor.py)
 
-> **Unofficial third-party app.** SC DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
+> **Unofficial third-party app.** DataLink is not made by, affiliated with, endorsed or supported by Cloud Imperium
 > Games or Roberts Space Industries. How it stays inside Star Citizen's Terms of Service and CIG's Developer Terms
 > (one click = one action, no macros, telemetry stays local): [terms-of-service.md](terms-of-service.md).
 
-Settings → **PC advisor**. When the player clicks **Scan my PC**, SC DataLink checks the things that most often make
+Settings → **PC advisor**. When the player clicks **Scan my PC**, DataLink checks the things that most often make
 Star Citizen run slower than it could, and lists suggestions with a button that opens the right Windows page.
 
 **It only reads.** Nothing on the PC or in the game is changed: every change is the player's to make. That keeps it
@@ -71,6 +71,6 @@ inside the Terms of Service ([terms-of-service.md](terms-of-service.md)) and avo
 
 ## Memory warning
 Players measured Star Citizen 5.0 asking for more than 55 GB, growing the longer they played. When Windows has none left, the game
-stutters and then crashes. SC DataLink says so before that (`app/memwatch.py`; Settings > General turns it off): when memory plus page
+stutters and then crashes. DataLink says so before that (`app/memwatch.py`; Settings > General turns it off): when memory plus page
 file is 93% used, or when it will run out within 20 minutes at the rate it's growing. It's quiet in a fight and repeats at most every 20
 minutes. Restarting the game in a safe place gives the memory back. The app only watches: it closes nothing.

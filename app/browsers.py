@@ -1,8 +1,8 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """Which browser opens the dashboard: Windows' default, or one picked in Settings ("browser").
 
-SC DataLink runs as administrator (it needs that for the FPS counter). A browser started straight from it would
+DataLink runs as administrator (it needs that for the FPS counter). A browser started straight from it would
 run as administrator too: unsafe, and it often can't hand the link to the browser window that's already open. So:
   * the default browser opens through explorer.exe (which always runs as you, not as admin);
   * a chosen browser starts with the desktop shell's own (non-admin) token - CreateProcessWithTokenW, the usual
@@ -31,7 +31,7 @@ try:
 except ImportError:  # pragma: no cover (not Windows)
     winreg = None
 
-log = logging.getLogger("scdatalink.browsers")
+log = logging.getLogger("datalink.browsers")
 
 _REG_BASES = (r"SOFTWARE\Clients\StartMenuInternet", r"SOFTWARE\WOW6432Node\Clients\StartMenuInternet")
 

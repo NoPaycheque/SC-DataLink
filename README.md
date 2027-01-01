@@ -1,8 +1,8 @@
-<p align="center"><img src="branding/sc-datalink-github-banner-v2.svg" alt="SC DataLink - tactical network telemetry" width="100%"></p>
+<p align="center"><img src="branding/datalink-github-banner-v3.svg" alt="DataLink: an unofficial companion app for Star Citizen" width="100%"></p>
 
-# SC DataLink
+# DataLink
 
-A companion app for **Star Citizen** on Windows. It reads the game's `Game.log` while you play and shows what it finds on a live dashboard in your browser:
+**An unofficial companion app for Star Citizen**, on Windows. (It was called SC DataLink until version 0.30.1.) It reads the game's `Game.log` while you play and shows what it finds on a live dashboard in your browser:
 - kills and deaths;
 - the players the game shows you (party, friends, crew, the fights you're in), and a **datalink with your group**: who
   destroyed a member's ship, a member's kills, deaths and downs, mining hauls - what you'd otherwise say over voice;
@@ -16,17 +16,17 @@ it on) the game's **official telemetry service**. It never reads or changes the 
 keypresses or mouse input to the game.
 
 > [!IMPORTANT]
-> **Unofficial third-party app.** SC DataLink is a fan-made companion app, made by a player. It is **not** made by,
+> **Unofficial third-party app.** DataLink is a fan-made companion app, made by a player. It is **not** made by,
 > affiliated with, endorsed or supported by **Cloud Imperium Games** or **Roberts Space Industries**. Star Citizen® is a
 > trademark of Cloud Imperium Rights LLC. CIG doesn't approve third-party tools, so you use it at your own risk.
-> Questions or problems go to this repository's [issues](https://github.com/NoPaycheque/SC-DataLink/issues), never to CIG support.
+> Questions or problems go to this repository's [issues](https://github.com/NoPaycheque/DataLink/issues), never to CIG support.
 
-## Fair play: how SC DataLink stays inside the Terms of Service
-SC DataLink is built to follow Star Citizen's **EULA**, its **Terms of Service**, and the **Star Citizen Developer
+## Fair play: how DataLink stays inside the Terms of Service
+DataLink is built to follow Star Citizen's **EULA**, its **Terms of Service**, and the **Star Citizen Developer
 Terms and Licence**: CIG's terms for tools that use the game's official telemetry. The author has accepted those
 Developer Terms. In plain words:
 
-| Rule | What SC DataLink does |
+| Rule | What DataLink does |
 |---|---|
 | **One click = one action** | The Ship tab's **Controls** send exactly **one** game action per click or tap, using the game's own documented list (`TriggerGameAction`). Off by default, and the game's own *Game Telemetry Actions* switch must be on too |
 | **No macros, no automation** | No button sends several actions. Nothing is held down, repeated or put on a timer. No bots. **Nothing is ever sent to the game on its own:** the screen updates from the telemetry, but an update never presses anything |
@@ -46,14 +46,14 @@ Full details: **[docs/terms-of-service.md](docs/terms-of-service.md)** and **[do
 **Auditing the app?** **[AUDIT.md](AUDIT.md)** shows exactly where in the code each of these rules lives, and which test checks it.
 
 ## Get it
-1. **Download** `SCDataLink.exe` from the [latest release](https://github.com/NoPaycheque/SC-DataLink/releases/latest). It's one file with nothing to install.
+1. **Download** `DataLink.exe` from the [latest release](https://github.com/NoPaycheque/DataLink/releases/latest). It's one file with nothing to install.
 2. **Run it.** Windows asks for admin, which the FPS counter needs.
    - If SmartScreen says *"Windows protected your PC"*, click **More info → Run anyway**. The exe isn't signed with a paid certificate.
 3. **The dashboard opens in your browser.** A small control window shows the current server and how many players you've seen on it, has **Open** next to the dashboard address, and a **Save clip** button. **Closing that window stops everything.**
 
 The app updates itself. Each update is signed, and an update is only installed if its signature checks out.
 
-SC DataLink is a Windows app, and so are its releases.
+DataLink is a Windows app, and so are its releases.
 
 ## What's inside
 | Tab | What it shows |
@@ -91,7 +91,7 @@ shared (Terms of Service).
 2. Friends enter it under **Join a group**: the **Group code** field on the Group tab, or **Join…** in the control window. They leave **Relay address** empty. The app reconnects to your group on every start.
 
 - **How messages travel:** through several public [Nostr](https://nostr.com) relays at once. Each app connects out to them, which works behind any router.
-- **Your own relay:** if you'd rather have a relay you control, run the **[SC DataLink Relay Server](https://github.com/NoPaycheque/SC-DataLink-RelayServer)** on a Raspberry Pi, any PC, Docker, or Cloudflare's free plan. Its host gives you a group code and a **relay address** such as `ws://their-address:8787`, which goes in the Relay address field.
+- **Your own relay:** if you'd rather have a relay you control, run the **[DataLink Relay Server](https://github.com/NoPaycheque/DataLink-RelayServer)** on a Raspberry Pi, any PC, Docker, or Cloudflare's free plan. Its host gives you a group code and a **relay address** such as `ws://their-address:8787`, which goes in the Relay address field.
 - **Private by design:**
   - Everything is end-to-end encrypted with the group code. Relays see only ciphertext: not who's in the group, and not what they shared.
   - Each install signs its messages, and a member's key is pinned, so nobody can post as someone else.
@@ -109,7 +109,7 @@ Everything stays on your PC, in `%LOCALAPPDATA%\SCDataLink\`. That's your settin
 
 **Phone or tablet:** Settings > General > *Phone or tablet* puts the Ship tab (status and Controls) on your phone over your home Wi-Fi. Scan the QR code once to pair it; a phone sees only the Ship tab, and you can remove it any time. Off by default.
 
-**Game telemetry (Star Citizen 5.0+):** if you turn on *Game Telemetry* in the game and paste its passphrase into SC DataLink, the app reads the game's official local telemetry service (on your own PC, `127.0.0.1`). It uses it for the "Live from the game" card, the Ship tab, game notices, your exact balance on the Economy tab, death and fight clips, "Is it me or the server?", and (only if you turn it on) the flight recorder. **None of it is shared with your group or sent anywhere,** the passphrase stays in your settings file, and SC DataLink never sends commands to the game on its own. The only exception is the Ship tab's **Controls**, if you turn them on (off by default, and the game needs *Game Telemetry Actions* on too): each button you click sends that one action to the game, nothing more. Turn it off any time in Settings, or in the game.
+**Game telemetry (Star Citizen 5.0+):** if you turn on *Game Telemetry* in the game and paste its passphrase into DataLink, the app reads the game's official local telemetry service (on your own PC, `127.0.0.1`). It uses it for the "Live from the game" card, the Ship tab, game notices, your exact balance on the Economy tab, death and fight clips, "Is it me or the server?", and (only if you turn it on) the flight recorder. **None of it is shared with your group or sent anywhere,** the passphrase stays in your settings file, and DataLink never sends commands to the game on its own. The only exception is the Ship tab's **Controls**, if you turn them on (off by default, and the game needs *Game Telemetry Actions* on too): each button you click sends that one action to the game, nothing more. Turn it off any time in Settings, or in the game.
 
 **What's kept, and for how long** (all on this PC; delete any of it by deleting the file or folder):
 
@@ -124,9 +124,9 @@ Everything stays on your PC, in `%LOCALAPPDATA%\SCDataLink\`. That's your settin
 | Players you or the app marked friendly / hostile | until you change them (the app marks a player who destroys your ship as hostile) | Settings > contacts, or `contacts.json` |
 | Paired phones | until you remove them | Settings > General > Phone or tablet |
 
-**Limitations:** the game's log doesn't contain everything (no on-foot kills, damage or targeting: [docs/game-log.md](docs/game-log.md)), screen reading depends on your resolution and HUD, and the game's telemetry can change with each patch (CIG says so), so a patch can break a feature until SC DataLink is updated. Telemetry features need Star Citizen 5.0 or newer.
+**Limitations:** the game's log doesn't contain everything (no on-foot kills, damage or targeting: [docs/game-log.md](docs/game-log.md)), screen reading depends on your resolution and HUD, and the game's telemetry can change with each patch (CIG says so), so a patch can break a feature until DataLink is updated. Telemetry features need Star Citizen 5.0 or newer.
 
-**Support and privacy contact:** questions and bugs at https://github.com/NoPaycheque/SC-DataLink/issues. For anything private (a security or privacy problem), use **Report a vulnerability** on the repository's [Security](https://github.com/NoPaycheque/SC-DataLink/security) page: only the maintainer sees it. See [SECURITY.md](SECURITY.md).
+**Support and privacy contact:** questions and bugs at https://github.com/NoPaycheque/DataLink/issues. For anything private (a security or privacy problem), use **Report a vulnerability** on the repository's [Security](https://github.com/NoPaycheque/DataLink/security) page: only the maintainer sees it. See [SECURITY.md](SECURITY.md).
 
 The app only goes online for these (it never contacts RSI's website or game services):
 - group messages, which are encrypted;
@@ -138,24 +138,24 @@ The app only goes online for these (it never contacts RSI's website or game serv
 ## Build from source
 Requirements: Windows, Python 3.12 or newer, and the Visual Studio 2022 C++ Build Tools (for PyInstaller's launcher).
 ```
-build.bat                                              # venv, requirements, tests, then dist\SCDataLink.exe
+build.bat                                              # venv, requirements, tests, then dist\DataLink.exe
 .venv\Scripts\python.exe run.py                        # or run straight from source
 .venv\Scripts\python.exe -m unittest discover -s tests # tests
 ```
 Developer docs: [docs/](docs/README.md) covers architecture, every log marker, the dashboard protocol, releasing and testing. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
-- **SC DataLink:** © 2026 PartialLaugh, licensed under the [Apache License 2.0](LICENSE).
-- **Credit:** if you redistribute it or build on it, include the [NOTICE](NOTICE) file and credit SC DataLink with a link to this repository.
+- **DataLink:** © 2026 PartialLaugh, licensed under the [Apache License 2.0](LICENSE).
+- **Credit:** if you redistribute it or build on it, include the [NOTICE](NOTICE) file and credit DataLink with a link to this repository.
 - **Bundled components:** see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## Not affiliated with Cloud Imperium Games
 **This project is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or
 Cloud Imperium Games.**
 
-SC DataLink is an **unofficial, third-party** fan project. It is not made by, affiliated with, endorsed or supported by
+DataLink is an **unofficial, third-party** fan project. It is not made by, affiliated with, endorsed or supported by
 Cloud Imperium Games, Roberts Space Industries or any of their companies. Star Citizen® and Roberts Space Industries®
-are trademarks of Cloud Imperium Rights LLC. SC DataLink uses its own name and branding and no game artwork or logos.
+are trademarks of Cloud Imperium Rights LLC. DataLink uses its own name and branding and no game artwork or logos.
 The telemetry schema in `app/sctelemetry/` comes from CIG's Star Citizen SDK and is under the Star Citizen Developer
-Terms and Licence (see that folder, with CIG's NOTICE), not under SC DataLink's licence. The app shows all licences
+Terms and Licence (see that folder, with CIG's NOTICE), not under DataLink's licence. The app shows all licences
 and notices under Settings > General > *About, licences and privacy*, and each release attaches them.

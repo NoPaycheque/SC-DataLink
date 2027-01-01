@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """Pin the ship voice's files: writes app/data/voice_model.json (exact revisions, sizes and SHA-256), which app/ai.py's
 AiPack downloads from and checks against, and copies the runtime's two small scripts to app/static/vendor/ort.
@@ -35,7 +35,7 @@ FILES = [("model_quantized.onnx", MODEL + "onnx/model_quantized.onnx"), ("tokeni
 
 
 def get(url: str) -> bytes:
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "SC-DataLink-tools"}), timeout=300) as r:
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "DataLink-tools"}), timeout=300) as r:
         return r.read()
 
 

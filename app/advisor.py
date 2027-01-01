@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """PC advisor (Settings -> PC advisor): scans the PC when the player asks and suggests changes that help Star Citizen
 run faster. See docs/pc-advisor.md.
@@ -530,7 +530,7 @@ def evaluate(f: dict) -> list[dict]:
     if f.get("bg_recording"):
         items.append(_item("gamedvr", "warn", "Xbox Game Bar records in the background",
                            "'Record what happened' keeps recording the whole time you play",
-                           "Turn it off (Settings -> Gaming -> Captures) - SC DataLink's clips use OBS instead.",
+                           "Turn it off (Settings -> Gaming -> Captures) - DataLink's clips use OBS instead.",
                            "medium", action="captures"))
     if f.get("hvci"):
         items.append(_item("hvci", "info", "Memory integrity (Core isolation) is on",
@@ -610,7 +610,7 @@ def summary(items: list[dict]) -> dict:
 
 def scan(install: dict | None, game_running: bool = False, cfg: dict | None = None) -> dict:
     """The PC checks plus the Star Citizen settings advice (gameperf.py, from the player's own Game.log files).
-    cfg = SC DataLink's USER.cfg values."""
+    cfg = DataLink's USER.cfg values."""
     if not IS_WINDOWS:
         return {"ok": False, "error": "the PC advisor is for Windows"}
     t0 = time.time()

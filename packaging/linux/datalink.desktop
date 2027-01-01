@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=SC DataLink
+Name=DataLink
 Comment=Star Citizen Game.log companion: live dashboard, private groups, economy
-Exec=SCDataLink
-Icon=sc-datalink
+Exec=DataLink
+Icon=datalink
 Categories=Game;Utility;
 Terminal=false

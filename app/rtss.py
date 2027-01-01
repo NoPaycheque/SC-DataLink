@@ -3,7 +3,7 @@
 RTSS (bundled with MSI Afterburner) already draws inside games - including exclusive fullscreen -
 and lets other programs add a line through its documented shared memory ("RTSSSharedMemoryV2",
 see RTSSSharedMemory.h in the RTSS SDK). This is how HWiNFO & co. show up in the RTSS overlay.
-SC DataLink never touches the game itself; RTSS does the drawing.
+DataLink never touches the game itself; RTSS does the drawing.
 
 Layout used (all DWORDs, little endian) at the start of the mapping:
   dwSignature ('RTSS'), dwVersion, dwAppEntrySize, dwAppArrOffset, dwAppArrSize,

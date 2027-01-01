@@ -1,5 +1,5 @@
 "use strict";
-// SC DataLink dashboard. The server is the source of truth: it pushes
+// DataLink dashboard. The server is the source of truth: it pushes
 //   bootstrap -> full state + feed + raw lines
 //   state     -> full snapshot (throttled to ~2/s)
 //   event     -> one feed item (live)
@@ -123,7 +123,7 @@ function connect() {
   const es = new EventSource(PHONE ? "/events" : `/events?page=${PAGE_ID}`);
   es.addEventListener("bootstrap", (e) => {
     const b = JSON.parse(e.data);
-    // Reconnected to a different SC DataLink (an update, or a rebuild with the same version)? Reload to get its page.
+    // Reconnected to a different DataLink (an update, or a rebuild with the same version)? Reload to get its page.
     const build = `${b.app.version}/${b.app.build || ""}`;
     if (loadedBuild && build !== loadedBuild) { location.reload(); return; }
     loadedBuild = build;
@@ -180,7 +180,7 @@ function connect() {
   es.onerror = () => {
     setConn(false);
     // Browsers retry on their own, but give up for good on some errors - then retry ourselves,
-    // so a tab left open always comes back when SC DataLink starts again.
+    // so a tab left open always comes back when DataLink starts again.
     if (es.readyState === EventSource.CLOSED) { es.close(); setTimeout(connect, 3000); }
   };
   es.onopen = () => setConn(true);
@@ -234,7 +234,7 @@ function drawVolume() {
   const off = vol.mute || !vol.v, b = $("#vol-mute");
   $("#vol").value = vol.v; $("#vol").setAttribute("aria-valuetext", vol.mute ? "muted" : `${vol.v}%`);
   $("#vol-box").classList.toggle("off", off); b.setAttribute("aria-pressed", String(vol.mute));
-  b.title = vol.mute ? "Sound is off. Click to turn it on" : "Mute SC DataLink's voices and sounds";
+  b.title = vol.mute ? "Sound is off. Click to turn it on" : "Mute DataLink's voices and sounds";
   $("#vol-box").title = `Volume ${vol.mute ? "off" : `${vol.v}%`}. Only this app's voices and sounds, in this browser`;
 }
 function volBlip() {        // so you hear how loud it is
@@ -1057,7 +1057,7 @@ function renderShipControls(v, sh) {
   $("#sh-ctl-off").hidden = !!st.ship_controls; $("#sh-ctl-on").hidden = !st.ship_controls;
   $("#sh-ctl-edit").hidden = PHONE;            // a phone can't change settings: edit the buttons on the PC
   if (!st.ship_controls && PHONE) {
-    html("#sh-ctl-off", `<h2>Ship controls</h2><p>The controls are turned off. Turn them on on your PC: SC DataLink, <b>Ship</b> tab,
+    html("#sh-ctl-off", `<h2>Ship controls</h2><p>The controls are turned off. Turn them on on your PC: DataLink, <b>Ship</b> tab,
       <b>Controls</b>, <b>Turn on Ship controls</b>. This page updates by itself.</p>`);
     return;
   }
@@ -1299,7 +1299,7 @@ function memberChips(P) {
         ? `<span class="pchip hostile">${esc(m.handle)} - KEY CHANGED <button data-forget="${esc(m.handle)}">Trust new key</button></span>`
         : `<span class="pchip ${m.online ? "friendly" : ""}" title="${m.online ? "heard from in the last 15 min" : "heard from earlier this session"}">${who(m.handle)}${m.app
             ? ` <span class="muted small">v${esc(m.app)}${loadedVersion && m.app !== loadedVersion && verLess(m.app, loadedVersion) ? " · outdated" : ""}</span>` : ""}</span>`).join("")}</div>`
-      : `<div class="muted small">Connected. Members show up here when they start SC DataLink.</div>`;
+      : `<div class="muted small">Connected. Members show up here when they start DataLink.</div>`;
 }
 function partyLine(P) {
   const online = (P.members || []).filter((m) => m.online).length;
@@ -1309,7 +1309,7 @@ function partyLine(P) {
 }
 $("#grp-members").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-forget]"); if (!b) return;
-  if (confirm(`Trust ${b.dataset.forget}'s new key? Only do this if they reinstalled SC DataLink or changed PC.`))
+  if (confirm(`Trust ${b.dataset.forget}'s new key? Only do this if they reinstalled DataLink or changed PC.`))
     post("/api/party_forget", { handle: b.dataset.forget });
 });
 
@@ -1740,7 +1740,8 @@ const rarityTag = (r) => r ? `<span class="tag ${RARITY_TAG[r] ?? ""}">${esc(r)}
 const pctTxt = (p) => (p == null ? "" : `${p}%`);
 let minePlaces = null, mineDecodeTyped = null;
 async function loadMinePlaces() {
-  try { minePlaces = (await (await fetch("/api/mining_places")).json()).places; } catch { minePlaces = []; }
+  try { minePlaces = (await (await fetch("/api/mining_places")).json()).places || []; } catch { minePlaces = []; }
+  if (!minePlaces.length) { setTimeout(loadMinePlaces, 3000); return; }          // the app is restarting: ask again
   renderMining();
 }
 function decodedRows(rows, withP) {
@@ -1821,7 +1822,7 @@ function renderMiningGroup(M) {
   for (const id of ["#mine-q", "#mine-q-slider"]) if (document.activeElement !== $(id)) $(id).value = G.min_q;
   $("#mine-grp-since").textContent = `since ${dLocal(G.since)} · ${G.rocks} quality ${G.min_q}+ rocks (${G.hq_scu} SCU) · ${G.scu} SCU mined in all`;
   html($("#mine-grp-note"), M.sharing
-    ? `Everyone in your group with SC DataLink shares how much they mine (worked out from their cargo hold). A rock with an ore of quality ${G.min_q}+ goes in the rock log once it's mined, with the SCU they actually got from it. Shared encrypted, like sightings; members who were offline catch up within 30 min.`
+    ? `Everyone in your group with DataLink shares how much they mine (worked out from their cargo hold). A rock with an ore of quality ${G.min_q}+ goes in the rock log once it's mined, with the SCU they actually got from it. Shared encrypted, like sightings; members who were offline catch up within 30 min.`
     : "Only your own mining shows here: join or create a group (Group tab) to share it with your crew.");
   table("#mine-grp", ["Player", `Quality ${G.min_q}+ rocks#`, "SCU from them#", "SCU mined in all#", "Mined", "Quality rocks"], G.players.map((p) =>
     `<tr><td><b>${esc(p.player)}</b></td><td class="num">${p.rocks}</td><td class="num">${p.hq_scu}</td><td class="num">${p.scu}</td>
@@ -1850,37 +1851,73 @@ $("#mine-grp-copy").onclick = () => {
   copyText(lines.join("\n"), "mining tally");
 };
 // ore finder (Mining tab)
-let oreFind = null;      // last /api/mining_find answer
+let oreFind = null, oreRetry = 0, oreTurn = 0;      // last /api/mining_find answer
+const ORE_MAX = 8, oreName = (o) => o.replace(/ \((Ore|Raw|R)\)$|^Raw /g, "");
+let orePicks = [];       // the ores you're after: one shows its odds everywhere, more rank the places that have most of them
+try { orePicks = (JSON.parse(localStorage.getItem("scdl-ores")) || []).filter((o) => typeof o === "string").slice(0, ORE_MAX); } catch { /* none kept */ }
+function setOres(L) { orePicks = L; try { localStorage.setItem("scdl-ores", JSON.stringify(L)); } catch { /* not kept */ } loadOreFind(); }
 async function loadOreFind() {
-  const ore = $("#ore-pick").value, kind = $("#ore-kind").value;
-  try { oreFind = await (await fetch(`/api/mining_find?ore=${encodeURIComponent(ore)}&group=${encodeURIComponent(kind)}`)).json(); }
-  catch { oreFind = { ores: [], rows: [] }; }
+  const mine = ++oreTurn, ore = orePicks.join("|"), kind = $("#ore-kind").value;
+  let r = null;
+  try { r = await (await fetch(`/api/mining_find?ore=${encodeURIComponent(ore)}&group=${encodeURIComponent(kind)}`)).json(); } catch { /* the app is restarting */ }
+  if (mine !== oreTurn) return;                          // another ore was picked meanwhile
+  clearTimeout(oreRetry);
+  if (!r || !(r.ores || []).length) {                  // no answer is not "no ores": keep what's there and ask again
+    $("#ore-find-note").textContent = "Couldn't load the ores. Trying again...";
+    oreRetry = setTimeout(loadOreFind, 3000);
+    return;
+  }
+  oreFind = r;
   renderOreFind();
 }
 function renderOreFind() {
   if (oreFind === null) { oreFind = { ores: [], rows: [] }; loadOreFind(); return; }
   // the picker lists what the chosen kind of mining can find (all kinds: one group each)
-  const sel = $("#ore-pick"), want = $("#ore-kind").value, cur = sel.value;
+  const sel = $("#ore-pick"), want = $("#ore-kind").value, picked = oreFind.picked || [];
   const KIND = { "Ship Mining": "Ship mining", "Vehicle Mining": "ROC (vehicle) mining", "FPS Mining": "Hand (FPS) mining" };
   const by = oreFind.by_group || {};
-  const opts = `<option value="">Pick an ore...</option>` + Object.entries(by).filter(([g]) => !want || g === want)
-    .map(([g, ores]) => `<optgroup label="${esc(KIND[g] || g)}">${ores.map((o) => `<option>${esc(o)}</option>`).join("")}</optgroup>`).join("");
+  const opts = `<option value="">${!picked.length ? "Pick an ore..." : picked.length < ORE_MAX ? "Add another ore..." : `${ORE_MAX} ores is the most`}</option>` + Object.entries(by).filter(([g]) => !want || g === want)
+    .map(([g, ores]) => `<optgroup label="${esc(KIND[g] || g)}">${ores.filter((o) => !picked.includes(o)).map((o) => `<option ${picked.length < ORE_MAX ? "" : "disabled"}>${esc(o)}</option>`).join("")}</optgroup>`).join("");
   if (sel.dataset.sig !== opts) {
     sel.innerHTML = opts; sel.dataset.sig = opts;
-    sel.value = [...sel.options].some((o) => o.value === cur) ? cur : "";
   }
+  sel.value = "";
+  html("#ore-picked", picked.map((o) => `<button class="chip on" data-ore="${esc(o)}" title="Take ${esc(o)} off" aria-label="Take ${esc(o)} off">${esc(oreName(o))} ✕</button>`).join("") + (picked.length > 1 ? `<button class="chip" data-ore="">Clear</button>` : ""));
   const kind = { "Ship Mining": "ship", "Vehicle Mining": "ROC", "FPS Mining": "hand" };
+  $("#ore-find-note").textContent = `${(oreFind.ores || []).length} ores in the game data (${S.mining ? S.mining.data_version : "?"})`;
+  const multi = picked.length > 1;
+  $("#ore-multi-n").hidden = !multi;
+  if (multi) { renderOreMulti(picked, kind); return; }
   table("#ore-find", ["Place", "Kind", "Mostly#", "Some#", "Best quality#", "Rocks it's in"], oreFind.rows.map((r) => r.note
     ? `<tr><td colspan="6"><b>${esc(r.name)}</b>${r.system ? ` <span class="muted small">${esc(r.system)}</span>` : ""}
-       <span class="muted small"> · ${esc(kind[r.group] || r.group)} · not in the game's spawn data, so no odds or quality</span></td></tr>`
+       <span class="muted small"> · ${esc(kind[r.group] || r.group)} · placed there by hand, so no odds or quality</span></td></tr>`
     : `<tr class="clickable" data-slug="${esc(r.slug)}" title="Make this your mining location">
-    <td><b>${esc(r.name)}</b> <span class="muted small">${esc([r.type, r.parent && r.parent !== r.system ? r.parent : "", r.system].filter(Boolean).join(" · "))}</span></td>
-    <td>${esc(kind[r.group] || r.group)}</td><td class="num">${r.main ? r.main + "%" : "-"}${r.ground ? `<div class="small muted">on ${esc(r.ground)}</div>` : ""}</td><td class="num">${r.any}%</td>
+    <td><b>${esc(r.name)}</b> <span class="muted small">${esc([r.type, r.parent && r.parent !== r.system ? r.parent : "", r.system, r.bases ? `${r.bases} mining bases in it` : ""].filter(Boolean).join(" · "))}</span></td>
+    <td>${esc(kind[r.group] || r.group)}</td><td class="num">${r.main ? r.main + "%" : "-"}${r.ground ? `<div class="small muted">only on ${esc(r.ground)}</div>` : ""}</td><td class="num">${r.any}%</td>
     <td class="num">${r.q || "-"}</td><td class="small">${esc(r.rocks.join(", "))}</td></tr>`),
-    $("#ore-pick").value ? "That ore doesn't spawn for this kind of mining." : "Pick an ore to see where it spawns.");
-  $("#ore-find-note").textContent = `${(oreFind.ores || []).length} ores in the game data (${S.mining ? S.mining.data_version : "?"})`;
+    picked.length ? "That ore doesn't spawn for this kind of mining." : "Pick an ore to see where it spawns. Add more to find the best place for all of them.");
 }
-$("#ore-pick").onchange = loadOreFind;
+// Several ores: a row per place, the ones with most of them at once first (mining.py find_ores).
+function renderOreMulti(picked, kind) {
+  const n = picked.length, R = oreFind.rows, top = R[0], all = R.filter((r) => r.here >= n).length, how = (k) => esc(kind[k] || k);
+  const tools = new Set(R.flatMap((r) => r.by.map((x) => x.kind))).size > 1;
+  const cell = (r, o) => {
+    const x = r.ores[o];
+    if (!x) return `<td class="num muted">-</td>`;
+    const k = tools ? `<div class="small muted">${how(x.group)}</div>` : "", g = x.ground ? `<div class="small muted">${esc(x.ground)}</div>` : "";
+    return x.main ? `<td class="num"><b>${x.main}%</b>${k}${g}</td>` : `<td class="num muted" title="Only a little of it, in ${x.any}% of the rocks there">a little${k}</td>`;
+  };
+  html("#ore-multi-n", !top ? "" : `${all ? `<b>${all} place${all === 1 ? " has" : "s have"} ${n === 2 ? "both" : `all ${n}`}.</b>` : `No place has ${n === 2 ? "both" : `all ${n}`}. The most is <b>${top.here} of ${n}</b>.`}
+    ${tools ? "Ship, ROC and hand mining each have their own rocks, so their odds are shown apart." : ""} <b>Yours</b> is how many of the rocks there are mostly one of your ores.`);
+  table("#ore-find", ["Place", "Has#", "Yours#", ...picked.map((o) => `${oreName(o)}#`)], R.map((r) => `<tr class="clickable" data-slug="${esc(r.slug)}" title="Make this your mining location">
+    <td><b>${esc(r.name)}</b> <span class="muted small">${esc([r.type, r.parent && r.parent !== r.system ? r.parent : "", r.system].filter(Boolean).join(" · "))}</span></td>
+    <td class="num"><b class="${r.here >= n ? "good-text" : ""}">${r.here} of ${n}</b></td>
+    <td class="num">${r.by.map((x) => `<div>${x.p}%${tools || x.on ? ` <span class="small muted">${[tools ? how(x.kind) : "", x.on ? esc(x.on) : ""].filter(Boolean).join(", ")}</span>` : ""}</div>`).join("") || "-"}</td>${picked.map((o) => cell(r, o)).join("")}</tr>`)
+    .concat((oreFind.notes || []).map((x) => `<tr><td colspan="${n + 3}"><b>${esc(oreName(x.ore))}:</b> ${esc(x.name)} <span class="muted small">${esc(x.system || "")} · placed there by hand, so no odds</span></td></tr>`)),
+    "None of these spawn for this kind of mining.");
+}
+$("#ore-pick").onchange = (e) => { const o = e.target.value; if (o && !orePicks.includes(o) && orePicks.length < ORE_MAX) setOres([...orePicks, o]); };
+$("#ore-picked").onclick = (e) => { const b = e.target.closest("[data-ore]"); if (b) setOres(b.dataset.ore ? orePicks.filter((o) => o !== b.dataset.ore) : []); };
 $("#ore-kind").onchange = loadOreFind;
 $("#ore-find").onclick = (e) => {
   const tr = e.target.closest("tr[data-slug]");
@@ -2375,7 +2412,7 @@ function renderClipBrowser() {
       <div class="muted small">${esc(dLocal(c.mtime))} · ${fmtSize(c.size)}
         <button class="small-btn" data-show="${esc(c.name)}">Show in folder</button></div>
     </div>`;
-  }).join("") : `<div class="empty">${clipList.folder ? (q ? "No clips match." : "No videos in the clips folder yet.") : "SC DataLink learns where OBS saves clips the first time it connects to OBS."}</div>`);
+  }).join("") : `<div class="empty">${clipList.folder ? (q ? "No clips match." : "No videos in the clips folder yet.") : "DataLink learns where OBS saves clips the first time it connects to OBS."}</div>`);
 }
 $("#clips-search").oninput = renderClipBrowser;
 $("#clips-refresh").onclick = loadClipList;

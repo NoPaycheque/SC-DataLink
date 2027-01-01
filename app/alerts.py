@@ -1,4 +1,4 @@
-# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/SC-DataLink
+# Copyright 2026 PartialLaugh - https://github.com/NoPaycheque/DataLink
 # SPDX-License-Identifier: Apache-2.0   (see LICENSE and NOTICE)
 """Your own alerts and callout limits: what may be saved (docs/alerts.md). The page does the watching (live.js): an alert
 only shows, says or plays something. It can't send anything to the game."""
